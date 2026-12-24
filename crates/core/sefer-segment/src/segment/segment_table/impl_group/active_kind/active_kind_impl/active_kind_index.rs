@@ -134,6 +134,18 @@ impl ActiveKindIndex {
         Self::read(ptr, summary_off) != 0
     }
 
+    /// The leaf words of `kind` that are not zero, one bit each.
+    #[inline]
+    pub(super) fn summary(ptr: *mut Self, kind: SegmentKind) -> u64 {
+        Self::read(ptr, Self::offsets(kind).1)
+    }
+
+    /// Leaf word `w` (below 64) of `kind`.
+    #[inline]
+    pub(super) fn leaf(ptr: *mut Self, kind: SegmentKind, w: usize) -> u64 {
+        Self::read(ptr, Self::offsets(kind).0 + w % WORDS * 8)
+    }
+
     /// Returns the least set slot at or above `from`; no borrow escapes.
     #[inline]
     pub(super) fn next(ptr: *mut Self, kind: SegmentKind, from: usize) -> Option<usize> {

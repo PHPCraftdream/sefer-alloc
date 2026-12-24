@@ -37,7 +37,7 @@ use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
     feature = "alloc-xthread",
     not(feature = "numa-aware")
 ))]
-use sefer_segment::segment_route::{HeapIngress, INGRESS_CELLS, INGRESS_WORDS};
+use sefer_segment::segment_route::{HeapIngress, Taken, INGRESS_CELLS, INGRESS_WORDS};
 
 // The ingress cell geometry matches the table and the registry it serves.
 #[cfg(all(
@@ -114,8 +114,16 @@ impl AllocCore {
     ) -> Option<*mut u8> {
         let mut hit = None;
         ingress.take(|i| {
+            // The Large drain takes its own notifications.
+            if self.table.active_word(SegmentKind::Large, i / 64) >> (i % 64) & 1 != 0 {
+                return Taken::Keep;
+            }
             hit = self.drain_notified_slot(i, class_idx);
-            hit.is_some()
+            if hit.is_some() {
+                Taken::Stop
+            } else {
+                Taken::Next
+            }
         });
         if let Some(base) = hit {
             self.finalize_ingress_hit(base, class_idx);

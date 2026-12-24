@@ -651,15 +651,18 @@
       "prod": [
         "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
         "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed",
+        "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large",
         "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish",
-        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot"
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot",
+        "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large"
       ],
       "invariants": [
         "I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain",
         "I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies",
         "I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain",
         "I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell",
-        "I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell"
+        "I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell",
+        "I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots"
       ],
       "class": "A",
       "loom": [
@@ -8164,6 +8167,85 @@
         "tests/g1_ingress_remote_free_reuse.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p23_rmw_before_check"
+    },
+    {
+      "id": "ingress/mask-release",
+      "kind": "R1",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
+      "fn": "HeapIngress::post",
+      "site": {
+        "name": "fetch_or",
+        "receiver": "mask"
+      },
+      "orderings": [
+        "Release"
+      ],
+      "count": 1,
+      "terms": [
+        "mask",
+        "Release",
+        "publication",
+        "take_among"
+      ],
+      "reason": "I6: the Large drain reads the mask without the summary, so the mask bit itself publishes the terminal state (Release)",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_mask_release"
+    },
+    {
+      "id": "ingress/take-among-acquire",
+      "kind": "R1",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs",
+      "fn": "HeapIngress::take_among",
+      "site": {
+        "name": "fetch_and",
+        "receiver": "mask"
+      },
+      "orderings": [
+        "Acquire"
+      ],
+      "count": 1,
+      "terms": [
+        "mask",
+        "Acquire",
+        "take_among",
+        "publication"
+      ],
+      "reason": "I6: the owner acquires the publication behind each Large bit it clears; the bit is posted once in the life of a Large route",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_take_among_acquire"
+    },
+    {
+      "id": "ingress/large-publish-before-check",
+      "kind": "R3",
+      "protocol": "P23",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs",
+      "fn": "RoutePin::publish_large",
+      "before": {
+        "name": "publish_pending"
+      },
+      "after": {
+        "name": "after_publish"
+      },
+      "terms": [
+        "publish_pending",
+        "after_publish",
+        "before",
+        "Large"
+      ],
+      "reason": "I6: the only notification of a Large route follows its PENDING state; the other order lets the owner clear it for nothing",
+      "tests": [
+        "tests/loom_g1_ingress_exact.rs",
+        "tests/large_free_notifies_owner.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p23_large_publish_before_check"
     },
     {
       "id": "ingress/arm-before-drain",

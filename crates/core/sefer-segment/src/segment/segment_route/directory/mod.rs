@@ -6,7 +6,7 @@ mod ingress;
 mod route_directory;
 
 #[cfg_attr(loom, allow(unused_imports))]
-pub use ingress::{HeapIngress, INGRESS_CELLS, INGRESS_WORDS};
+pub use ingress::{HeapIngress, Taken, INGRESS_CELLS, INGRESS_WORDS};
 pub(super) use route_directory::EntryHandle;
 pub use route_directory::RouteDirectory;
 // Names the children take from `segment_route` (the Loom harnesses supply

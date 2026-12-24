@@ -52,11 +52,12 @@ fn small_batch_miss_probes_at_most_the_hot_budget() {
     let rescues = HeapCore::dbg_large_sidecar_full_rescues();
     let small_ptr = batch_small_miss(heap);
     let probes = HeapCore::dbg_large_sidecar_slot_inspections() - before;
-    assert!(probes > 0, "active Large routes must activate the oracle");
-    assert!(
-        probes <= budget as u64,
-        "inspected {probes}; budget={budget}"
-    );
+    // Without NUMA support an owner inspects only what it was notified of.
+    if cfg!(feature = "numa-aware") {
+        assert!(probes > 0 && probes <= budget as u64, "{probes}/{budget}");
+    } else {
+        assert_eq!(probes, 0);
+    }
     assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
     println!("R12-05 small L=64 K=1 B={budget} inspections={probes} rescues=0");
     // SAFETY: every pointer is a distinct live issue of the matching layout.
@@ -83,10 +84,11 @@ fn large_batch_probes_at_most_the_hot_budget() {
     assert_eq!(heap.alloc_batch(large_layout(), &mut out), 1);
     assert!(!out[0].is_null());
     let probes = HeapCore::dbg_large_sidecar_slot_inspections() - before;
-    assert!(
-        probes > 0 && probes <= budget as u64,
-        "inspected {probes}; budget={budget}"
-    );
+    if cfg!(feature = "numa-aware") {
+        assert!(probes > 0 && probes <= budget as u64, "{probes}/{budget}");
+    } else {
+        assert_eq!(probes, 0);
+    }
     assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
     println!("R12-05 large L=9 K=1 B={budget} inspections={probes} rescues=0");
     // SAFETY: every pointer is a distinct live issue of the matching layout.
@@ -124,6 +126,7 @@ fn late_large_publication_is_retired_by_rotating_small_batch_probes() {
         assert!(probes <= budget as u64, "miss {misses}: inspected {probes}");
         misses += 1;
     }
+    assert!(cfg!(feature = "numa-aware") || misses == 1, "{misses}");
     assert_eq!(heap.dbg_active_kind_census(), (1, 8, true));
     assert_eq!(HeapCore::dbg_large_sidecar_full_rescues(), rescues);
     println!(

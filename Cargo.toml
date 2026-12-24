@@ -2985,6 +2985,11 @@ required-features = ["production"]
 name = "p669_longest_call"
 required-features = ["production"]
 
+# P673 (task #618): Large blocks freed by another thread, peak memory.
+[[example]]
+name = "p673_large_handoff"
+required-features = ["production"]
+
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
 # installed-`#[global_allocator]` judge for the P410
 # `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally

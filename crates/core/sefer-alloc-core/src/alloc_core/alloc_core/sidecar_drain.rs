@@ -7,6 +7,8 @@ use super::{AllocCore, LARGE_REMOTE_RETIREMENTS};
 use crate::alloc_core::fatal::fatal;
 use crate::alloc_core::segment_header::SegmentKind;
 use sefer_segment::segment::segment_layout::SIDECAR_WORD_BYTES;
+#[cfg(all(feature = "fastbin", not(feature = "numa-aware")))]
+use sefer_segment::segment_route::HeapIngress;
 
 #[cfg(feature = "bench-internals")]
 pub(crate) static LARGE_SIDECAR_SLOT_INSPECTIONS: core::sync::atomic::AtomicU64 =
@@ -580,7 +582,37 @@ impl AllocCore {
         if !self.table.any_active(SegmentKind::Large) {
             return 0;
         }
+        #[cfg(not(feature = "numa-aware"))]
+        if let Some(ingress) = self.table.route_owner().and_then(HeapIngress::of) {
+            return self.drain_notified_large(ingress);
+        }
         self.drain_large_sidecar_hot_walk(cursor, end)
+    }
+
+    /// Retire up to `LARGE_HOT_BUDGET` Large blocks other threads freed: each
+    /// free left a notification, so nothing else is inspected.
+    #[cfg(all(feature = "fastbin", not(feature = "numa-aware")))]
+    #[inline(never)]
+    fn drain_notified_large(&mut self, ingress: &'static HeapIngress) -> usize {
+        let mut slots = [0; LARGE_HOT_BUDGET];
+        let mut taken = 0;
+        ingress.take_among(
+            self.table.active_summary(SegmentKind::Large),
+            |w| self.table.active_word(SegmentKind::Large, w),
+            LARGE_HOT_BUDGET,
+            |slot| {
+                slots[taken] = slot;
+                taken += 1;
+            },
+        );
+        let mut reclaimed = 0;
+        for &slot in &slots[..taken] {
+            #[cfg(feature = "bench-internals")]
+            LARGE_SIDECAR_SLOT_INSPECTIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            // A late notification of the slot's last segment finds nothing.
+            reclaimed += usize::from(self.retire_large_route(slot, self.table.base_at(slot)));
+        }
+        reclaimed
     }
 
     /// The bounded walk of [`Self::drain_large_sidecar_ingress_hot_bounded`]:

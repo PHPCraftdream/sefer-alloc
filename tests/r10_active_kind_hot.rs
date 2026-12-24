@@ -33,10 +33,15 @@ fn h128_to_one_large_and_first_small_magazine_miss_probe_one_slot() {
     assert_eq!(heap.dbg_active_kind_census(), (1, 1, true));
     assert!(heap.dbg_large_cache_used() > 0);
 
+    // One live Large block: a walk inspects it, a notified owner does not.
+    let walked = u64::from(cfg!(feature = "numa-aware"));
     let before = HeapCore::dbg_large_sidecar_slot_inspections();
     let extra = heap.alloc(large);
     assert!(!extra.is_null());
-    assert_eq!(HeapCore::dbg_large_sidecar_slot_inspections() - before, 1);
+    assert_eq!(
+        HeapCore::dbg_large_sidecar_slot_inspections() - before,
+        walked
+    );
     assert_eq!(heap.dbg_active_kind_census(), (1, 2, true));
     // SAFETY: extra is the still-live allocation just returned by heap.alloc.
     unsafe { heap.dealloc(extra, large) };
@@ -48,7 +53,10 @@ fn h128_to_one_large_and_first_small_magazine_miss_probe_one_slot() {
     let before = HeapCore::dbg_large_sidecar_slot_inspections();
     let block = heap.alloc(small);
     assert!(!block.is_null());
-    assert_eq!(HeapCore::dbg_large_sidecar_slot_inspections() - before, 1);
+    assert_eq!(
+        HeapCore::dbg_large_sidecar_slot_inspections() - before,
+        walked
+    );
     assert_eq!(heap.dbg_active_kind_census(), (1, 1, true));
     // SAFETY: block and ptrs[0] remain live, each freed once with its layout.
     unsafe {

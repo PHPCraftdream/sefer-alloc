@@ -31,7 +31,7 @@ mod ghost;
 #[path = "../crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs"]
 mod ingress;
 
-use ingress::{HeapIngress, SegmentIngress};
+use ingress::{HeapIngress, SegmentIngress, Taken};
 use loom::sync::Arc;
 use loom::thread;
 
@@ -53,7 +53,7 @@ fn owner_round(w: &World) -> u64 {
     let mut slots = Vec::new();
     w.heap.take(|s| {
         slots.push(s);
-        false
+        Taken::Next
     });
     let mut drained = 0;
     for s in slots {
@@ -69,7 +69,7 @@ fn outstanding(w: &World) -> bool {
     let mut taken = false;
     w.heap.take(|s| {
         taken |= s == SLOT as usize;
-        false
+        Taken::Next
     });
     taken && w.seg.is_notified()
 }
@@ -177,7 +177,7 @@ fn l4_a_stop_returns_the_rest() {
             let mut first = None;
             w.1.take(|s| {
                 first = Some(s as u32);
-                true
+                Taken::Stop
             });
             let mut drained = 0;
             if first == Some(SLOT) {
@@ -188,7 +188,7 @@ fn l4_a_stop_returns_the_rest() {
             let mut left = Vec::new();
             w.1.take(|s| {
                 left.push(s as u32);
-                false
+                Taken::Next
             });
             let seen = |s| usize::from(first == Some(s)) + left.iter().filter(|&&l| l == s).count();
             assert_eq!(seen(other), 1, "first {first:?}, left {left:?}");
@@ -198,4 +198,53 @@ fn l4_a_stop_returns_the_rest() {
             );
         });
     }
+}
+
+/// L5: a Large route is published once and never re-armed. The owner takes its
+/// notification past the summary; what it sees there it must also find
+/// published.
+///
+/// Rejects: a mask bit taken without `Acquire` (the owner
+/// clears the only notification and reads the old state), and a Small take that
+/// drops the bit.
+#[test]
+fn l5_a_large_publication_is_retired_or_stays_notified() {
+    const WORD: usize = SLOT as usize / 64;
+    const BIT: u64 = 1 << (SLOT % 64);
+    loom::model(|| {
+        let w = Arc::new(World {
+            seg: SegmentIngress::new(SLOT, true),
+            heap: HeapIngress::new(),
+            pending: AtomicU64::new(0),
+        });
+        let p = {
+            let w = w.clone();
+            thread::spawn(move || {
+                w.pending.store(1, Ordering::Release);
+                w.seg.after_publish(|| Some(&w.heap));
+            })
+        };
+        // A Small miss in between keeps the notification.
+        w.heap.take(|s| {
+            assert_eq!(s, SLOT as usize);
+            Taken::Keep
+        });
+        let retire = |retired: &mut usize| {
+            w.heap.take_among(
+                1 << WORD,
+                |_| BIT,
+                4,
+                |s| {
+                    assert_eq!(s, SLOT as usize);
+                    assert_eq!(w.pending.load(Ordering::Relaxed), 1, "taken too early");
+                    *retired += 1;
+                },
+            );
+        };
+        let mut retired = 0;
+        retire(&mut retired);
+        p.join().unwrap();
+        retire(&mut retired);
+        assert_eq!(retired, 1);
+    });
 }

@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### A foreign free of a Large block notifies its owner, task #618 (2026-12-24)
+
+- [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. Builds with `numa-aware` keep the walk.
+- [test] `large_free_notifies_owner`, the loom case `l5_a_large_publication_is_retired_or_stays_notified`, three ghost rules.
+
 ### Closed experiments are gone, task #616 (2026-12-24)
 
 - [chore] The features `carve-first`, `large-dense-levers` and `free-route-bank-first` are removed with their settings (`SeferConfig`, `SeferDenseConfig`) and code. No release had them, and none was in `production` or `production-fast`; their measurements did not justify them. The reports in `docs/perf` stay, the code is at the tag `archive/experiments-20261224` of the fork.
