@@ -2990,6 +2990,11 @@ required-features = ["production"]
 name = "p673_large_handoff"
 required-features = ["production"]
 
+# P675 (task #618): G1 workloads in several threads, memory of idle threads.
+[[example]]
+name = "p675_mt_g1"
+required-features = ["production"]
+
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
 # installed-`#[global_allocator]` judge for the P410
 # `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally
