@@ -42,8 +42,8 @@
 //! create/destroy cycles that materialise a sidecar accumulated unrecoverable
 //! VM spans without bound (R2-12).
 //!
-//! Since R2-12, `reserve_zeroed_with` reserve through
-//! `aligned_vmem::reserve_aligned` and return the span wrapped in an
+//! Since R2-12, `reserve_zeroed_with` reserves through
+//! `aligned_vmem::reserve_aligned` and returns the span wrapped in an
 //! `AccountedSidecar` — a kind-tagged RAII token holding the
 //! `aligned_vmem::Reservation`. The owning `AllocCore` stores the token
 //! alongside the sidecar pointer and dropping the core drops the token,

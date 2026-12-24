@@ -2180,7 +2180,7 @@ fn no_owned_sidecar_references_anywhere() {
     assert!(
         offenders.is_empty(),
         "no `OwnedSidecar` type exists (R2-23) — the sidecar module exposes \
-         the reserve/reserve_zeroed_with/deref/deref_mut free functions over \
+         the reserve_zeroed_with/deref/deref_mut free functions over \
          `*mut T` (deliberately no wrapping handle type). These references \
          point at an API that was never added:\n{}",
         offenders.join("\n"),
@@ -2188,12 +2188,7 @@ fn no_owned_sidecar_references_anywhere() {
 
     let path = alloc_core_crate_src_dir().join("alloc_core/platform/sidecar.rs");
     let flat = doc_prose(&path);
-    for name in &[
-        "[`reserve`]",
-        "[`reserve_zeroed_with`]",
-        "[`deref`]",
-        "[`deref_mut`]",
-    ] {
+    for name in &["[`reserve_zeroed_with`]", "[`deref`]", "[`deref_mut`]"] {
         assert!(
             flat.contains(name),
             "crates/core/sefer-alloc-core/src/alloc_core/platform/sidecar.rs: the module doc must name the \
