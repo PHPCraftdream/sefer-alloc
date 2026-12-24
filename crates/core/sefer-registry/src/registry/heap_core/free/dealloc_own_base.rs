@@ -549,27 +549,7 @@ impl HeapCore {
                                 crate::alloc_core::state_byte::StateByte::MAG,
                             )
                         };
-                        // R6-T13: identity mask (`cnt < cap <= TCACHE_CAP`); skips bounds check.
-                        self.tcache.classes[c].slots[cnt & (TCACHE_CAP - 1)] = block;
-                        self.tcache.classes[c].count = (cnt + 1) as u8;
-                        // R13-3 (task #273): a pushed-back block was
-                        // previously issued (it is being FREED right now) —
-                        // by the dispatch conjunct (§2 of both virgin-skip
-                        // design docs) it is NEVER virgin, regardless of the
-                        // bit any earlier occupant of physical slot `cnt`
-                        // left behind. `PerClass::virgin_mask`'s own
-                        // invariant ("bits >= count are 0") already
-                        // guarantees bit `cnt` reads 0 here (it was `>=
-                        // count` the instant before this push bumped
-                        // `count`) — this is a defensive no-op AND, not a
-                        // load-bearing clear, kept explicit so the invariant
-                        // is visibly re-asserted at every mutation site
-                        // rather than relying on readers to re-derive it.
-                        #[cfg(feature = "virgin-zero-skip")]
-                        {
-                            self.tcache.classes[c].virgin_mask &=
-                                !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-                        }
+                        self.tcache.classes[c].push_at(cnt, block);
                         return;
                     }
                     // B1-c: magazine full (depot park, R1-01 swap-top, overflow
@@ -653,8 +633,7 @@ impl HeapCore {
                         class.virgin_mask = 0;
                     }
                     let i = keep_newest(&mut class.slots, c);
-                    class.slots[i] = block;
-                    class.count = (i + 1) as u8;
+                    class.push_at(i, block);
                     // SAFETY: The guard or fast lane accepted this aligned LIVE
                     // start and class in the live owner root. The push records MAG.
                     unsafe {
@@ -753,22 +732,7 @@ impl HeapCore {
             meta.state_byte()
                 .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
         };
-        self.tcache.classes[c].slots[remaining] = block;
-        self.tcache.classes[c].count = (remaining + 1) as u8;
-        // R13-3: the newly-pushed block is a freed (previously
-        // issued) block — never virgin (dispatch conjunct), same
-        // reasoning as the non-overflow push arm above. Clear bit
-        // `remaining` explicitly: after the `>>= FLUSH_N` shift
-        // above, that bit holds whatever was at pre-shift index
-        // `remaining + FLUSH_N` (`== TCACHE_CAP`, i.e. always 0 by
-        // the mask invariant since no valid slot index reaches
-        // `TCACHE_CAP`) — so this is defensive, not load-bearing,
-        // matching the non-overflow arm's identical comment.
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.tcache.classes[c].virgin_mask &=
-                !crate::registry::heap_core::state::tcache::virgin_bit(remaining);
-        }
+        self.tcache.classes[c].push_at(remaining, block);
     }
 
     /// P590: flush `slots[0..FLUSH_N]` at `root` when every one of them lies
@@ -852,8 +816,7 @@ impl HeapCore {
                     .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
             };
             let i = kept_after_park(c);
-            self.tcache.classes[c].slots[i] = block;
-            self.tcache.classes[c].count = (i + 1) as u8;
+            self.tcache.classes[c].push_at(i, block);
             // `depot_park` cleared the mask; `block` is not virgin.
             return;
         }
@@ -920,7 +883,7 @@ impl HeapCore {
             // The current block takes the evicted slot; `count`
             // is unchanged — the magazine still holds exactly
             // `cap` blocks (byte budget preserved).
-            self.tcache.classes[c].slots[cnt - 1] = block;
+            self.tcache.classes[c].push_at(cnt - 1, block);
             // B4 (в): the current block ENTERS the magazine —
             // commit LIVE → MAG (as on the push path above;
             // `meta`/`off` come from the guard). Metadata only:
@@ -931,17 +894,6 @@ impl HeapCore {
                 meta.state_byte()
                     .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
             };
-            // R13-3 analogue: like the push path above, both the
-            // current block (being FREED right now) and the
-            // evicted block (previously issued from the
-            // magazine) are NEVER virgin — defensive no-op AND,
-            // kept explicit so the invariant is visibly
-            // re-asserted at every mutation site.
-            #[cfg(feature = "virgin-zero-skip")]
-            {
-                self.tcache.classes[c].virgin_mask &=
-                    !crate::registry::heap_core::state::tcache::virgin_bit(cnt - 1);
-            }
             #[cfg(feature = "bench-internals")]
             crate::registry::heap_core::diag::R1_01_CAP_ROUTE_FREES
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);

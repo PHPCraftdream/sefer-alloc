@@ -108,15 +108,7 @@ impl HeapCore {
         // SAFETY: In state-byte builds the bound and exact LIVE tag above
         // prove an aligned start of this class. The push commits LIVE -> MAG.
         unsafe { bytes.write_granule(g, tag.mag_byte()) };
-        // `cnt < FREE_PARK_CAP[c] <= TCACHE_CAP`, so `i == cnt`.
-        let i = cnt & (TCACHE_CAP - 1);
-        self.tcache.classes[c].slots[i] = block;
-        self.tcache.classes[c].count = (i + 1) as u8;
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.tcache.classes[c].virgin_mask &=
-                !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-        }
+        self.tcache.classes[c].push_at(cnt, block);
     }
 }
 
@@ -220,14 +212,7 @@ fn lane_second_accept(
     // SAFETY: In state-byte builds the bound and exact LIVE tag above
     // prove an aligned start of this class. The push commits LIVE -> MAG.
     unsafe { bytes.write_granule(g, tag.mag_byte()) };
-    let i = cnt & (TCACHE_CAP - 1);
-    heap.tcache.classes[c].slots[i] = block;
-    heap.tcache.classes[c].count = (i + 1) as u8;
-    #[cfg(feature = "virgin-zero-skip")]
-    {
-        heap.tcache.classes[c].virgin_mask &=
-            !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-    }
+    heap.tcache.classes[c].push_at(cnt, block);
 }
 
 /// The unchanged chain, out of line so the lane keeps no frame. The heap

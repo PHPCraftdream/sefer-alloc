@@ -481,6 +481,22 @@ impl PerClass {
             limit: 0,
         }
     }
+
+    /// Put a freed block into slot `at` as the new top of the magazine.
+    ///
+    /// A freed block was issued before, so it is not virgin, whatever bit the
+    /// slot's last block left: `alloc_zeroed` skips the zeroing of virgin blocks.
+    #[inline(always)]
+    pub(crate) fn push_at(&mut self, at: usize, block: *mut u8) {
+        // `at < TCACHE_CAP`: the mask changes nothing and drops the bounds check.
+        let at = at & (TCACHE_CAP - 1);
+        self.slots[at] = block;
+        self.count = (at + 1) as u8;
+        #[cfg(feature = "virgin-zero-skip")]
+        {
+            self.virgin_mask &= !virgin_bit(at);
+        }
+    }
 }
 
 /// Per-thread, per-class magazine cache.

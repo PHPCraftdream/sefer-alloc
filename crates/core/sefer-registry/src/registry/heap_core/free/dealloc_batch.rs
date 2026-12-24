@@ -365,18 +365,7 @@ impl HeapCore {
                     meta.state_byte()
                         .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
                 };
-                self.tcache.classes[c].slots[cnt] = block;
-                self.tcache.classes[c].count = (cnt + 1) as u8;
-                // R13-3 (task #273): a batched-freed block is, like the
-                // scalar push in `dealloc_own_thread_with_base`, never
-                // virgin (dispatch conjunct) — defensive clear of slot
-                // `cnt`'s bit, matching that function's identical comment
-                // (the mask invariant already guarantees it reads 0 here).
-                #[cfg(feature = "virgin-zero-skip")]
-                {
-                    self.tcache.classes[c].virgin_mask &=
-                        !crate::registry::heap_core::state::tcache::virgin_bit(cnt);
-                }
+                self.tcache.classes[c].push_at(cnt, block);
                 continue;
             }
 
