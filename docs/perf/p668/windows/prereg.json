@@ -1,0 +1,3 @@
+{"note": "p668 whole production-fast against mimalloc, windows", "os": "windows", "kind": "opt-in",
+ "target": ["grow64", "grow1k", "growmix", "regrow", "large", "wild", "phase", "large_dense"],
+ "target_ratio": "head/mi", "target_bound": 1.10, "memory": "reported", "max_runs": 3}
