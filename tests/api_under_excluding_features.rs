@@ -27,7 +27,10 @@ fn idle_release_resolves_to_what_the_build_can_do() {
 
     let config = LargeCacheConfig::new(CachedPayloadDecommit::Keep).release_after_idle();
     assert_eq!(config.mode, Some(LargeCacheMode::IdleRelease));
-    let expected = if cfg!(any(feature = "large-cache-adaptive", feature = "numa-aware")) {
+    let expected = if cfg!(any(
+        feature = "large-cache-adaptive",
+        feature = "numa-aware"
+    )) {
         LargeCacheMode::Lazy
     } else {
         LargeCacheMode::IdleRelease
