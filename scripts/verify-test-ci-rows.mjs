@@ -17,9 +17,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Tests that no CI row runs, each with its reason. `target` or `target::test`.
 const EXCEPTIONS = new Map([
   ['huge_page_policy_runtime::runtime_policy_advises_fresh_large_on_android', 'no Android runner'],
-  ['r6_sidecar_bitmap::tests::r18_candidate_skips_empty_exchange_and_drains_exact_record', 'needs the measuring cfg of scripts/r18-perf-gates.mjs'],
   ['r8_global_box_provenance::installed_box_drop_retires_before_terminal_producer_resumes', 'the harness-free miri_global_box_acceptance runs the same body'],
-  ['r19_prf01_sidecar_oracle', 'needs the measuring cfg of scripts/r19_prf01_sidecar_summary_run.mjs'],
 ]);
 
 // ---------------------------------------------------------------- cfg

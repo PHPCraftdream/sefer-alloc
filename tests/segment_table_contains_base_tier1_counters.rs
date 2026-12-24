@@ -41,7 +41,7 @@ use std::sync::Mutex;
 // `tests/directory_authoritative_miss.rs`,
 // `tests/alloc_zeroed_fresh_large_skip.rs`,
 // `tests/r13_3_magazine_virgin_hit_skips_zero.rs`,
-// `tests/r21_2_opt_h_stage1_precondition_probe.rs`, and
+// and
 // `tests/r14_4_promotion_free_correctness.rs` for tests reading process-wide
 // diagnostic counters.
 static TEST_LOCK: Mutex<()> = Mutex::new(());

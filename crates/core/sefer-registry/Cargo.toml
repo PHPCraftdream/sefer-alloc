@@ -78,4 +78,4 @@ sefer-segment = { path = "../sefer-segment", version = "=0.1.0", optional = true
 
 [lints.rust]
 unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(miri)', 'cfg(sefer_ghost)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(miri)', 'cfg(sefer_ghost)'] }

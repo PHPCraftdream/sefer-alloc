@@ -167,7 +167,6 @@ name = "sefer-alloc"
 version = "0.3.0"
 dependencies = [
  "aligned-vmem",
- "once-ptr-cell",
  "sefer-alloc-core",
  "sefer-ghost",
  "sefer-platform",

@@ -16,8 +16,7 @@
 //! - [`bounded_mix`]: the shared bounded seeded decorrelation primitive
 //!   (one splitmix64-style finalization per call; no rejection loops).
 //! - [`LargeThpControlSelector`](large_thp_control_selector::LargeThpControlSelector):
-//!   the stateful deterministic control selector — exactly one control
-//!   per complete, aligned cohort of 8 eligible fresh requests.
+//!   the pure control selector — exactly one control per complete, aligned cohort of 8 eligible fresh requests.
 //! - [`LargeThpSpanGeometry`](large_thp_span_geometry::LargeThpSpanGeometry):
 //!   validated live-span geometry (span size, base-page size) normalized
 //!   into whole-page accounting.

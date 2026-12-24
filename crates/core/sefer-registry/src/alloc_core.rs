@@ -62,14 +62,7 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 };
 pub(crate) use sefer_platform::os;
 pub(crate) use sefer_segment::segment::bitmap::state_byte;
-#[cfg(all(
-    feature = "bench-internals",
-    any(
-        feature = "internals",
-        r18_sidecar_scan_bench,
-        r19_sidecar_summary_oracle
-    )
-))]
+#[cfg(all(feature = "bench-internals", feature = "internals"))]
 pub(crate) use sefer_segment::segment::remote_bitmap;
 medium_promotion_reachable! {
     #[cfg(feature = "bench-internals")]

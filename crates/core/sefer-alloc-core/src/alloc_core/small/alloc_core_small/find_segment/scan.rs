@@ -247,10 +247,6 @@ impl AllocCore {
                 start_word,
                 b"find_segment: routed scan unavailable\n",
             );
-            #[cfg(all(feature = "bench-internals", r18_sidecar_scan_bench))]
-            crate::alloc_core::remote_bitmap::BitmapScan::count_routed_scan();
-            #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-            crate::alloc_core::remote_bitmap::Prf01SidecarOracle::constructed();
             Self::consume_small_cuts(base, scan, U31NoPendingObserver::default())
         };
         // NO_PENDING is NOT keyed off `changed_classes == 0`: a nonzero word

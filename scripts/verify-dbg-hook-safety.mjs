@@ -144,7 +144,7 @@ function featureImplies(from, required, seen = new Set()) {
   return (featureGraph.get(from) ?? []).some(child => featureGraph.has(child) && featureImplies(child, required, new Set([...seen, from])));
 }
 function expressionRequires(expr, feature) {
-  if (feature === 'loom' || feature === 'r18_sidecar_scan_bench') return !!expr && ((expr.name === feature && !expr.children) || (expr.name === 'all' && expr.children.some(child => expressionRequires(child, feature))));
+  if (feature === 'loom') return !!expr && ((expr.name === feature && !expr.children) || (expr.name === 'all' && expr.children.some(child => expressionRequires(child, feature))));
   if (feature === 'test-model') return !!expr && ((['loom', 'tagged_index_stack_test'].includes(expr.name) && !expr.children) || (expr.name === 'any' && expr.children.length > 0 && expr.children.every(child => expressionRequires(child, feature))) || (expr.name === 'all' && expr.children.some(child => expressionRequires(child, feature))));
   return !!expr && ((expr.name === 'feature' && featureImplies(expr.value, feature)) || (expr.name === 'all' && expr.children.some(child => expressionRequires(child, feature))));
 }
@@ -441,9 +441,7 @@ function selfCheck() {
     const docs = row.kind === 'unsafe' ? '/// # Safety\n/// Caller owns the mapped allocation.\n' : '';
     const declaration = `${docs}pub ${row.kind === 'unsafe' ? 'unsafe ' : ''}fn ${name}(${params}) {}`;
     const skeleton = gates => `${gates}\nimpl ${owner} {\n${declaration}\n}`;
-    // r18_sidecar_scan_bench is a bare cfg (see Cargo.toml check-cfg), like loom —
-    // never a cargo feature, so the synthesized attribute must not use feature =.
-    const attrs = row.gates.map(gate => gate === 'test-model' ? '#[cfg(any(tagged_index_stack_test, loom))]' : gate === 'loom' || gate === 'r18_sidecar_scan_bench' ? `#[cfg(${gate})]` : `#[cfg(feature = "${gate}")]`);
+    const attrs = row.gates.map(gate => gate === 'test-model' ? '#[cfg(any(tagged_index_stack_test, loom))]' : gate === 'loom' ? `#[cfg(${gate})]` : `#[cfg(feature = "${gate}")]`);
     const policy = { safe: row.kind === 'unsafe' ? [] : [row.id], unsafe: row.kind === 'unsafe' ? [row.id] : [], surface: [row] };
     // Free functions in the model crate must not accidentally acquire an owner.
     const source = gates => qualified && owner === 'Core' ? `${gates}\n${declaration}` : skeleton(gates);

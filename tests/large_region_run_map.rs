@@ -87,8 +87,6 @@ fn agree(map: &RunMap, model: &Model) {
 enum Op {
     Take(usize),
     Free(usize),
-    Grow(usize, usize),
-    Shrink(usize, usize),
     Clean(usize),
 }
 
@@ -96,8 +94,6 @@ fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         4 => (1..=70usize).prop_map(Op::Take),
         2 => any::<usize>().prop_map(Op::Free),
-        1 => (any::<usize>(), 1..=40usize).prop_map(|(i, n)| Op::Grow(i, n)),
-        1 => (any::<usize>(), 1..=40usize).prop_map(|(i, n)| Op::Shrink(i, n)),
         1 => (0..SLOTS / PAGE).prop_map(Op::Clean),
     ]
 }
@@ -137,23 +133,6 @@ proptest! {
                     prop_assert_eq!(map.free(start), len);
                     model.owner[start..start + len.unwrap()].fill(None);
                     prop_assert_eq!(map.free(start), None);
-                }
-                Op::Grow(i, by) => {
-                    let Some(start) = pick(i) else { continue };
-                    let end = start + model.run_len(start).unwrap();
-                    let fits = end + by <= SLOTS
-                        && model.owner[end..end + by].iter().all(Option::is_none);
-                    let want = fits.then(|| model.take(start, end, end + by));
-                    prop_assert_eq!(map.grow(start, end - start + by), want);
-                }
-                Op::Shrink(i, by) => {
-                    let Some(start) = pick(i) else { continue };
-                    let len = model.run_len(start).unwrap();
-                    let want = (by < len).then_some(by);
-                    prop_assert_eq!(map.shrink(start, len.wrapping_sub(by)), want);
-                    if let Some(by) = want {
-                        model.owner[start + len - by..start + len].fill(None);
-                    }
                 }
                 Op::Clean(page) => {
                     let range = page * PAGE..(page + 1) * PAGE;
@@ -216,19 +195,6 @@ fn a_second_free_is_refused_and_freed_slots_stay_dirty() {
     assert_eq!(map.take(40, 4), Some(true));
 }
 
-/// Rejects: growth that skips the free test on the right neighbours.
-#[test]
-fn growth_never_enters_a_live_neighbour() {
-    let mut map = map(128);
-    assert_eq!(map.take(1, 4), Some(true));
-    assert_eq!(map.take(8, 4), Some(true));
-    assert_eq!(map.grow(1, 8), None);
-    assert_eq!(map.run_len(1), Some(4));
-    assert_eq!(map.grow(1, 7), Some(true));
-    assert_eq!(map.run_len(8), Some(4));
-    assert_eq!(map.grow(8, 121), None);
-}
-
 /// Rejects: a fixed storage too small for a 1 GiB region, and a slot past the
 /// end accepted.
 #[test]
@@ -240,6 +206,6 @@ fn the_largest_region_ends_at_its_last_slot() {
     assert_eq!(map.run_len(1), Some(last));
     assert_eq!(map.best_fit(1), None);
     assert_eq!(map.take(last + 1, 1), None);
-    assert_eq!(map.shrink(1, 1), Some(last - 1));
-    assert_eq!(map.free_slots(), RunMap::MAX_SLOTS - 1);
+    assert_eq!(map.free(1), Some(last));
+    assert_eq!(map.free_slots(), RunMap::MAX_SLOTS);
 }

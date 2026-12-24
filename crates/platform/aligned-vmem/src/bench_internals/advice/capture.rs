@@ -4,21 +4,14 @@ use super::stream::{
     AdviceCaptureSnapshot, AdviceEvent, AdviceEventLog, AdviceReleaseMarker, AdviceReleaseScope,
 };
 
-#[cfg(feature = "large-cache-idle-release")]
 use core::cell::Cell;
 
 /// P422/task #391 — owner release-cause tags for RELEASED events (three-bit
 /// tag space, `AdviceEvent::RELEASE_CAUSE_SHIFT`). Bench-internals diagnostic
 /// attribution ONLY: a tag never changes a native outcome, a retry, or any
 /// allocator policy. `0` = unspecified (every release that is not explicitly
-/// tagged by a cause-recording call site, including all legacy call sites).
-/// Gated on the crate's EMPTY `large-cache-idle-release` mirror feature
-/// (forwarded from the owner's own idle-release feature only): with the idle
-/// feature OFF, this type, the pending-tag storage and every tagged event
-/// site do not exist and the capture path is code-identical to version 1.
-#[cfg(feature = "large-cache-idle-release")]
+/// tagged by a cause-recording call site).
 pub struct AdviceReleaseCause;
-#[cfg(feature = "large-cache-idle-release")]
 impl AdviceReleaseCause {
     pub const UNSPECIFIED: u8 = 0;
     /// P416 §4.2 idle policy: one FIFO-oldest whole cached span released by
@@ -45,7 +38,6 @@ impl AdviceReleaseCause {
 // `thread_local!` (not a bare `static Cell`, which is `!Sync` and cannot
 // compile): the tag MUST stay thread-affine — a tag armed by one thread
 // must never be consumed by another thread's release.
-#[cfg(feature = "large-cache-idle-release")]
 std::thread_local! {
     static PENDING_RELEASE_TAG: Cell<(u8, usize)> = const { Cell::new((0, 0)) };
 }
@@ -102,7 +94,6 @@ impl AdviceCapture {
             // then); if capture stopped between an arm and this call, the
             // associated release is not being captured either, so clearing
             // never loses an attributed event.
-            #[cfg(feature = "large-cache-idle-release")]
             let _ =
                 PENDING_RELEASE_TAG.try_with(|slot| slot.set((AdviceReleaseCause::UNSPECIFIED, 0)));
             return None;
@@ -129,7 +120,6 @@ impl AdviceCapture {
     /// on this thread can ever record a tagged event, so arming then could
     /// leave a stale tag that a later, unrelated capture release would
     /// misattribute; refusing to arm closes that path at the source.
-    #[cfg(feature = "large-cache-idle-release")]
     pub fn set_release_tag(cause: u8, usable_size: usize) {
         if Self::native_available() && EVENTS.is_started() && cause <= AdviceReleaseCause::TRIM {
             let _ = PENDING_RELEASE_TAG.try_with(|slot| slot.set((cause, usable_size)));
@@ -137,7 +127,6 @@ impl AdviceCapture {
     }
 
     /// Capture before the actual release attempt, while its original key is live.
-    #[cfg(feature = "large-cache-idle-release")]
     pub fn release_begin(reservation: usize, len: usize) -> Option<AdviceReleaseMarker> {
         // Consume the pending tag FIRST so an unrecorded early return below
         // still clears it — no stale tag may leak into a later, unrelated
@@ -164,26 +153,7 @@ impl AdviceCapture {
         }
     }
 
-    /// Capture before the actual release attempt, while its original key is live.
-    /// Legacy (idle feature OFF): byte-for-byte the pre-tagging path — no
-    /// pending-tag access, no extra marker fields, version-1 encoding.
-    #[cfg(not(feature = "large-cache-idle-release"))]
-    pub fn release_begin(reservation: usize, len: usize) -> Option<AdviceReleaseMarker> {
-        if Self::native().is_err() {
-            return None;
-        }
-        let begin = EVENTS.release_begin_hint()?;
-        match AdviceReleaseScope::matches(reservation, len) {
-            Ok(large) => Some(AdviceReleaseMarker { begin, large }),
-            Err(_) => {
-                Self::context_lost();
-                None
-            }
-        }
-    }
-
-    /// Capture after the actual release attempt; tagged (idle feature ON).
-    #[cfg(feature = "large-cache-idle-release")]
+    /// Capture after the actual release attempt.
     pub fn release_end(
         marker: Option<AdviceReleaseMarker>,
         reservation: usize,
@@ -209,25 +179,6 @@ impl AdviceCapture {
                     marker.usable_size,
                     marker.cause,
                 )
-            };
-            Self::record(event);
-        }
-    }
-
-    /// Legacy (idle feature OFF): version-1 untagged RELEASED encoding,
-    /// code-identical to before this task.
-    #[cfg(not(feature = "large-cache-idle-release"))]
-    pub fn release_end(
-        marker: Option<AdviceReleaseMarker>,
-        reservation: usize,
-        len: usize,
-        confirmed: bool,
-    ) {
-        if let Some(marker) = marker {
-            let event = if marker.large {
-                AdviceEvent::large_released_at(reservation, len, confirmed, marker.begin)
-            } else {
-                AdviceEvent::released_at(reservation, len, confirmed, marker.begin)
             };
             Self::record(event);
         }

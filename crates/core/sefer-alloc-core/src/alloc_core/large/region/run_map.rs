@@ -197,29 +197,6 @@ impl RunMap {
         Some(len)
     }
 
-    /// Grow the run at `start` to `len` slots using its free right
-    /// neighbours. `None`, with nothing changed, if there is no run, `len` is
-    /// shorter than it or a needed slot is taken or missing. `Some(true)` if
-    /// all added slots were clean.
-    pub fn grow(&mut self, start: usize, len: usize) -> Option<bool> {
-        let old = self.run_len(start)?;
-        if len < old || len > self.slots() - start || any(&self.used, start + old, start + len) {
-            return None;
-        }
-        Some(self.occupy(start + old, start + len))
-    }
-
-    /// Shrink the run at `start` to `len` slots and return the number of slots
-    /// freed; `None` if there is no run or `len` is `0` or longer than it.
-    pub fn shrink(&mut self, start: usize, len: usize) -> Option<usize> {
-        let old = self.run_len(start)?;
-        if len == 0 || len > old {
-            return None;
-        }
-        self.release(start + len, start + old);
-        Some(old - len)
-    }
-
     /// Number of 2 MiB pages.
     #[must_use]
     pub fn pages(&self) -> usize {

@@ -47,25 +47,6 @@ impl HeapCore {
             root.addr(),
         ))
     }
-    /// Actual logical SmallSidecar layout in this oracle binary; not RSS.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    #[must_use]
-    pub fn dbg_prf01_small_sidecar_size() -> usize {
-        core::mem::size_of::<crate::alloc_core::segment_route::SmallSidecar>()
-    }
-
-    /// Read-only process-wide discovery totals: pending words visited,
-    /// pending words exchanged, nonempty cuts, successful discovery reclaims,
-    /// constructed routed scans, summary words visited, summary RMWs, summary
-    /// loads. The last three are true constant zero in A. Oracle build only;
-    /// no reset, pointer input, allocation, or allocator policy mutation.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r19_sidecar_summary_oracle))]
-    #[must_use]
-    pub fn dbg_prf01_sidecar_oracle() -> [u64; 8] {
-        crate::alloc_core::remote_bitmap::Prf01SidecarOracle::snapshot()
-    }
 
     #[doc(hidden)]
     #[cfg(all(feature = "bench-internals", feature = "internals"))]
@@ -102,15 +83,6 @@ impl HeapCore {
             }
         }
         (actual, records, end_sum, start_sum)
-    }
-
-    /// Configure thread-local measurement; returns visited, empty, exchanged,
-    /// nonempty and allocation-discovery routed scan counts, in that order.
-    /// No raw pointer access; baseline selects the original AcqRel exchange.
-    #[doc(hidden)]
-    #[cfg(all(feature = "bench-internals", r18_sidecar_scan_bench))]
-    pub fn dbg_sidecar_scan_measurement(enable: bool, baseline: bool) -> [u64; 5] {
-        crate::alloc_core::remote_bitmap::BitmapScan::measure_scans(enable, baseline)
     }
 
     /// TEST-ONLY (R12-6): the decoded `SegmentKind` of `ptr`'s segment, as a

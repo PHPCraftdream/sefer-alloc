@@ -26,7 +26,6 @@ export const PURE_OBSERVERS = [
   // diagnostic is active and returns whether it hit; no allocator-state mutation, no pointer dereference.
   "crates/core/sefer-segment/src/support/facade/lookup_diag.rs::classify_bank_probe",
   // PRF01: oracle-only relaxed totals, constant-zero A summary; no pointer/reset/policy.
-  "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_prf01_sidecar_oracle",
   // Strict-trim process-wide relaxed totals and this core's independent segment geometry only.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_prf01_strict_words_visited",
   // Strict-trim read-only relaxed counter totals plus owned segment geometry; no reset or policy.
@@ -61,7 +60,6 @@ export const PURE_OBSERVERS = [
   // B4 §11 test-only: read-only cursor slot of this heap's AllocCore.
   "crates/core/sefer-registry/src/registry/heap_core/core.rs::dbg_class_cursor_slot",
   // PRF01: actual type layout only, no allocator instance or pointer access.
-  "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_prf01_small_sidecar_size",
   // C1: relaxed successful-lease totals only, no pointers, reset or policy use.
   "crates/core/sefer-registry/src/registry/bootstrap/free_slot_hint.rs::dbg_popcount",
   "crates/core/sefer-registry/src/registry/heap_registry/claim.rs::dbg_registry_claim_sources",
@@ -113,8 +111,6 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_directory_hits",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_directory_fallback_scans",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_directory_words_examined",
-  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_opt_h_attempts",
-  "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_opt_h_hits",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_reloc_inplace_large_count",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_reloc_inplace_small_count",
   "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_core_diag/perf_diag.rs::dbg_reloc_fastpath_decline_count",
@@ -524,7 +520,6 @@ export const REVIEWED_SURFACE = [
   { id: 'crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_alloc_large_for_test', kind: 'unsafe', reason: 'test-only forwarder into the real unsafe AllocCore::alloc_large with its identical caller contract (# Safety at the definition): align a non-zero power of two, size any usize (checked arithmetic returns null); takes no pointer argument, returns a fresh allocation or null', gates: ['internals'] },
   { id: 'crates/platform/sefer-platform/src/os.rs::commit_pages_for_measurement', kind: 'unsafe', reason: 'measurement-side twin of commit_pages: same caller contract (# Safety at the definition) over an allocator-owned segment reservation; bench-internals+internals gated', gates: ['bench-internals', 'internals', 'alloc-decommit'] },
   { id: 'crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_reservation_for_test', kind: 'unsafe', reason: 'read-only reservation observer: resolves the canonical owner-table root before reading the header; caller guarantees an exact live allocation start in this heap with no conflicting borrow or segment retirement (# Safety at the definition)', gates: ['internals', 'bench-internals'] },
-  { id: 'crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_sidecar_scan_measurement', kind: 'mutator', reason: 'thread-local optional diagnostic counts and original-versus-prefilter scan mode only; no pointers or allocator metadata access', gates: ['bench-internals', 'r18_sidecar_scan_bench'] },
   ...[
     ['crates/core/sefer-segment/src/segment/support/segment_directory/segment_layout.rs', ['small_decommit_start', 'primordial_decommit_start', 'small_lazy_initial_commit', 'primordial_lazy_initial_commit'], 'observer', 'pure geometry forwarders'],
     ['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs', ['refill_class', 'refill_class_bump', 'refill_class_bump_virgin'], 'mutator', 'delegates to allocation substrate; exclusive mutable core borrow'],

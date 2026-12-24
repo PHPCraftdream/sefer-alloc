@@ -8,10 +8,8 @@
 //! atomics (`AtomicU64`, `AtomicU8`, `Ordering`) through `super`, so the
 //! reexport at this root module substitutes loom atomics. The loom build's
 //! feature set (`alloc-core alloc-xthread tagged-index-stack/loom`, no
-//! `bench-internals`) means `BitmapScan::next_cut` compiles the
-//! `#[cfg(not(all(feature = "bench-internals", r18_sidecar_scan_bench)))]`
-//! arm — i.e. the real B4 load-then-conditional-swap guarded arm
-//! (~line 70-82). Publication is the production
+//! `bench-internals`) compiles the B4 load-then-conditional-swap of
+//! `BitmapScan::next_cut` without its counter. Publication is the production
 //! `SidecarBitmap::publish` (`fetch_or(bit, AcqRel)`).
 //!
 //! Reduced geometry: 2 pending words (`SEGMENT = 2 * 64 * MIN_BLOCK = 2048`),

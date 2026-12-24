@@ -471,7 +471,7 @@ table above. It drives the pre-registered Ir gate runners
 To run the gates on a PR:
 
 1. Add a `.github/gate-run.json` to the PR branch, e.g.
-   `{"runner": "scripts/r20_prf01_sidecar_summary_run.mjs", "stages": "prepare,build,oracle,measure", "rehearsal": false, "slop": false, "outDir": "docs/perf/R20_PRF01_SIDECAR_SUMMARY_G0_RUN01"}`.
+   `{"runner": "scripts/r20_r6_ab_iai_run.mjs", "stages": "prepare,build,oracle,measure", "rehearsal": false, "slop": false, "outDir": "docs/perf/R20_PRF01_SIDECAR_SUMMARY_G0_RUN01"}`.
    An official PRF-01 gate run MUST point `outDir` at a FRESH directory:
    the default `docs/perf/R20_PRF01_SIDECAR_SUMMARY_V2_RUN01` already contains
    `manifest.json`, and the runner refuses to overwrite it. `outDir` is

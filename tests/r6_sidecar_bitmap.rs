@@ -338,38 +338,6 @@ mod tests {
         assert!(valid.pop().is_none());
     }
 
-    #[cfg(all(feature = "bench-internals", r18_sidecar_scan_bench))]
-    #[test]
-    fn r18_candidate_skips_empty_exchange_and_drains_exact_record() {
-        use super::remote_bitmap::BitmapScan;
-
-        let (words, classes) = backing();
-        let map = SidecarBitmap::from_initialized(&words, &classes).unwrap();
-        BitmapScan::measure_scans(true, false);
-        let mut empty = map.scan(1024).unwrap();
-        assert!(empty.next_cut().unwrap().is_empty());
-        assert!(empty.next_cut().is_none());
-        // An unconditional exchange would report [1, 1, 1, 0].
-        assert_eq!(&BitmapScan::measure_scans(true, false)[..4], &[1, 1, 0, 0]);
-
-        assert!(map.issue(64, 3));
-        assert!(map.publish(64));
-        let mut scan = map.scan(1024).unwrap();
-        let mut cut = scan.next_cut().unwrap();
-        assert_eq!(
-            cut.pop(),
-            Some(BitmapRecord {
-                offset: 64,
-                class: 3
-            })
-        );
-        assert!(cut.pop().is_none());
-        assert!(scan.next_cut().is_none());
-        assert_eq!(&BitmapScan::measure_scans(false, true)[..4], &[1, 0, 1, 1]);
-        assert!(map.scan(1024).unwrap().next_cut().unwrap().is_empty());
-        assert_eq!(BitmapScan::measure_scans(false, true), [0; 5]);
-    }
-
     #[test]
     fn r6_geometry_and_fixed_high_water() {
         let (words, classes) = backing();

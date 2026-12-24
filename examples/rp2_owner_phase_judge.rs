@@ -151,20 +151,9 @@
 //!   `b4_u31_no_pending_owner_end` are snapshotted at OWNER-PHASE end:
 //!   discovery scans run during owner re-allocation, NOT during the wave,
 //!   and these fields are echoed observations, never wave claims.
-//! - Under `RUSTFLAGS="--cfg r19_sidecar_summary_oracle"` (plus the
-//!   `internals` + `bench-internals` features),
-//!   `sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()` delta [3]
-//!   across the OWNER RE-ALLOCATION PHASE is the direct Small-record reclaim
-//!   proof: index [3] counts discovery reclaims, which happen while the
-//!   owner re-allocates into recycled blocks, NOT during the producer wave
-//!   (the wave only publishes foreign frees).
-//!   The reclaim snapshot is taken AFTER the wave completes and after the
-//!   wave publication oracle succeeds, but IMMEDIATELY BEFORE the owner
-//!   re-allocation loop, and paired with a second snapshot taken AFTER the
-//!   owner re-allocation and BEFORE cleanup; the delta therefore excludes
-//!   EVERY producer-wave discovery (pre-wave snapshots would wrongly count
-//!   wave-phase discovery into the delta). The delta and the >0 assertion
-//!   are evaluated AFTER the owner re-allocation finishes.
+//! - `sidecar_reclaim_delta` is always null and `sidecar_oracle_present` always
+//!   false: the build that counted reclaims is gone (task #616), the two fields
+//!   stay for the readers of the committed rows.
 //!
 //! No production source under `src/` or `crates/` changes; every counter
 //! consumed already exists. All `format!`/JSON work happens AFTER every
@@ -594,28 +583,6 @@ fn u31_counters() -> [u64; 4] {
 fn foreign_or_unroutable_frees() -> u64 {
     GLOBAL.stats().foreign_or_unroutable_frees
 }
-/// PRF01 sidecar oracle index [3] (successful discovery reclaims). Present
-/// ONLY in `r19_sidecar_summary_oracle` oracle-arm builds; `None` otherwise —
-/// reclaim is NOT asserted from coarse proxies in that configuration.
-#[cfg(all(not(rp2_mimalloc), feature = "internals", feature = "bench-internals"))]
-fn sidecar_reclaim_snapshot() -> Option<u64> {
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        r19_sidecar_summary_oracle
-    ))]
-    {
-        Some(sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()[3])
-    }
-    #[cfg(not(all(
-        feature = "internals",
-        feature = "bench-internals",
-        r19_sidecar_summary_oracle
-    )))]
-    {
-        None
-    }
-}
 
 #[cfg(any(
     rp2_mimalloc,
@@ -637,13 +604,6 @@ fn u31_counters() -> [u64; 4] {
 ))]
 fn foreign_or_unroutable_frees() -> u64 {
     0
-}
-#[cfg(any(
-    rp2_mimalloc,
-    not(all(feature = "internals", feature = "bench-internals"))
-))]
-fn sidecar_reclaim_snapshot() -> Option<u64> {
-    None
 }
 
 /// Read-only wave view of the owner's pointer array. `*mut u8` is `!Sync`, so
@@ -785,10 +745,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     // Wave-crossing activation snapshot AFTER the wave, BEFORE owner
     // re-allocation: B4_FOREIGN_PUBLISH_OK [3] is incremented by the wave's
     // foreign frees, so the ≥95% oracle pairs `collapse_before`/`collapse_after`
-    // across the wave ONLY. The PRF01 reclaim snapshot is deliberately NOT
-    // taken here either (pre-wave or post-wave): discovery reclaims happen
-    // during owner re-allocation, so the reclaim snapshot is taken below,
-    // immediately before the owner re-allocation loop.
+    // across the wave ONLY.
     let collapse_after = collapse_counters();
     let u31_after = u31_counters();
     let publish_ok_delta = collapse_after[3].saturating_sub(collapse_before[3]);
@@ -804,12 +761,6 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         ));
     }
 
-    // PRF01 reclaim snapshot: AFTER the wave completes and AFTER the wave
-    // publication oracle above succeeded, but IMMEDIATELY BEFORE owner
-    // re-allocation — so the delta below excludes every producer-wave
-    // discovery and isolates owner-phase reclaim specifically.
-    let reclaim_before_owner = sidecar_reclaim_snapshot();
-
     // Phase 3 — owner re-allocates the SAME count, same timing mode.
     let phase3 = match cell.mode {
         Mode::Tail => owner_alloc_timed::<true>(n, layout),
@@ -824,31 +775,7 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let minflt_owner = minflt_snapshot::snapshot_minflt();
 
     // Owner-phase activation snapshot, AFTER re-allocation, BEFORE cleanup.
-    // Discovery reclaims happen in THIS phase, so the reclaim oracle delta
-    // pairs `reclaim_before_owner` (post-wave/pre-owner) with
-    // `reclaim_after_owner` (post-owner) — never a pre-wave snapshot, which
-    // would sweep wave-phase discovery into the delta.
-    let reclaim_after_owner = sidecar_reclaim_snapshot();
     let u31_after_owner = u31_counters();
-    let reclaim_delta = match (reclaim_before_owner, reclaim_after_owner) {
-        (Some(a), Some(b)) => Some(b.saturating_sub(a)),
-        _ => None,
-    };
-    // In oracle builds the direct observer is present: a zero/absent reclaim
-    // delta means owner-phase reclaim did NOT happen — fail rather than emit
-    // a sample that looks trustworthy but is not. Plain builds stay honest:
-    // no reclaim assertion, field stays null.
-    #[cfg(all(
-        feature = "internals",
-        feature = "bench-internals",
-        r19_sidecar_summary_oracle,
-        not(rp2_mimalloc)
-    ))]
-    if !reclaim_delta.map_or(false, |v| v > 0) {
-        return Err(format!(
-            "activation: sidecar reclaim oracle present but delta {reclaim_delta:?} <= 0"
-        ));
-    }
 
     // Workload-content checksum pairing: identical deterministic fold over
     // ordinals and OBSERVED first bytes (each asserted equal to the byte
@@ -916,7 +843,6 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
     let u31_holders_json = sefer_only(u31_after_owner[1]);
     let u31_no_pending_json = sefer_only(u31_after_owner[2]);
     let u31_discovery_json = sefer_only(u31_after_owner[3]);
-    let reclaim_json = num_json(reclaim_delta);
     let minflt_fill_json = num_json(minflt_fill);
     let minflt_wave_json = num_json(minflt_wave);
     let minflt_owner_json = num_json(minflt_owner);
@@ -968,8 +894,8 @@ fn run_cell(cell: &Cell) -> Result<(), String> {
         u31_holders_json,
         u31_no_pending_json,
         u31_discovery_json,
-        reclaim_json,
-        reclaim_delta.is_some(),
+        "null",
+        false,
         ORACLE_ARM,
         minflt_fill_json,
         minflt_wave_json,

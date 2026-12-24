@@ -930,7 +930,7 @@ impl HeapCore {
         // (`docs/perf/R29_5_PROMOTION_FREQUENCY_GATE.md`). Observation ONLY —
         // the per-event increment is gated `bench-internals` (NOT in
         // `production`, per CLAUDE.md's benchmark-hook rule #2), mirroring
-        // `OPT_H_ATTEMPTS`'s gating discipline; plain `--features production`
+        // `RELOC_INPLACE_LARGE_CALLS`'s gating discipline; plain `--features production`
         // (which does not include `medium-classes` either) emits nothing here.
         // The copy above is exactly `old_layout.size()` bytes, so that is the
         // copied-byte count recorded. No allocator decision is altered.

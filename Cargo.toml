@@ -134,7 +134,7 @@ sefer-platform = { path = "crates/platform/sefer-platform", version = "=0.1.0" }
 # same task-#962 cfg-flag pattern; `numa_shim_mock` is set via
 # `RUSTFLAGS="--cfg numa_shim_mock"` and required IN ADDITION to the
 # `numa-aware-mock` feature by the mock-gated integration tests).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)', 'cfg(r19_prf01_producer_control)', 'cfg(r20_prf01_c3_producer_control)', 'cfg(r20_prf01_c3_oracle)', 'cfg(prf04_heap_reuse_oracle)',
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(aligned_vmem_page_size_override)', 'cfg(numa_shim_mock)', 'cfg(prf04_heap_reuse_oracle)',
     # RP2 owner-phase paired judge: compile-time allocator-arm selector for
     # `examples/rp2_owner_phase_judge.rs` (set via
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
@@ -202,7 +202,7 @@ pinning = ["experimental", "sefer-concurrent?/pinning"]
 # discipline) — so the crate switches to `deny(unsafe_code)` with this feature
 # on; `unsafe` outside those modules stays a hard error. Requires `std` (the OS
 # syscalls are std-gated). See `docs/ALLOC_PLAN.md` §5 P8 and §6.
-alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:once-ptr-cell", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
+alloc-core = ["std", "dep:sefer-policy", "dep:sefer-segment", "sefer-segment?/alloc-core", "dep:sefer-alloc-core", "sefer-alloc-core?/alloc-core", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "dep:size-classes", "dep:sefer-platform", "sefer-registry?/alloc-core"]
 # P504 (task #444): COMPACT small-segment prefix, part of `production` since
 # task #473 (same-job and per-scenario slot evidence: peak RSS against mimalloc
 # no longer breaches the dual rule in any G1 scenario, time neutral or better).
@@ -497,7 +497,7 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adapt
 # forwards weakly to `aligned-vmem`'s EMPTY mirror: that switch arms the
 # bench-internals release-cause attribution (tagged version-2 RELEASED
 # events); with the idle feature OFF the capture encoding stays version 1.
-large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
+large-cache-idle-release = ["alloc-decommit", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
 # Task #282: under `small-pool-adaptive`, the small-pool retention target
 # ceiling adapts up to the adaptive defaults of 64 segments / 256 MiB; the
@@ -1084,15 +1084,6 @@ aligned-vmem = { path = "crates/platform/aligned-vmem", version = "0.2", optiona
 # std-gated, matching `fatal`'s std usage; no_std/default builds never compile
 # the moved code, so they must not pull the crate).
 sefer-platform = { workspace = true, optional = true }
-# CRATE-P3: the lazy CAS-published pointer cell (UNINIT -> INITIALIZING -> READY
-# with OOM rollback + loser re-race), extracted from `crates/core/sefer-registry/src/registry/bootstrap/ensure.rs`'s
-# per-chunk materialisation state machine and
-# `crates/core/sefer-registry/src/fallback.rs`'s init state-word. Allocation-free and
-# `#[global_allocator]`-safe (no std sync, no reentrancy) — the exact niche the
-# registry bootstrap needs. Pulled in ONLY by `alloc-core` (and every feature
-# that depends on it), since the state machine lives on the allocator bootstrap
-# path. See `crates/primitives/once-ptr-cell/src/lib.rs`.
-once-ptr-cell = { path = "crates/primitives/once-ptr-cell", version = "0.1", optional = true }
 # CRATE-P5: const-built size-class table + compile-time-derived O(1) size->class
 # lookup + alignment-divisibility classifier, extracted from the root crate's
 # pre-P2.2 `alloc_core/platform/size_classes.rs` (pure safe const arithmetic —
@@ -1524,22 +1515,6 @@ required-features = ["alloc-global"]
 [[example]]
 name = "paired_ab_hot_buffer_on"
 required-features = ["alloc-global"]
-
-# R22-14 (task #365): small, permanent, committed reproduction of R21-2's
-# (task #351) Stage-1 OPT-H diagnostic hit-rate measurement
-# (`docs/perf/R21_2_OPT_H_STAGE1_HIT_RATE.md` §3), promoted from that report's
-# throwaway `cat > examples/_tmp_probe.rs <<'RS' ... RS` reconstruction
-# instructions. Observation-only: calls the two EXISTING
-# `AllocCore::dbg_opt_h_attempts`/`dbg_opt_h_hits` accessors after running the
-# two EXISTING, unmodified `paired_ab_medium_workload.rs` /
-# `paired_ab_hot_buffer_workload.rs` shared harnesses in one process. No new
-# counters, no behavior change. `medium-classes` + `alloc-stats` are required
-# because OPT-H's diagnostic branch and its accessors only increment/read
-# meaningfully under that combination (see `docs/perf/
-# R21_2_OPT_H_STAGE1_HIT_RATE.md` §3's own build line).
-[[example]]
-name = "r21_2_opt_h_stage1_probe"
-required-features = ["alloc-global", "medium-classes", "alloc-stats"]
 
 # Task #1995 (global review P1-3) census: how often/expensive is the
 # "bind-less cold arm" (registry exhaustion / TLS-teardown-during-alloc,
@@ -2089,29 +2064,6 @@ harness = false
 test = false
 required-features = ["alloc-global", "bench-internals", "internals"]
 
-# R20 PRF-01 v2 control-geometry cells (own iai target so `perf_gate_iai`
-# does not grow; see benches/r20_prf01_controls_iai.rs and
-# docs/perf/R20_PRF01_SIDECAR_SUMMARY_V2_PREREG.md). Same feature set as
-# `perf_gate_iai` so the bodies build identically.
-[[bench]]
-name = "r20_prf01_controls_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
-
-# P1-4 C''' new producer cells; independent target, preserving frozen v2 targets.
-[[bench]]
-name = "r20_prf01_c3_cells_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
-
-[[bench]]
-name = "r20_prf01_trim_iai"
-harness = false
-test = false
-required-features = ["production", "bench-internals", "internals"]
-
 [[example]]
 name = "r19_prf03_native_mt"
 required-features = ["production"]
@@ -2180,13 +2132,6 @@ required-features = ["production", "internals", "bench-internals"]
 [[example]]
 name = "r20_prf04_heap_reuse_l2_oracle"
 required-features = ["production", "internals", "bench-internals"]
-
-# Dedicated same-binary R18 scan measurement, separate from the ordinary gate.
-[[bench]]
-name = "r18_sidecar_scan_iai"
-harness = false
-test = false
-required-features = ["alloc-global", "bench-internals", "internals"]
 
 # Ph3c step-1 one-shot micro-prototype, docs/perf/PH3C_LEAF_PROTO_IAI.md
 # (design: docs/design/2026-10-02-ph3c-offbody-geometry-design.md §2.2/§3.3):
@@ -2838,18 +2783,6 @@ required-features = ["production"]
 name = "sol_f1_dbg_carve_batch_negative_probe"
 required-features = ["alloc-core"]
 
-[[example]]
-name = "r19_prf01_fanin_native"
-required-features = ["production"]
-
-[[example]]
-name = "r19_prf01_oracle"
-required-features = ["production", "bench-internals", "internals"]
-
-[[example]]
-name = "r20_prf01_c3_oracle"
-required-features = ["production", "bench-internals", "internals"]
-
 
 # R20 PRF-04: claim-path oracle for the Ir-gate cells in
 # `benches/support/r20_prf04.rs` — verifies via the bench-internals
@@ -3063,11 +2996,8 @@ required-features = ["production"]
 # so the harness never feeds the global allocator under test. Sefer-arm
 # activation: `SeferAlloc::dbg_b4_collapse_counters()[3]` (successful foreign
 # publishes, >= 95% of workload frees asserted) and
-# `dbg_b4_u31_scan_counters`; actual Small record reclaim is proven ONLY
-# under the build-time `r19_sidecar_summary_oracle` cfg via
-# `sefer_alloc::registry::HeapCore::dbg_prf01_sidecar_oracle()` delta [3]
-# (null / not-asserted otherwise — successful publication is deliberately NOT
-# substituted for reclaim). THREE compile-time arms, ONE source: `mimalloc`
+# `dbg_b4_u31_scan_counters`.
+# THREE compile-time arms, ONE source: `mimalloc`
 # (`RUSTFLAGS="--cfg rp2_mimalloc"`); `sefer_oracle` (feature set includes
 # `internals` + `bench-internals` — counter observers + activation/reclaim
 # assertions live ONLY here); `sefer` (clean: NO `bench-internals`, all

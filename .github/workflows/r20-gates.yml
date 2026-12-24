@@ -33,7 +33,7 @@ on:
         description: 'Runner script under scripts/, must match scripts/r20_[a-z0-9_]+_run.mjs'
         required: false
         type: string
-        default: 'scripts/r20_prf01_sidecar_summary_run.mjs'
+        default: 'scripts/r20_r6_ab_iai_run.mjs'
       stages:
         description: 'Comma-separated stage order, subset of: prepare,build,oracle,measure,rehearsal,cleanup'
         required: false
@@ -246,30 +246,6 @@ jobs:
           fi
           if [ "$found" = 0 ]; then
             echo '(no verdict.txt from this run — rehearsal-style run or earlier-stage failure)' >> "$GITHUB_STEP_SUMMARY"
-          fi
-          # Acceptance (prf01 sidecar runner only): verify the artifacts of
-          # every fresh out-dir that produced a verdict AND still carries its
-          # input.json (pre-committed dirs would fail acceptance on stale
-          # state). Never fails the job; the PASS/FAIL line is informational.
-          if [ "${RUNNER:-}" = "scripts/r20_prf01_sidecar_summary_run.mjs" ] && [ "${#verdicts[@]}" -gt 0 ]; then
-            echo '## r20 acceptance' >> "$GITHUB_STEP_SUMMARY"
-            for v in "${verdicts[@]}"; do
-              if [ ! -f "$(dirname "$v")/input.json" ]; then
-                echo "### acceptance: $(dirname "$v") — skipped (no input.json next to verdict)" >> "$GITHUB_STEP_SUMMARY"
-                continue
-              fi
-              dir="$(dirname "$v")"
-              echo "### acceptance: $dir" >> "$GITHUB_STEP_SUMMARY"
-              echo '```' >> "$GITHUB_STEP_SUMMARY"
-              rc=0
-              node scripts/r20_prf01_verify_artifacts.mjs "$dir" >> "$GITHUB_STEP_SUMMARY" 2>&1 || rc=$?
-              echo '```' >> "$GITHUB_STEP_SUMMARY"
-              if [ "$rc" -eq 0 ]; then
-                echo "acceptance: PASS (see artifact)" >> "$GITHUB_STEP_SUMMARY"
-              else
-                echo "acceptance: FAIL (see artifact)" >> "$GITHUB_STEP_SUMMARY"
-              fi
-            done
           fi
 
       - name: Upload run artifacts

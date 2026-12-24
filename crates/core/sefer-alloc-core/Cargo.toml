@@ -65,7 +65,7 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy/large-cache-adapti
 # mode resolves to `Lazy`. Also forwards weakly to `aligned-vmem`'s EMPTY
 # mirror, so the bench release-cause attribution activates with the idle
 # feature; idle OFF → version-1 capture encoding, untagged path.
-large-cache-idle-release = ["alloc-decommit", "aligned-vmem?/large-cache-idle-release", "sefer-policy/large-cache-idle-release"]
+large-cache-idle-release = ["alloc-decommit", "sefer-policy/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy/small-pool-adaptive", "sefer-segment/small-pool-adaptive"]
 # Leaf of the root `dense-large-huge` feature.
 dense-large-huge = ["alloc-decommit"]
@@ -99,4 +99,4 @@ sefer-segment = { path = "../sefer-segment", version = "=0.1.0", default-feature
 
 [lints.rust]
 unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(sefer_ghost)', 'cfg(miri)', 'cfg(r18_sidecar_scan_bench)', 'cfg(r19_sidecar_summary_oracle)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(sefer_ghost)', 'cfg(miri)'] }

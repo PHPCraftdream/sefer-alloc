@@ -160,7 +160,7 @@ pub const SEGMENT_SHIFT: usize = 22;
 /// `AllocCore::dbg_hash_remove_max_scan_steps`.
 /// Reads 0 unless `alloc-stats` is on — the per-step increment is gated
 /// behind `alloc-stats`, matching
-/// `OPT_H_ATTEMPTS`'s diagnostic convention; the
+/// `RELOC_INPLACE_LARGE_CALLS`'s diagnostic convention; the
 /// static itself is always compiled so the accessor has a stable definition
 /// regardless of the rest of the feature set. Relaxed ordering — a
 /// diagnostic count, not a synchronization primitive.

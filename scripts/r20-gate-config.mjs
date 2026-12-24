@@ -19,7 +19,7 @@
 // On any schema violation the script prints a message to stderr and exits 1.
 //
 // Duplicates in `stages` are an error (kept deterministic; no silent dedup).
-// `outDir` is incompatible with rehearsal (scripts/r20_prf01_sidecar_summary_run.mjs
+// `outDir` is incompatible with rehearsal (scripts/r20_r6_ab_iai_run.mjs
 // forbids `--out-dir` together with `--rehearsal`); rehearsal:true prepends the
 // `rehearsal` stage to the stage list when absent.
 //
@@ -247,7 +247,7 @@ function selftest() {
     }
   };
   const good = {
-    runner: 'scripts/r20_prf01_sidecar_summary_run.mjs',
+    runner: 'scripts/r20_r6_ab_iai_run.mjs',
     stages: 'prepare,build,oracle,measure',
   };
   ok(validateConfig(good, yes) !== null, 'valid config passes');
