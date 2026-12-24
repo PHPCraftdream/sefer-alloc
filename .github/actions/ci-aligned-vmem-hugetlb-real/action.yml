@@ -3,7 +3,7 @@ description: Original aligned-vmem-hugetlb-real job steps (stable Rust setup and
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     - name: Configure a real hugetlb pool (hard-asserted, never skipped)
       run: |
         set -euo pipefail

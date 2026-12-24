@@ -54,6 +54,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### CI and packaging: checks that could stay green or never run, task #615 (2026-12-24)
 
 - [CI] AddressSanitizer stops at the first error; a bad copy was printed and the job stayed green. A waiting run of `main` is no longer dropped by a newer one. A red evidence registry no longer skips its two other checks. A change to any product file with an operating-system condition runs the Windows and macOS jobs, and a renamed file counts under its old path too. `production-fast` is checked on Rust 1.93 and on macOS.
+- [CI] The third-party actions (`dtolnay/rust-toolchain`, `taiki-e/install-action`) are pinned by commit. The step that installs Miri and the nightly compiler still takes the current nightly.
 - [build] The root package is an allow list: sources, README, CHANGELOG, SECURITY and licences. Before, `docs/perf` (243 MB) went into it, above the 10 MB limit of crates.io. `verify-root-package-list.mjs` checks the list and the size.
 - [build] `release.yml` can publish the crates `sefer-alloc` needs (`sefer-ghost`, `sefer-policy`, `sefer-concurrent`, `sefer-alloc-core`, `sefer-registry`) and `sefer-alloc-api`; `verify-release-crates.mjs` keeps the lists complete. Still open for 0.3.0, for the owner: a new version of `aligned-vmem` and the protected `crates-io` environment.
 

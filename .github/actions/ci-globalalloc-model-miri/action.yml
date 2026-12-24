@@ -98,6 +98,6 @@ runs:
           echo "test files are cfg-gated to EMPTY without it (default = [])." >&2
           exit 1
         fi
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         components: miri

@@ -3,7 +3,7 @@ description: Original msrv-runtime-windows job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@1.93
+    - uses: dtolnay/rust-toolchain@b957b0ce2af4e5d12bd1b5f9c4201ec3b8b9da96 # 1.93
     - run: cargo test --features production --test global_alloc_installed --test global_alloc_mt
 
       # ci-default-shell: preserve original implicit runner shell

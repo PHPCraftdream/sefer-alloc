@@ -60,7 +60,7 @@ jobs:
           } > "$RUNNER_TEMP/p654_machine.txt"
           cat "$RUNNER_TEMP/p654_machine.txt"
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.100
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
       - name: Source identity and tool selftest
         run: |
           set -euo pipefail

@@ -5,7 +5,7 @@ runs:
   steps:
     # The caller installs stable and lints the root package inline.
     # Some manifests pass --cfg docsrs, enabling nightly-only doc_cfg.
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
     - name: Lint all features and declared docs.rs configurations
       shell: bash
       env:

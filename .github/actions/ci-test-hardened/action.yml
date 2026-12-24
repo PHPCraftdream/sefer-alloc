@@ -3,7 +3,7 @@ description: Original test-hardened job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # H1 (#167): the opt-in `hardened` misuse-guard tier. Without this
     # step the interior-pointer guard and its counterfactual regression
     # test (`regression_hardened_interior_ptr` in

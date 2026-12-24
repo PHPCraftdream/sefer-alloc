@@ -3,7 +3,7 @@ description: Original test-gated-bodies job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # R24-6 (task #384): `bench-internals` added so
     # `tests/class_aware_dirty_oom_latch.rs` (which now additionally gates
     # on that feature — see `Cargo.toml`'s `bench-internals` doc) keeps

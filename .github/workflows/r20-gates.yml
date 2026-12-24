@@ -120,7 +120,7 @@ jobs:
             if [ -f "$v" ]; then sha256sum "$v" >> "$snapshot"; fi
           done
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         if: env.R20_SKIP != '1'
 
       - uses: actions/setup-node@v5

@@ -120,7 +120,7 @@ jobs:
             echo "dispatch_note: $DISPATCH_NOTE"
           } > "$RUNNER_TEMP/p626_machine.txt"
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Source identity and O5r class (fail-closed only on undefined/unparsed class)
         run: |
           set -euo pipefail

@@ -3,7 +3,7 @@ description: miri-plain sharded by target — the remaining regressions, header 
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@nightly
+    - uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
       with:
         components: miri
     - name: large free/no-leak, thread-free alias and small ring regressions

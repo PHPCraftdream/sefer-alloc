@@ -3,7 +3,7 @@ description: Original loom-xthread job steps
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # NL-11: the producer-side class check of SidecarBitmap::publish is off in production; the model keeps
     # its never-issued-granule asserts in this row (`misuse-checks`), the next step runs the trusting mode.
     - name: loom sidecar bitmap model with misuse-checks
