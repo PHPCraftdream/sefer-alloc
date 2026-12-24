@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### free-lane-own-bank joins production, task #623 (2026-12-25)
+
+- [perf(runtime)] `free-lane-own-bank` is part of the `production` feature set (ten features): the own-thread small-free fast lane finds the block's segment with one lookup in a compact own-segment bank and writes neither the memo nor `own_cache`. No algorithm changed. Time against `production` without it, direct `GlobalAlloc` calls on a static `SeferAlloc`, four hosted machines per system (Linux / Windows): `wild` 0.8883 [0.8556; 0.9222] / 0.9101 [0.9043; 0.9159], `growmix` 0.9036 / 0.9678, `regrow` 0.9743 / 0.9918, `phase` 0.9868 / 0.9838, no scenario with a point above 1.0039, memory the same (`docs/perf/P676_OWN_BANK_PRODUCTION.md`). `hardened` builds have no fast free lane; they do get the compact bank layout in the segment table.
+- [CI] The check-matrix rows that named `production free-lane-own-bank` now build `production` without it (spelled out), so the memo-first lane keeps a whole-suite test row; the Windows lane-rejection step runs both lanes.
+
 ### The class-table chunk pool refuses a size it cannot carve, task #621 (2026-12-24)
 
 - [fix] `sefer_segment::support::leaf_slab_impl::take` (hidden, not supported API) is a safe fn whose size contract was checked by debug assertions only: in a release build a size other than the size of the slab in use moved the carve cursor past the slab, and the next call did out-of-bounds pointer arithmetic. It now returns null for such a size. The allocator passes one size and was not affected.

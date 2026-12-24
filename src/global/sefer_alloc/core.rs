@@ -108,7 +108,7 @@ pub(super) fn cache_hit_totals() -> (u64, u64) {
 /// combination.
 ///
 /// The `production` feature bundle
-/// (`alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix`)
+/// (`alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix + free-lane-own-bank`)
 /// is the combination this crate is tested and tuned for. See
 /// `docs/INTEGRATION.md` for the full feature matrix.
 ///

@@ -106,7 +106,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | feature key | in root `[features]` | README status | remaining gap / action |
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
-| `free-lane-own-bank` | yes | row (opt-in one-lookup own-free lane with the compact bank; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
+| `free-lane-own-bank` | yes | row (in `production` since task #623: one-lookup own-free lane with the compact bank; `hardened` compiles the lane out; measured by P676) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: magazine of up to 128 slots, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows, from the 33rd segment of the process, set by `windows_64k_pages_after_segments`; memory cost stated; part of `production-fast`, not of `production`) | none |
@@ -135,7 +135,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `small-pool-adaptive` | yes | row | none |
 | `fastbin` | yes | row | none |
 | `misuse-checks` | yes | row | none |
-| `production` | yes | row (exact nine-feature list stated in the note) | none |
+| `production` | yes | row (exact ten-feature list stated in the note) | none |
 | `internals` | yes | row | none |
 | `alloc-stats` | yes | row | none |
 | `bench-internals` | yes | row | none |
@@ -165,7 +165,7 @@ docs-only update (18 pre-existing rows kept unchanged) are `default`,
 The exact `production` list is
 `alloc-global + alloc-xthread + alloc-decommit + fastbin +
 alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive +
-small-pool-adaptive + compact-segment-prefix` (nine features; diagnostics `alloc-stats`,
+small-pool-adaptive + compact-segment-prefix + free-lane-own-bank` (ten features; diagnostics `alloc-stats`,
 `internals`, `bench-internals` are deliberately excluded).
 [Code-derived]
 
@@ -173,11 +173,11 @@ small-pool-adaptive + compact-segment-prefix` (nine features; diagnostics `alloc
 
 - **Default:** `std` (via `default`). Everything else is opt-in.
   [Code-derived]
-- **Production (all nine, none default):** as listed above.
+- **Production (all ten, none default):** as listed above.
   [Code-derived]
   Note on classification vocabulary: `production` itself is a **bundle**
-  (an eight-member feature aggregation with its own matrix row) and is not
-  itself classified as a consumer-relevant opt-in member — its eight
+  (a ten-member feature aggregation with its own matrix row) and is not
+  itself classified as a consumer-relevant opt-in member — its ten
   members are, each in their own row. `default` is a manifest **alias**
   (`default = ["std"]`) with no feature of its own, documented as such in
   its dedicated row; `std` is the only real default-enabled feature.

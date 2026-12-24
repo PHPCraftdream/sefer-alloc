@@ -171,14 +171,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** the feature stays in `production-fast` with 768 MiB (delegated by the owner, 2026-12-23); one setting for that number is task #583. Windows, multi-threaded loads and the budget shared by several threads are not measured.
    > - **Evidence:** `docs/perf/P637_PEAK_RETENTION_DESIGN.md`; `tests/peak_retention.rs` (behaviour only); README feature row.
 
-171. **[L] `free-lane-own-bank` — opt-in compact own-segment bank: measured as part of `production-fast`, not alone.** (Filed 2026-12-23, task #587: owner card for the feature, which item 164 covered until it closed.)
-
-   > **Current state**
-   > - **Status:** OPEN — code and tests in the tree, default off, part of `production-fast`, not in `production`.
-   > - **Current number-or-verdict:** measured in the tree as part of `production-fast` by P638 (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`); its own share is not separated. Prototype builds alone (GitHub run 50997173174, raw data not committed) against `production`: `wild` 0.910 [0.904; 0.917], `growmix` 0.910 [0.906; 0.914], `grow64` 1.009 [1.004; 1.014].
-   > - **Next trigger:** the owner asks for a promotion decision, or for a Windows or multi-threaded measurement.
-   > - **Evidence:** `tests/free_lane_own_bank.rs` (behaviour only); item 164 in the archive, section "A164 — closed 2026-12-23 (task #587)".
-
 172. **[L] `class-run-records` — class record per carved run instead of per block: in `production-fast`.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
 
    > **Current state**
@@ -3322,6 +3314,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 ## Recently resolved (closure trail — do not re-list as open)
 
 - **P671 (task #624) — size classes 96, 128, 1280, 1536, 3072: NOT ADOPTED 2026-12-25:** `grow64` on Linux 1.0166 [1.0007; 1.0328] against the bound 1.015; never had a card. `docs/perf/P671_SIZE_CLASSES.md`.
+- **Item 171 (task #623) — `free-lane-own-bank`: CLOSED 2026-12-25:** joined `production` (`P676_OWN_BANK_PRODUCTION.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A171 — closed 2026-12-25 (task #623)".
 - **Item 162 (task #589) — dense Large-block gap: CLOSED 2026-12-24:** closed with the opt-in bundle `production-fast`: P668, thirty hosts per system, `large_dense` 1.0110 [1.0044; 1.0176] of mimalloc on Linux and 0.7924 [0.7739; 0.8113] on Windows, inside 1.10 in every judged CPU class, no memory breach (`P668_RESULTS.md`). Plain `production` keeps the gap: the levers cost memory and stay behind the flag by owner decision. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A162c — closed 2026-12-24 (task #589)".
 - **Item 175 (task #591) — windows-large-spans in `production-fast`: CLOSED 2026-12-24:** joined `production-fast` as an owner exception to the growth bound (`realloc_x2_cold` 1.0789 against 1.05); peak commit of `wild` 1214 to 432 MiB (`P652_WINDOWS_LARGE_SPANS_RESULTS.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A175 — closed 2026-12-24 (task #591)".
 - **Item 174 (task #592) — `dense-large-huge`, the density gate: CLOSED 2026-12-24 (task #613):** its remaining gap, 1.17 in time and 1.12 in peak memory of mimalloc on `large_dense`, is gone since the gate opens the shared regions (item 176). P668, thirty Linux hosts, the whole `production-fast`: 1.0110 of mimalloc and no memory breach (`docs/perf/P668_RESULTS.md`). The card: `OPEN_ITEMS_ARCHIVE.md` § A174.
