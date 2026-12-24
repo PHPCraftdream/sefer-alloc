@@ -37,6 +37,11 @@ runs:
         cargo test --locked --features "alloc-global alloc-xthread alloc-decommit fastbin small-segment-lazy-commit internals bench-internals" --test lazy_commit_r12_9_split --test segment_state_reconciliation_dual_enumeration
         cargo test --locked --features "production numa-aware internals" --test oxx_r2_02_realloc_lazy_commit_frontier
       shell: bash
+    # `commit_range` really commits on Windows, and the depot records are 512 B here.
+    - name: magazine, depot and foreign frees (production-fast, Windows)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test small_lane_batch --test deep_magazine --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
+      shell: bash
     - name: huge page policy runtime (production, Windows)
       if: ${{ !cancelled() }}
       run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1

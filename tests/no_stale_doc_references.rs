@@ -2133,7 +2133,7 @@ fn large_cache_config_doc_matches_budget_and_headroom_behavior() {
     }
 
     for needle in [
-        "RESOLVED meaning is feature-dependent",
+        "Unset, there is no byte ceiling: without `large-cache-extended`, and with `large-cache-adaptive`",
         "DEFAULT_EXTENDED_BUDGET_BYTES",
         "trigger/target, NOT a hard floor",
         "overshoot",

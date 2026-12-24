@@ -154,9 +154,12 @@ fn defaults_are_unchanged_and_preset_is_opt_in_only() {
     assert_eq!(profile_default.huge_page_mode, None);
     assert_eq!(profile_default.huge_page_block_min_bytes, None);
     assert_eq!(profile_default.huge_page_extent, None);
-    assert_eq!(profile_default.headroom_bytes, Some(256 * MIB));
-    assert_eq!(profile_default.pool.pool_segments, Some(4));
-    assert_eq!(profile_default.pool.pool_byte_cap, Some(16 * MIB));
+    // A default axis writes nothing; an explicit value would switch
+    // `peak-retention` off.
+    assert_eq!(profile_default.headroom_bytes, None);
+    assert_eq!(profile_default.pool.pool_segments, None);
+    assert_eq!(profile_default.pool.pool_byte_cap, None);
+    assert_eq!(profile_default.resolved_headroom_bytes(), 256 * MIB);
     let preset = LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep);
     assert_eq!(profile_default.budget_bytes, None);
     assert_ne!(profile_default.budget_bytes, preset.budget_bytes);
