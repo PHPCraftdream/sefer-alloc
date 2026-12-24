@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### A foreign free of a Large block notifies its owner, task #618 (2026-12-24)
 
-- [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. Builds with `numa-aware` keep the walk.
+- [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. With 1000 live blocks of 1 MiB and a second thread freeing them, `production` on Linux takes 5.5 µs instead of 9.3 µs per step at a peak of 1012 MiB instead of 1182 MiB (`docs/perf/P673_LARGE_HANDOFF.md`). Builds with `numa-aware` keep the walk.
 - [test] `large_free_notifies_owner`, the loom case `l5_a_large_publication_is_retired_or_stays_notified`, three ghost rules.
 
 ### Closed experiments are gone, task #616 (2026-12-24)
