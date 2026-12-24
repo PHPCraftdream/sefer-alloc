@@ -64,6 +64,12 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
       run: cargo kani -p sefer-registry --features alloc-global,fastbin,alloc-decommit,internals,alloc-segment-directory,primordial-lazy-commit
+    # The limit arithmetic again for the 64-pointer records of `small-lane-batch`;
+    # the ring proofs copy records and are bounded for 16.
+    - name: cargo kani (sefer-registry, 64-pointer records)
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+      run: cargo kani -p sefer-registry --features alloc-global,fastbin,alloc-decommit,internals,alloc-segment-directory,primordial-lazy-commit,small-lane-batch --harness resolved_budget_fits_the_park_limit
     - name: Runner telemetry tail
       if: always()
       shell: bash
