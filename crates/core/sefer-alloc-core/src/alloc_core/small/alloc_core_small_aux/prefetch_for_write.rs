@@ -5,7 +5,8 @@
 /// Any address is accepted, including null and dangling ones.
 ///
 /// Raw `asm!`: `_mm_prefetch` with the ET0 hint may lower to `prefetcht0`
-/// without the `prfchw` target feature.
+/// without the `prfchw` target feature. No run-time CPU check: 64-bit NetBurst
+/// (family 15) faults on `prefetchw`.
 #[doc(hidden)]
 #[inline(always)]
 #[allow(unsafe_code)]

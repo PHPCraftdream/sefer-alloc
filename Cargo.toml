@@ -539,7 +539,8 @@ class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
-# write prefetch of the next block on small issue. `hardened` removes the whole
+# write prefetch of the next block on small issue. x86_64: the CPU must accept
+# `prefetchw` (64-bit NetBurst does not). `hardened` removes the whole
 # bundle. NOT part of `production`.
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
