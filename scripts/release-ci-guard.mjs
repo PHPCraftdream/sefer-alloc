@@ -53,6 +53,8 @@ export const REQUIRED_CI_JOBS = Object.freeze([
   'global allocator regressions (G1/G3)',
   'test windows (production)',
   'test macos (production)',
+  'test (x86_64 musl)',
+  'test (aarch64 native)',
   'test workspace members',
   'MSRV 1.93 (cargo check + test --no-run)',
   'MSRV 1.93 runtime (global_alloc_installed + global_alloc_mt, windows)',
