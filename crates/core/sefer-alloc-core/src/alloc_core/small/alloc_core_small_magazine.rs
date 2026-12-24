@@ -225,7 +225,8 @@ impl AllocCore {
     #[cfg(all(
         feature = "alloc-xthread",
         feature = "fastbin",
-        feature = "virgin-zero-skip"
+        feature = "virgin-zero-skip",
+        feature = "internals"
     ))]
     // P2.2: scoped allow — the parent wrapper hardcodes the safe LIVE arm of
     // the now-`pub unsafe` state-refill contract; no other unsafe admitted.
