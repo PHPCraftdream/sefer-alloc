@@ -6,8 +6,9 @@
 # Deliberately dependency-free apart from the path dep, so
 # `cargo build --offline` needs no network.
 #
-# `production` so every probed method exists on the engine and the failure
-# proves the root type hides it; `internals` stays off.
+# `alloc-global` so the private `AllocCore::segment_bases` EXISTS and the
+# failure is E0624 (privacy), not E0599 (no-method); `internals` so
+# `RouteDirectory`/`RouteKind` are nameable at all.
 [workspace]
 
 [package]
@@ -17,4 +18,4 @@ edition = "2021"
 publish = false
 
 [dependencies]
-sefer-alloc = { path = "../../..", features = ["production"] }
+sefer-alloc = { path = "../../..", features = ["alloc-global"] }
