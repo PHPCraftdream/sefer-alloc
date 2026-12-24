@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### fix: a segment found by the remote-free drain could be returned to the OS before use, task #608 (2026-12-24)
+
+- [correctness fix] When a heap drained remote frees, it remembered the first segment with a free block and went on draining the other notified segments. If that segment had become empty it sat in the small-segment pool, and the pool decay, run by a later admission in the same loop, could unmap it; the heap then read its header and served blocks from it. Reachable in `production` and `production-fast` from correct programs: several segments emptied by other threads, none with a lower table index holding a free block of the class, and a decay interval (1000 ms by default) ending inside the loop. The found segment now leaves the pool at once. Found by reading the code (audit topic 2); no crash was reported.
+- [test] `ingress_hit_survives_pool_decay`: with `decay_interval_ms(0)` the decay runs at every admission.
+
 ### Bench: P668, the whole `production-fast` against mimalloc, task #594 (2026-12-24)
 
 - [measurement] Thirty hosts per system. Not met by the preregistered rule, in `wild` only: on Linux EPYC 9V74 (upper bound 1.1051 against 1.10), on Windows the pool of all hosts (1.0941 [1.0824; 1.1060]), EPYC 7763 (1.1285) and EPYC 9V74 (upper bound 1.1033). The other 61 of 64 cells of CPU class and scenario pass, dense Large blocks in all of them; no memory breach (`docs/perf/P668_RESULTS.md`). No code or default changed.

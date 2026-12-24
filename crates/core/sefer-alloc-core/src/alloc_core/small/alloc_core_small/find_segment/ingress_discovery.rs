@@ -112,12 +112,14 @@ impl AllocCore {
         let mut hit = None;
         ingress.take(|i| {
             if let Some(base) = self.drain_notified_slot(i, class_idx) {
-                hit.get_or_insert(base);
+                if hit.is_none() {
+                    // Leaves the pool now: the drain of a later slot can run
+                    // the pool decay, which releases pooled segments to the OS.
+                    self.finalize_ingress_hit(base, class_idx);
+                    hit = Some(base);
+                }
             }
         });
-        if let Some(base) = hit {
-            self.finalize_ingress_hit(base, class_idx);
-        }
         hit
     }
 
