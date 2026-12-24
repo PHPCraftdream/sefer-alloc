@@ -37,14 +37,16 @@ const MIB: usize = 1024 * 1024;
 
 #[test]
 fn getter_reports_effective_first_config_before_any_setter() {
-    let config_tuple = sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple {
-        mode: LargeThpMode::Always,
-        min_bytes: 4 * MIB,
-        budget_bytes: 2 * MIB,
-        gradient: LargeThpGradient::EAGER,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    let config_tuple = {
+        let mut thp = sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple::DEFAULT;
+        thp.mode = LargeThpMode::Always;
+        thp.min_bytes = 4 * MIB;
+        thp.budget_bytes = 2 * MIB;
+        thp.gradient = LargeThpGradient::EAGER;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     };
 
     assert!(ThpRuntime::publish(&config_tuple));

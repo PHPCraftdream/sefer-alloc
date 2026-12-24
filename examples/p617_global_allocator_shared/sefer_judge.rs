@@ -77,14 +77,16 @@ pub fn requested_tuple(min_bytes: usize, realloc_min: Option<usize>) -> ThpTuple
     } else {
         LargeThpMode::Off
     };
-    ThpTuple {
-        mode,
-        min_bytes,
-        budget_bytes: 0,
-        gradient: LargeThpGradient::CAUTIOUS,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: realloc_min,
+    {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = mode;
+        thp.min_bytes = min_bytes;
+        thp.budget_bytes = 0;
+        thp.gradient = LargeThpGradient::CAUTIOUS;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = realloc_min;
+        thp
     }
 }
 

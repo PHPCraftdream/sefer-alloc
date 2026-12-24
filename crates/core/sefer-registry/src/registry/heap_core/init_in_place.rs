@@ -118,10 +118,7 @@ impl HeapCore {
         config: crate::alloc_core::LargeCacheConfig,
         magazine: unsafe fn(*mut Tcache),
     ) -> bool {
-        // Process-wide setting: the first config materialised wins.
-        let _ = sefer_segment::segment_route::route_pin_cache::publish_configured_slots(
-            config.resolved_route_pin_cache_slots(),
-        );
+        Self::publish_route_pin_slots(&config);
         // SAFETY: the owner-id protocol of `init_in`, per
         // `AllocCore::new_with_config_for_owner`'s contract.
         let Some(core) = (unsafe { AllocCore::new_with_config_for_owner(config, id) }) else {

@@ -140,15 +140,11 @@ pub(crate) fn advise_fresh_large(
             let payload = segment.as_ptr().addr() + (payload_end - request_size);
             gate.watch(payload, request_size);
         }
-        let tuple = if gated {
-            ThpTuple {
-                min_bytes: 0,
-                extent: ThpExtent::UsablePrefix,
-                ..tuple
-            }
-        } else {
-            tuple
-        };
+        let mut tuple = tuple;
+        if gated {
+            tuple.min_bytes = 0;
+            tuple.extent = ThpExtent::UsablePrefix;
+        }
         (tuple, gated)
     };
     // Task #332 stage A: the origin is EXPLICITLY threaded by the caller —

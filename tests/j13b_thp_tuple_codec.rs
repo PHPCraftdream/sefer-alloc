@@ -14,14 +14,16 @@ fn roundtrip(t: ThpTuple) {
 }
 
 fn tuple(mode: LargeThpMode, min: usize, budget: usize, g: LargeThpGradient) -> ThpTuple {
-    ThpTuple {
-        mode,
-        min_bytes: min,
-        budget_bytes: budget,
-        gradient: g,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = mode;
+        thp.min_bytes = min;
+        thp.budget_bytes = budget;
+        thp.gradient = g;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     }
 }
 

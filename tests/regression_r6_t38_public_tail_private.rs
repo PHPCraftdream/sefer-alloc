@@ -17,12 +17,11 @@
 //! never reaches it — is never part of `sefer-alloc`'s own target set, so no
 //! `--all-targets`/`cargo test` invocation on the root crate ever touches it.
 //!
-//! This test pins the POST-R6-T38 state for a build without `internals`:
-//! `AllocCore::segment_bases` must be externally unnameable — the fixture
-//! must fail with an **E0624** diagnostic ("method `segment_bases` is
-//! private"), not succeed and not fail for an unrelated reason (E0599
-//! no-method, E0433 unresolvable path, ...). `RouteDirectory::register` is
-//! not probed: without `internals` the whole `registry` module is private.
+//! This test pins the state for a build without `internals`: the root
+//! `AllocCore` is the thin type, so each engine method the fixture names must
+//! fail with **E0599** (no such method), and the fixture must not compile.
+//! `RouteDirectory::register` is not probed: without `internals` the whole
+//! `registry` module is private.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -65,19 +64,19 @@ fn crate_tail_methods_not_externally_callable() {
 
     assert!(
         !output.status.success(),
-        "the R6-T38 fixture COMPILED — `AllocCore::segment_bases` is still \
+        "the R6-T38 fixture COMPILED — the engine's methods are still \
          externally callable without `internals`. stderr:\n{stderr}"
     );
     assert!(
-        stderr.contains("E0624"),
-        "the R6-T38 fixture failed to compile, but NOT with an E0624 \
-         (\"method is private\") diagnostic — it may be failing for an \
-         unrelated reason (E0599 no-method, E0433 unresolvable path, ...). \
-         stderr:\n{stderr}"
+        stderr.contains("E0599"),
+        "the R6-T38 fixture failed to compile, but NOT with an E0599 \
+         (\"no method\") diagnostic. stderr:\n{stderr}"
     );
-    assert!(
-        stderr.contains("method `segment_bases` is private"),
-        "expected a `method `segment_bases` is private` E0624 diagnostic. \
-         stderr:\n{stderr}"
-    );
+    for method in ["segment_bases", "evict_all", "canonical_block_of"] {
+        assert!(
+            stderr.contains(&format!("no method named `{method}` found")),
+            "`AllocCore::{method}` is still externally callable without \
+             `internals`. stderr:\n{stderr}"
+        );
+    }
 }

@@ -875,3 +875,50 @@ pub fn note_realloc_call() {
 pub fn note_realloc_inplace_ok() {
     REALLOC_INPLACE_OK.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 }
+
+/// Process-wide settings ignored because an earlier config published another
+/// value. Cold paths only (heap set-up and re-claim).
+#[cfg(feature = "alloc-decommit")]
+static PROCESS_CONFIG_CONFLICTS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+#[cfg(feature = "alloc-decommit")]
+impl super::AllocCore {
+    /// Publish the process-wide small-segment settings of `config` (first
+    /// wins) and count each one that is ignored. The small-segment counters
+    /// are process-wide, so their thresholds are too.
+    #[doc(hidden)] // called at heap set-up and by the registry's re-claim
+    pub fn publish_process_settings(
+        config: &crate::alloc_core::large_cache_config::LargeCacheConfig,
+    ) {
+        #[cfg(not(feature = "numa-aware"))]
+        if !crate::alloc_core::small::alloc_core_small::publish_huge_page_after(
+            config.resolved_huge_page_after_segments(),
+        ) {
+            Self::note_process_config_conflict();
+        }
+        #[cfg(all(
+            feature = "windows-64k-pages",
+            not(feature = "numa-aware"),
+            not(feature = "small-segment-lazy-commit")
+        ))]
+        if !crate::alloc_core::small::alloc_core_small::publish_windows_64k_pages_after(
+            config.resolved_windows_64k_pages_after_segments(),
+        ) {
+            Self::note_process_config_conflict();
+        }
+        #[cfg(feature = "numa-aware")]
+        let _ = config;
+    }
+
+    #[doc(hidden)] // the registry counts its own process-wide setting here
+    pub fn note_process_config_conflict() {
+        PROCESS_CONFIG_CONFLICTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    #[doc(hidden)] // read by the root crate's `AllocStats`
+    #[must_use]
+    pub fn process_config_conflicts() -> u64 {
+        PROCESS_CONFIG_CONFLICTS.load(core::sync::atomic::Ordering::Relaxed)
+    }
+}

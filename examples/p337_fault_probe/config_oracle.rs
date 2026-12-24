@@ -62,32 +62,38 @@ pub const CONFIG_ALLOC_ONLY: LargeCacheConfig =
         .huge_page_origins(ThpOrigins::AllocOnly);
 
 /// Requested tuples for the three explicitly configured arms.
-pub const REQUESTED_USABLE_PREFIX: ThpTuple = ThpTuple {
-    mode: LargeThpMode::Always,
-    min_bytes: 1 << 20,
-    budget_bytes: 0,
-    gradient: LargeThpGradient::CAUTIOUS,
-    extent: ThpExtent::UsablePrefix,
-    origins: ThpOrigins::Both,
-    huge_page_realloc_min_bytes: None,
+pub const REQUESTED_USABLE_PREFIX: ThpTuple = {
+    let mut thp = ThpTuple::DEFAULT;
+    thp.mode = LargeThpMode::Always;
+    thp.min_bytes = 1 << 20;
+    thp.budget_bytes = 0;
+    thp.gradient = LargeThpGradient::CAUTIOUS;
+    thp.extent = ThpExtent::UsablePrefix;
+    thp.origins = ThpOrigins::Both;
+    thp.huge_page_realloc_min_bytes = None;
+    thp
 };
-pub const REQUESTED_REALLOC_MOVE: ThpTuple = ThpTuple {
-    mode: LargeThpMode::Always,
-    min_bytes: 1 << 20,
-    budget_bytes: 0,
-    gradient: LargeThpGradient::CAUTIOUS,
-    extent: ThpExtent::PayloadPrefix,
-    origins: ThpOrigins::ReallocMoveOnly,
-    huge_page_realloc_min_bytes: None,
+pub const REQUESTED_REALLOC_MOVE: ThpTuple = {
+    let mut thp = ThpTuple::DEFAULT;
+    thp.mode = LargeThpMode::Always;
+    thp.min_bytes = 1 << 20;
+    thp.budget_bytes = 0;
+    thp.gradient = LargeThpGradient::CAUTIOUS;
+    thp.extent = ThpExtent::PayloadPrefix;
+    thp.origins = ThpOrigins::ReallocMoveOnly;
+    thp.huge_page_realloc_min_bytes = None;
+    thp
 };
-pub const REQUESTED_ALLOC_ONLY: ThpTuple = ThpTuple {
-    mode: LargeThpMode::Always,
-    min_bytes: 1 << 20,
-    budget_bytes: 0,
-    gradient: LargeThpGradient::CAUTIOUS,
-    extent: ThpExtent::UsablePrefix,
-    origins: ThpOrigins::AllocOnly,
-    huge_page_realloc_min_bytes: None,
+pub const REQUESTED_ALLOC_ONLY: ThpTuple = {
+    let mut thp = ThpTuple::DEFAULT;
+    thp.mode = LargeThpMode::Always;
+    thp.min_bytes = 1 << 20;
+    thp.budget_bytes = 0;
+    thp.gradient = LargeThpGradient::CAUTIOUS;
+    thp.extent = ThpExtent::UsablePrefix;
+    thp.origins = ThpOrigins::AllocOnly;
+    thp.huge_page_realloc_min_bytes = None;
+    thp
 };
 
 /// Counter baseline taken BEFORE the shared validation allocation.

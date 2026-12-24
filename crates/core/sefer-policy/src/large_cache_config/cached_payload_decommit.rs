@@ -21,6 +21,7 @@
 /// - `CachedPayloadDecommit::Release` decommits the cached payload at deposit
 ///   while keeping the cache slot — the former `true` value.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum CachedPayloadDecommit {
     /// Keep the cached Large payload committed (former `false`; measured
     /// baseline branch).

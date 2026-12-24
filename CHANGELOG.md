@@ -42,6 +42,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [perf(runtime)] The magazine layout and the Windows slot are in every build. `production` (`docs/perf/P679_FEWER_LOADS_PRODUCTION.md`): `grow64` 0.9660 [0.9367; 0.9963] on Windows and 0.9875 [0.9827; 0.9923] on Linux, `wild` 0.9908 and 0.9952, `phase` 0.9916 and 0.9827; no scenario is slower by the rule of the series; peak memory is the same.
 - Windows x86-64: one `TlsAlloc` slot per loaded copy of the allocator, never freed.
 - [test] `small_payload_edges`, `primordial_payload_edges`, `heap_slot_binding`.
+### Public API before 0.3.0, task #629 (2026-12-24)
+
+- [breaking] Without `internals` the root `AllocCore` is a thin type with `new`, `new_with_config`, `alloc`, `alloc_zeroed`, `dealloc` and `realloc`. About 30 engine methods that were public in `production` builds are reachable only with `internals`.
+- [breaking] `ThpTuple` is exported at the crate root and is `#[non_exhaustive]` (start from `ThpTuple::DEFAULT` and assign fields). `CachedPayloadDecommit` is `#[non_exhaustive]`. `LargeThpEstimator`, `LargeThpShare`, `LargeThpRequestGroup` and `LargeRegionStats` are exported only with `internals`.
+- [fix] `LargeCacheConfig::resolved_budget_bytes()` answered `Some(256 MiB)` while a `production` heap ran without a byte budget. It now answers `None` there, and `Some(256 MiB)` only with `large-cache-extended` without `large-cache-adaptive`.
+- [feat] `AllocStats::process_config_conflicts` counts a differing `huge_page_after_segments`, `windows_64k_pages_after_segments` or `route_pin_cache_slots` that the process ignored.
 
 ### Class tables of freed segments go back to the OS, task #618 (2026-12-24)
 

@@ -235,6 +235,9 @@ impl HeapRegistry {
                 // read-only `&self` method on `HeapCore` — no mutation, no
                 // hazard.
                 let matches = unsafe { (*heap_ptr).live_config_matches(&config) };
+                // Process-wide settings are not part of the heap's policy.
+                HeapCore::publish_route_pin_slots(&config);
+                crate::alloc_core::AllocCore::publish_process_settings(&config);
                 if !matches {
                     // The counter is the ONLY signal, in every build profile
                     // (always compiled in — one increment per mismatched

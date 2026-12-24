@@ -860,10 +860,10 @@ split the same day.)
 235. **[T] Config conflicts split across two APIs; inconsistent API shape.** (Filed 2026-10-15, round-6 src review.)
 
     > **Current state**
-    > - **Status:** OPEN — tracked; queued as round-6 task R6-T49 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** configuration conflicts are detected/reported in two different APIs with different shapes, so the same misconfiguration surfaces differently depending on entry point — a semver-relevant shape decision before first publish.
-    > - **Next trigger:** R6-T49 in the round-6 queue; close via that task's unification decision.
-    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-31; task R6-T49.
+    > - **Status:** OPEN — the silent part is fixed (2026-12-24, task #629); the shape of the two APIs is still to be decided.
+    > - **Current:** `huge_page_after_segments`, `windows_64k_pages_after_segments` and `route_pin_cache_slots` were dropped without a trace; a differing value now counts in `AllocStats::process_config_conflicts` when a heap is set up or re-claimed (not on the fallback path's later calls). Still split: per-heap conflicts are in `AllocStats::config_conflicts`, fallback ones only in `SeferAlloc::fallback_config_conflicts`.
+    > - **Next trigger:** owner decision on folding the fallback count into `AllocStats` (R6-T49).
+    > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-31; `tests/process_config_conflicts.rs`.
 
 236. **CLOSED** (2026-12-24, task #613): `src/lib.rs` has `#![warn(missing_docs)]`; the `internals` modules are exempt on purpose, they are not API. Full card in RESOLVED.md.
 

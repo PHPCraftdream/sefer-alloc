@@ -194,9 +194,9 @@ the two new fields are added to the literal; a literal ending in
 above) are unaffected; `LargeCacheConfig::DEFAULT` no longer exists (task
 #544 / P623) — the mandatory `CachedPayloadDecommit` choice is passed to
 `new(choice)` instead. The same
-applies to the public `ThpTuple` struct, whose new `extent` / `origins`
-fields break field-complete `ThpTuple { ... }` literals and
-full destructuring patterns written without `..`; and the doc-hidden
+does not apply to the public `ThpTuple` struct, which is
+`#[non_exhaustive]`: outside its crate start from `ThpTuple::DEFAULT` and
+assign fields, a struct literal does not compile. The doc-hidden
 low-level `AllocCore::alloc_large` gained an `origin` parameter
 (hidden path only — ordinary `alloc`/`realloc` callers are unaffected).
 The internal origin tag `ReservationOrigin` stays internal: it is not
@@ -257,7 +257,9 @@ are already tuned for the throughput-first case.
 **Honest scope:** the `dbg_*` config accessors (`dbg_decay_config`,
 `dbg_large_cache_mode`, `dbg_large_cache_used`, `dbg_large_cache_hits`, …)
 live on [`AllocCore`], the low-level per-thread segment substrate — **not**
-on [`SeferAlloc`] itself. There is currently no method on `SeferAlloc` (the
+on [`SeferAlloc`] itself. They need the `internals` feature; without it the
+root `AllocCore` has only `new`, `new_with_config`, `alloc`, `alloc_zeroed`,
+`dealloc` and `realloc`. There is currently no method on `SeferAlloc` (the
 type you actually hold as `#[global_allocator]`) that reaches into its
 internal per-thread `AllocCore` to read these back; the accessors are
 exercised directly against a standalone `AllocCore::new_with_config(cfg)`

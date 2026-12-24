@@ -22,7 +22,7 @@
 //! - Descent, CAUTIOUS (down rate 1/4) from 1.0:
 //!   `e <= 0.08` needs `n = 9` because `(3/4)^9 ≈ 0.0751 <= 0.08`
 //!   (n = 8 gives (3/4)^8 ≈ 0.1001 > 0.08).
-#![cfg(feature = "alloc-decommit")]
+#![cfg(all(feature = "alloc-decommit", feature = "internals"))]
 
 use sefer_alloc::{LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpShare};
 

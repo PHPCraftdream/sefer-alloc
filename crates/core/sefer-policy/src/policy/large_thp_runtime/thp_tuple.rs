@@ -46,7 +46,10 @@ use crate::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
 /// Resolved large-THP tuple; see the module doc for the packed layout and
 /// the "Large-THP handles" section in `LargeCacheConfig` for the mechanism,
 /// defaults and measured guidance.
+///
+/// `#[non_exhaustive]`: start from [`ThpTuple::DEFAULT`] and assign fields.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ThpTuple {
     /// Advice policy (Off / Always / Auto); see `LargeThpMode`.
     pub mode: LargeThpMode,

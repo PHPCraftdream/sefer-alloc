@@ -43,17 +43,18 @@ const THP_AFTER_UNSET: u64 = u64::MAX;
 static THP_AFTER: AtomicU64 = AtomicU64::new(THP_AFTER_UNSET);
 
 /// Publish the configured huge-page threshold; the first call wins and a
-/// later different value is ignored. Returns whether this call published.
+/// later different value is ignored. Returns `false` for an ignored value.
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) fn publish_huge_page_after(segments: usize) -> bool {
-    THP_AFTER
-        .compare_exchange(
-            THP_AFTER_UNSET,
-            segments as u64,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        )
-        .is_ok()
+    match THP_AFTER.compare_exchange(
+        THP_AFTER_UNSET,
+        segments as u64,
+        Ordering::Relaxed,
+        Ordering::Relaxed,
+    ) {
+        Ok(_) => true,
+        Err(current) => current == segments as u64,
+    }
 }
 
 /// The threshold in force: the published one, else the default.
@@ -75,20 +76,24 @@ pub(crate) fn huge_page_after() -> u64 {
 ))]
 static WIN64K_AFTER: AtomicU64 = AtomicU64::new(u64::MAX);
 
-/// Publish the 64 KiB-page threshold; the first call wins.
+/// Publish the 64 KiB-page threshold; the first call wins. Returns `false`
+/// for an ignored value.
 #[cfg(all(
     feature = "alloc-decommit",
     feature = "windows-64k-pages",
     not(feature = "numa-aware"),
     not(feature = "small-segment-lazy-commit")
 ))]
-pub(crate) fn publish_windows_64k_pages_after(segments: usize) {
-    let _ = WIN64K_AFTER.compare_exchange(
+pub(crate) fn publish_windows_64k_pages_after(segments: usize) -> bool {
+    match WIN64K_AFTER.compare_exchange(
         u64::MAX,
         segments as u64,
         Ordering::Relaxed,
         Ordering::Relaxed,
-    );
+    ) {
+        Ok(_) => true,
+        Err(current) => current == segments as u64,
+    }
 }
 
 /// The next ordinary small segment, with 64 KiB pages from the configured

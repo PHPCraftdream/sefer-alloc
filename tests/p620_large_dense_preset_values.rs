@@ -133,14 +133,16 @@ fn large_dense_equals_recipe_and_literals_field_by_field() {
     #[cfg(feature = "internals")]
     {
         use sefer_alloc::alloc_core::policy::large_thp_runtime::ThpTuple;
-        let expected = ThpTuple {
-            mode: LargeThpMode::Always,
-            min_bytes: 256 << 10,
-            budget_bytes: 0,
-            gradient: LargeThpGradient::CAUTIOUS,
-            extent: ThpExtent::UsablePrefix,
-            origins: ThpOrigins::Both,
-            huge_page_realloc_min_bytes: None,
+        let expected = {
+            let mut thp = ThpTuple::DEFAULT;
+            thp.mode = LargeThpMode::Always;
+            thp.min_bytes = 256 << 10;
+            thp.budget_bytes = 0;
+            thp.gradient = LargeThpGradient::CAUTIOUS;
+            thp.extent = ThpExtent::UsablePrefix;
+            thp.origins = ThpOrigins::Both;
+            thp.huge_page_realloc_min_bytes = None;
+            thp
         };
         assert_eq!(preset.dbg_resolved_thp_tuple(), expected);
         assert_eq!(recipe.dbg_resolved_thp_tuple(), expected);
