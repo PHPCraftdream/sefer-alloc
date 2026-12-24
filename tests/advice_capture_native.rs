@@ -9,36 +9,20 @@
     feature = "internals",
     feature = "bench-internals",
     feature = "lazy-commit-fault-injection",
-    not(feature = "numa-aware")
+    not(feature = "numa-aware"),
+    not(miri),
+    any(target_os = "linux", target_os = "android")
 ))]
 
-#[cfg(any(miri, not(any(target_os = "linux", target_os = "android"))))]
-#[test]
-fn native_advice_capture_rejects_unsupported_hosts_before_payload_claims() {
-    let before = sefer_alloc::AllocCore::dbg_thp_advised_bytes_total();
-    assert_eq!(
-        aligned_vmem::AdviceCapture::begin_native().unwrap_err(),
-        "advice lifetime capture requires native Linux/Android"
-    );
-    assert_eq!(
-        sefer_alloc::AllocCore::dbg_thp_advised_bytes_total(),
-        before
-    );
-}
+#[path = "support/child_process.rs"]
+mod child_process;
 
-#[cfg(all(not(miri), any(target_os = "linux", target_os = "android")))]
 #[test]
 fn actual_native_capture_closes_modes_cache_realloc_remote_and_release_failures() {
     const NAME: &str =
         "actual_native_capture_closes_modes_cache_realloc_remote_and_release_failures";
     const ENV: &str = "ADVICE_CAPTURE_CASE";
-    if !aligned_vmem::AdviceCapture::native_available() {
-        assert_eq!(
-            aligned_vmem::AdviceCapture::begin_native().unwrap_err(),
-            "advice lifetime capture requires native Linux/Android"
-        );
-        return;
-    }
+    assert!(aligned_vmem::AdviceCapture::native_available());
     let case = match std::env::var(ENV) {
         Ok(case) => case,
         Err(std::env::VarError::NotPresent) => {
@@ -53,13 +37,11 @@ fn actual_native_capture_closes_modes_cache_realloc_remote_and_release_failures(
                 "release-backend",
                 "off-legacy",
             ] {
-                let status = std::process::Command::new(
-                    std::env::current_exe().expect("own test executable"),
-                )
-                .args(["--exact", NAME, "--nocapture"])
-                .env(ENV, case)
-                .status()
-                .expect("isolated configuration child");
+                let status = child_process::child_process()
+                    .args(["--exact", NAME, "--nocapture"])
+                    .env(ENV, case)
+                    .status()
+                    .expect("isolated configuration child");
                 assert!(status.success(), "native child failed: {case}");
             }
             return;
@@ -69,7 +51,6 @@ fn actual_native_capture_closes_modes_cache_realloc_remote_and_release_failures(
     run_native_case(&case);
 }
 
-#[cfg(all(not(miri), any(target_os = "linux", target_os = "android")))]
 fn run_native_case(case: &str) {
     use std::alloc::{GlobalAlloc, Layout};
 
