@@ -761,6 +761,11 @@ impl DepotOverflow {
     }
 }
 
-#[cfg(all(kani, feature = "fastbin", feature = "alloc-decommit"))]
+#[cfg(all(
+    kani,
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "alloc-decommit"
+))]
 #[path = "../../../proofs/depot_overflow_proofs.rs"]
 mod depot_overflow_proofs;

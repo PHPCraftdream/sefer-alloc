@@ -54,6 +54,8 @@ impl AllocCore {
         aligned_vmem::windows_reserve_commit_calls()
     }
 
+    /// Unix/miri). The fast path applies when `align <= 64 KiB` (the Windows allocation granularity — the Windows page size is 4 KiB)
+    /// two-call-path calls (Windows only — always 0 on Unix/miri). The traditional path
     /// MEASUREMENT-ONLY (task #504, F11 step 1): forwards to
     /// `aligned_vmem::reset_bench_internals_counters`, resetting all member-
     /// crate benchmark counters, not only those exposed by this crate's read

@@ -42,8 +42,17 @@ numa-aware = []
 # `LargeCacheConfig::release_after_idle()` constructor can be cfg-gated inside
 # sefer-policy exactly like the root crate's `large-cache-idle-release`
 # feature gates them there. Off by default; NEVER part of `production`.
-# With `large-cache-adaptive` or `numa-aware` the mode has no runtime and
-# resolves to `Lazy` (P416 §6 and §9, P422 §3/§8).
+# IdleRelease is deliberately NOT selectable under `large-cache-adaptive`
+# (P416 §9, P422 §3/§8): the adaptive learned-target decay timer reinterprets
+# the same `last_decay_tick` state this mode reuses, and that interaction is
+# unreviewed — and NOT selectable under `numa-aware` (P416 §6: distinct
+# reservation path; the THP runtime release ledger is cfg-excluded there).
+# The cfg predicate for the idle API is
+# `all(feature = "large-cache-idle-release", not(feature = "large-cache-adaptive"), not(feature = "numa-aware"))`,
+# which requires this adaptive mirror to be declared here (the root manifest
+# forwards `large-cache-adaptive` weakly to sefer-policy); the `numa-aware`
+# arm reads this crate's own `numa-aware` feature (line above), which both
+# the root manifest and sefer-alloc-core forward into sefer-policy.
 large-cache-adaptive = []
 # Leaf of the root `peak-retention` feature.
 peak-retention = ["small-pool-adaptive", "large-cache-adaptive"]

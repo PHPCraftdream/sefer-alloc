@@ -184,6 +184,7 @@ pub const DEFAULT_DECAY_RATE_PERCENT: u32 = 10;
 /// extended cache's ceiling too, which needs no new argument for why THIS
 /// particular multiple is the right one.
 ///
+/// one would mean a new global CAS-based protocol, its own loom
 /// The default multiplies by the number of heaps. Only `peak-retention` has a
 /// limit for the whole process, for the memory it retains on top.
 ///
