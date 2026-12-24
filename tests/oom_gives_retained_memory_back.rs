@@ -171,16 +171,18 @@ mod full_table {
         panic!("the table never filled");
     }
 
-    /// Another thread frees the newest blocks; the probe cursor starts at the
-    /// oldest, so the bounded probe finds only live ones.
-    fn free_newest(heap: &mut HeapCore, live: &mut Vec<*mut u8>) {
-        let newest: Vec<usize> = live
-            .drain(live.len() - FREED..)
+    /// Another thread frees blocks from the middle; the probe cursor starts at
+    /// slot 0, so the bounded probe finds only live ones. Not the newest: they
+    /// sit in the low slots the pool gave up.
+    fn free_middle(heap: &mut HeapCore, live: &mut Vec<*mut u8>) {
+        let middle = live.len() / 2;
+        let freed: Vec<usize> = live
+            .drain(middle..middle + FREED)
             .map(|p| p as usize)
             .collect();
         std::thread::spawn(move || {
             let face = SeferAlloc::new(CachedPayloadDecommit::Keep);
-            for p in newest {
+            for p in freed {
                 // SAFETY: a live block handed over, freed once.
                 unsafe { face.dealloc(p as *mut u8, layout(LARGE)) };
             }
@@ -215,7 +217,7 @@ mod full_table {
         saturate(heap, &mut live);
         assert_eq!(heap.dbg_pooled_count(), 0, "the pool gave its slots up");
 
-        free_newest(heap, &mut live);
+        free_middle(heap, &mut live);
         let p = heap.alloc(layout(LARGE));
         assert!(!p.is_null(), "alloc");
         live.push(p);
@@ -223,7 +225,7 @@ mod full_table {
         saturate(heap, &mut live);
         // SAFETY: a live block of LARGE bytes; the next request may reuse one.
         unsafe { live[live.len() - 1].write_bytes(0xA5, LARGE) };
-        free_newest(heap, &mut live);
+        free_middle(heap, &mut live);
         let p = heap.alloc_zeroed(layout(LARGE));
         assert!(!p.is_null(), "alloc_zeroed");
         // SAFETY: a live block of LARGE bytes.
