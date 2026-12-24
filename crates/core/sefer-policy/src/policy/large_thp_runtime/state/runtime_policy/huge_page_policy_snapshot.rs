@@ -33,6 +33,7 @@ impl HugePagePolicySnapshot {
     }
 
     /// Crate-internal constructor keeping the fields closed publicly.
+    #[cfg(not(feature = "numa-aware"))]
     pub(crate) const fn of(version: u64, policy: HugePagePolicy) -> Self {
         Self { version, policy }
     }

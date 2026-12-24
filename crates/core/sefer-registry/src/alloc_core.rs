@@ -19,6 +19,10 @@ pub(crate) use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
     feature = "internals"
 ))]
 pub(crate) use sefer_alloc_core::alloc_core::dense_large_gate_stats;
+#[cfg(all(feature = "alloc-decommit", feature = "fastbin"))]
+pub(crate) use sefer_alloc_core::alloc_core::large_cache_config;
+#[cfg(feature = "alloc-decommit")]
+pub(crate) use sefer_alloc_core::alloc_core::LargeCacheConfig;
 #[cfg(all(
     feature = "large-region",
     feature = "bench-internals",
@@ -41,8 +45,6 @@ pub(crate) use sefer_alloc_core::alloc_core::SMALL_ZERO_PASS_CALLS;
 pub(crate) use sefer_alloc_core::alloc_core::{
     fatal, segment_header, size_classes, AllocCore, FOREIGN_OR_UNROUTABLE_FREES,
 };
-#[cfg(feature = "alloc-decommit")]
-pub(crate) use sefer_alloc_core::alloc_core::{large_cache_config, LargeCacheConfig};
 pub(crate) use sefer_alloc_core::alloc_core::{
     medium_promotion_reachable, medium_promotion_unreachable,
 };
