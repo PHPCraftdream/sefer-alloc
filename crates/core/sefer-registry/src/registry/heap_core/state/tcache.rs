@@ -34,24 +34,10 @@ use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 // nothing and both the alloc-side and dealloc-side bypasses were removed
 // (retiring one without the other would leave a permanently-dead branch).
 
-// TCACHE_KEY — REMOVED in P6.1 (Э6). The magazine double-free guard no longer
-// stamps a per-heap key into a block's word1 (block body). The two exact
-// oracles (in-magazine scan + BinTable `is_free` bitmap) are now consulted on
-// every magazine free with no block-body filter gating them (see
-// `HeapCore::dealloc_own_thread`), so the free path never reads or writes the
-// block body — cheaper on cold working sets AND stronger M2 for the own-thread
-// double-free (the old key filter was skipped once the user overwrote word1,
-// missing a flushed double-free; the bitmap oracle now catches it regardless of
-// block-body contents). The two oracles are EXACT for the two own-thread
-// resting places (this class's magazine + the BinTable free list).
-//
-// RESIDUAL M2 LIMIT (task #164): they do NOT cover a block whose cross-thread
-// free is still in-flight (published, unreclaimed) in the route sidecar's
-// pending bits — a publication sets neither oracle. A cross-thread double-free
-// (own-thread free of a block already published unreclaimed) therefore slips
-// past both. Pre-existing
-// since fastbin; Э6 neither opened nor closed it. See the RESIDUAL M2 LIMIT
-// note in `HeapCore::dealloc_own_thread`.
+// The free path never reads or writes the block body. It checks for a double
+// free only with `misuse-checks` or debug assertions, through the block's state
+// byte. A block whose free by another thread is published but not yet reclaimed
+// still reads as live there: a second free of it is not caught in any build.
 
 /// Magazine capacity per size class: 16, 128 under
 /// `small-lane-batch` (see [`full_depth`] for the classes that hold less).

@@ -295,8 +295,8 @@ exact-object-proto = ["alloc-global", "std"]
 # unmissable opt-in: `--features batch-api` now pulls in `experimental`
 # transitively (Cargo feature unification), so nothing that worked before
 # stops compiling — it just also enables `experimental`'s own surface. No
-# cycle: `experimental` itself stays `["std", "dep:arc-swap",
-# "dep:crossbeam-epoch"]` and does not list `batch-api` (or anything that
+# cycle: `experimental` itself stays `["std", "dep:sefer-concurrent"]` and does
+# not list `batch-api` (or anything that
 # lists `batch-api`) among its own requirements.
 batch-api = ["experimental", "alloc-core", "sefer-alloc-core?/batch-api", "sefer-registry?/batch-api"]
 
@@ -406,7 +406,7 @@ windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-allo
 # Windows only: a Large span is the request rounded up to an eighth of its
 # power of two (at least 64 KiB, never above today's 4 MiB rounding), with room
 # for twice the size when a `realloc` moves into it. No effect elsewhere or
-# with `exact-span-large`. In no bundle.
+# with `exact-span-large`. Part of `production-fast`.
 # See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
 windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
 # 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
@@ -537,7 +537,7 @@ small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "s
 # `alloc-xthread` supplies owner identity and terminal publication; `fastbin`
 # must never build without that cross-thread ownership protocol.
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-segment?/fastbin", "sefer-alloc-core?/fastbin", "sefer-registry?/fastbin"]
-# Eight-feature production bundle (listed below), excluding diagnostic features
+# Nine-feature production bundle (listed below), excluding diagnostic features
 # `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
 # authoritative sidecar terminal bits and owner maintenance, not the retired
 # per-class dirty-ring protocol.

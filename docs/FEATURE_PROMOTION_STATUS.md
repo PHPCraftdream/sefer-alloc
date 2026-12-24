@@ -31,9 +31,10 @@ tests, and CI-coverage gaps*." A whole-feature promotion-status table fits
 neither cleanly, so it lives here; only the genuinely-pending DECISIONS
 land in the index whose scope matches their source.
 
-**`production` composition (read from `Cargo.toml:399`, verified):**
+**`production` composition (`Cargo.toml`, 2026-12-24):**
 `["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin",
-"alloc-segment-directory", "primordial-lazy-commit", "class-aware-dirty"]`.
+"alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive",
+"small-pool-adaptive", "compact-segment-prefix"]`.
 Everything below is NOT in that list. The foundational `alloc-core`/`std`
 and the already-in-`production` features are excluded by construction
 (transitively shipped).
