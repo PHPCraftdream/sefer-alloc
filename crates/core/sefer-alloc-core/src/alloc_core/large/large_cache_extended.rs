@@ -178,7 +178,7 @@ pub(crate) const OCC_HI_WORDS: usize = crate::alloc_core::alloc_core::LARGE_CACH
 /// base slots, exactly as if this feature did not exist).
 ///
 /// Built in place, field by field: 248 slots and the learned habit take about
-/// 16 KiB, too much for the stack of a thread that frees its ninth cached span.
+/// 16 KiB, which a debug build would copy through the freeing thread's stack.
 #[must_use]
 pub(crate) fn reserve_large_cache_extension() -> Option<(
     *mut LargeCacheExtension,

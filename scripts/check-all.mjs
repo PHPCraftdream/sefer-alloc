@@ -1103,12 +1103,7 @@ const steps = [
     // that named `#[should_panic]` tests in the plain "... ok" form — two
     // loom jobs went red on every push while every test in them passed —
     // and nothing before that task would have caught the drift
-    // automatically; this step is that automatic signal, going forward.
-    // Appended at the END of the array (not inserted mid-list) specifically
-    // to minimise the step-numbering shift this file's own header documents
-    // as unavoidable on every insertion (see the header's task #1137 note):
-    // every step ABOVE this one keeps its existing number. Pure text scan
-    // of ci.yml + tests/*.rs / crates/*/tests/*.rs, no cargo invocation —
+    // automatically. Pure text scan, no cargo invocation —
     // see scripts/verify-ci-sentinels.mjs's own header for the full design
     // and its documented does/does-NOT-cover split (also recorded in
     // docs/CORRECTNESS_OPEN_ITEMS.md item 87).

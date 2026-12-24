@@ -30,7 +30,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [correctness fix] `std::process::exit` from a panic hook, or from a `Drop` during unwinding, aborted with "heap lease dropped while panicking" and lost the exit code. The process now ends with its code (item 221).
 - [correctness fix] `hardened` leaked a Large block that `realloc` had shrunk in place because the smaller block could not be allocated: its free was taken for a layout mismatch.
-- [correctness fix] The extension of the Large cache (about 16 KiB) was built on the stack of the thread that frees its ninth cached span. It is now written in place.
+- [correctness fix] In debug builds the extension of the Large cache (about 16 KiB) went through the stack of the thread that frees its ninth cached span; 48 KiB overflowed. It is now written in place. Release builds were not affected.
 - [correctness fix] `fatal` could wait for std's stderr lock instead of ending the process. It writes to the raw descriptor.
 - [correctness fix] `windows-64k-pages`, `windows-large-64k-pages`: one refusal for lack of memory switched 64 KiB pages off for the whole process. Only other refusals do now.
 - [test] `exit_from_panic_hook_keeps_code`, `hardened_frees_oom_shrunk_large`, `large_cache_extension_small_stack`, `fatal_takes_no_lock`. The Windows refusal has no test: running out of commit cannot be forced safely in CI.

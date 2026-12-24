@@ -1,12 +1,14 @@
 //! Task #610: the extension of the Large cache (about 16 KiB) is built in its
 //! own mapping, not on the stack of the thread that frees the ninth span.
 //!
-//! Red without the fix: the freeing thread overflows its stack. Own binary:
+//! Red without the fix in a debug build, where the value was copied through the
+//! stack (48 KiB overflow on Linux and 64 KiB on Windows, probe run 51558896772).
+//! Release builds were not affected: 8 KiB were enough before, too. Own binary:
 //! the overflow ends the process.
 #![cfg(all(
     feature = "large-cache-adaptive",
     feature = "internals",
-    not(debug_assertions),
+    debug_assertions,
     not(miri)
 ))]
 
@@ -15,8 +17,8 @@ use std::alloc::Layout;
 use sefer_alloc::{AllocCore, CachedPayloadDecommit};
 
 const MIB: usize = 1 << 20;
-/// Room for the free path itself, not for the extension.
-const STACK: usize = 24 * 1024;
+/// Room for the free path itself (8 KiB are enough), not for the extension.
+const STACK: usize = 32 * 1024;
 
 #[test]
 fn the_ninth_cached_span_needs_no_large_stack() {
