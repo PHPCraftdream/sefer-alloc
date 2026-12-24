@@ -22,6 +22,13 @@
 //! `Vec`/`Box`/`std::alloc` on the alloc path), so there is no reentrant
 //! mutation to guard against.
 //!
+//! ## The Windows x86-64 slot
+//!
+//! `heap_slot` keeps a second copy of the bound pointer in the thread block,
+//! read first by `current_for_alloc_with_config` and `current_for_dealloc`.
+//! `LOCAL` stays the truth: the slot is set only for a bound, guarded heap and
+//! cleared by `mark_local_torn`, and an empty slot sends the caller to `LOCAL`.
+//!
 //! ## Soundness of the raw pointer
 //!
 //! `*mut HeapCore` is sound to cache and dereference under the
@@ -67,6 +74,7 @@
 // same pattern as `registry::heap_core::diag::diag_probes`). Its caller must
 // provide a valid live `HeapCore` binding for this thread.
 
+use super::heap_slot;
 use core::cell::Cell;
 
 use sefer_registry::registry::heap_registry::HeapLease;
@@ -245,6 +253,7 @@ impl LeaseReleaseGuard {
 /// so there is nothing left to protect.
 #[inline]
 fn mark_local_torn() {
+    heap_slot::set(core::ptr::null_mut());
     let _ = LOCAL.try_with(|c| c.set(TORN));
 }
 
@@ -385,6 +394,26 @@ pub(crate) enum CurrentHeapForDealloc {
 #[cfg(feature = "alloc-xthread")]
 #[inline(always)]
 pub(crate) fn current_for_dealloc() -> CurrentHeapForDealloc {
+    if heap_slot::ENABLED {
+        return match heap_slot::get() {
+            Some(p) => CurrentHeapForDealloc::Own(p),
+            None => dealloc_from_local(),
+        };
+    }
+    local_for_dealloc()
+}
+
+/// The cell's answer when the slot has none.
+#[cfg(feature = "alloc-xthread")]
+#[cold]
+#[inline(never)]
+fn dealloc_from_local() -> CurrentHeapForDealloc {
+    local_for_dealloc()
+}
+
+#[cfg(feature = "alloc-xthread")]
+#[inline(always)]
+fn local_for_dealloc() -> CurrentHeapForDealloc {
     match LOCAL.try_with(|c| c.get()) {
         // Same Э2 (task #145) one-branch collapse as `current_for_alloc`:
         // real p → `> 1` → Own (fast); null (0) and TORN (1) both fall
@@ -418,6 +447,26 @@ pub(crate) fn current_for_dealloc() -> CurrentHeapForDealloc {
 pub(crate) fn current_for_alloc_with_config(
     config: &crate::alloc_core::LargeCacheConfig,
 ) -> CurrentHeap {
+    if heap_slot::ENABLED {
+        return match heap_slot::get() {
+            Some(p) => CurrentHeap::Own(p),
+            None => alloc_from_local(config),
+        };
+    }
+    local_for_alloc(config)
+}
+
+/// The cell's answer when the slot has none.
+#[cfg(feature = "alloc-decommit")]
+#[cold]
+#[inline(never)]
+fn alloc_from_local(config: &crate::alloc_core::LargeCacheConfig) -> CurrentHeap {
+    local_for_alloc(config)
+}
+
+#[cfg(feature = "alloc-decommit")]
+#[inline(always)]
+fn local_for_alloc(config: &crate::alloc_core::LargeCacheConfig) -> CurrentHeap {
     match LOCAL.try_with(|c| c.get()) {
         // See `current_for_alloc` — same Э2 (task #145) one-branch collapse:
         // real p → `> 1` → Own (fast); null (0) → cold bind; TORN (1) →
@@ -594,6 +643,7 @@ fn finish_bind(lease: Option<HeapLease>) -> CurrentHeap {
         })
         .is_ok();
     let Some(lease) = lease else {
+        heap_slot::set(heap);
         return CurrentHeap::Own(heap);
     };
     if !armed {
@@ -633,6 +683,11 @@ pub fn dbg_teardown_then_resolve_is_fallback() -> bool {
     mark_local_torn();
     let result = current_for_alloc();
     LOCAL.with(|c| c.set(saved));
+    heap_slot::set(if saved == TORN {
+        core::ptr::null_mut()
+    } else {
+        saved
+    });
     matches!(result, CurrentHeap::Fallback)
 }
 
@@ -656,7 +711,24 @@ pub fn dbg_teardown_then_resolve_is_foreign_no_bind() -> bool {
     mark_local_torn();
     let result = current_for_dealloc();
     LOCAL.with(|c| c.set(saved));
+    heap_slot::set(if saved == TORN {
+        core::ptr::null_mut()
+    } else {
+        saved
+    });
     matches!(result, CurrentHeapForDealloc::ForeignNoBind)
+}
+
+/// Test-only observer: this thread's heap address as the slot gives it (0:
+/// none) and as `LOCAL` holds it.
+#[doc(hidden)]
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
+#[must_use]
+pub fn dbg_slot_and_cell() -> (usize, usize) {
+    (
+        heap_slot::get().map_or(0, |p| p.addr()),
+        LOCAL.try_with(|c| c.get().addr()).unwrap_or(TORN.addr()),
+    )
 }
 
 /// Test-only hook (R6-OPT-P0-1): poison THIS thread's `LOCAL` to [`TORN`]
@@ -720,4 +792,9 @@ pub fn dbg_mark_local_torn_for_test() -> *mut HeapCore {
 #[cfg(feature = "bench-internals")]
 pub unsafe fn dbg_restore_local_for_test(saved: *mut HeapCore) {
     let _ = LOCAL.try_with(|c| c.set(saved));
+    heap_slot::set(if saved == TORN {
+        core::ptr::null_mut()
+    } else {
+        saved
+    });
 }

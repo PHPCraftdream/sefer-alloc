@@ -66,21 +66,31 @@ pub use sefer_alloc_core::alloc_core::policy;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::large_thp::{
-    LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpMode, LargeThpRequestGroup,
-    LargeThpShare,
+    LargeThpCurve, LargeThpGradient, LargeThpMode,
 };
+#[cfg(all(
+    feature = "alloc-core",
+    feature = "alloc-decommit",
+    feature = "internals"
+))]
+pub use sefer_alloc_core::alloc_core::policy::large_thp::{
+    LargeThpEstimator, LargeThpRequestGroup, LargeThpShare,
+};
+#[cfg(feature = "alloc-core")]
+#[cfg(feature = "alloc-decommit")]
+pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::ThpTuple;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::policy::large_thp_runtime::{ThpExtent, ThpOrigins};
 #[cfg(feature = "alloc-core")]
 pub use sefer_alloc_core::alloc_core::CachedPayloadDecommit;
+#[cfg(all(feature = "large-region", feature = "internals"))]
+pub use sefer_alloc_core::alloc_core::LargeRegionStats;
 #[cfg(all(feature = "dense-large-huge", feature = "internals"))]
 #[doc(hidden)]
 pub use sefer_alloc_core::alloc_core::{dense_large_gate, dense_large_gate_stats};
 #[cfg(feature = "large-region")]
-pub use sefer_alloc_core::alloc_core::{
-    LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion,
-};
+pub use sefer_alloc_core::alloc_core::{LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion};
 // Task #343 Stage B v1: runtime huge-page policy value types; the setter /
 // getter on `SeferAlloc` additionally gate on `alloc-global`.
 #[cfg(feature = "alloc-core")]
@@ -108,7 +118,13 @@ pub use sefer_alloc_core::alloc_core::small_segment_pool_config;
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-decommit")]
 pub use sefer_alloc_core::alloc_core::small_segment_pool_config::SmallSegmentPoolConfig;
-#[cfg(feature = "alloc-core")]
+// Without `internals` the root `AllocCore` is the thin type: the engine's
+// other methods are workspace plumbing, not API.
+#[cfg(all(feature = "alloc-core", not(feature = "internals")))]
+mod public_alloc_core;
+#[cfg(all(feature = "alloc-core", not(feature = "internals")))]
+pub use public_alloc_core::AllocCore;
+#[cfg(all(feature = "alloc-core", feature = "internals"))]
 pub use sefer_alloc_core::alloc_core::AllocCore;
 #[cfg(feature = "alloc-core")]
 #[cfg(all(feature = "alloc-global", feature = "internals"))]

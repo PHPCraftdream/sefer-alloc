@@ -47,12 +47,13 @@ const FEATURES = {
   loom_sidecar_bitmap_actual: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_sidecar_summary: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_route_pin_unlink: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
-  loom_b4_r1_pin_cache: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
+  // `large-region` for the lookup of a region run by its own root.
+  loom_b4_r1_pin_cache: 'alloc-core,alloc-xthread,large-region,tagged-index-stack/loom',
   // Task #256 §6b item 1: the tile-record actual-source model. Full 4 MiB
   // SmallSidecar geometry, TILE classes in its size_classes shim, and the
   // included small_sidecar internals test surfaces (`pending_word_for_test`)
   // need `internals`; alloc-core/alloc-xthread mirror the proven
-  // loom_b4_r1_pin_cache row (identical lib build) — plus `misuse-checks`:
+  // loom_b4_r1_pin_cache row (without `large-region`) — plus `misuse-checks`:
   // the model asserts the exact-start rejection at the source-included
   // `SidecarBitmap::publish` gate, which compiles in only under
   // `misuse-checks` or debug assertions; loom runs `--release`, so the

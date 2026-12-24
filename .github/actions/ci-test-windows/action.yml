@@ -6,7 +6,7 @@ runs:
     - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
     # The root A/B scratch-guard integration test invokes the repository's
     # Node-based runner. Pin Node so this Windows row cannot pass vacuously.
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: '24'
     # `internals` added (R34-3/task #522) — whole-suite row.
@@ -40,7 +40,7 @@ runs:
     # `commit_range` really commits on Windows, and the depot records are 512 B here.
     - name: magazine, depot and foreign frees (production-fast, Windows)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test small_lane_batch --test deep_magazine --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
+      run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test heap_slot_binding --test free_lane_own_bank --test small_lane_batch --test deep_magazine --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
       shell: bash
     - name: huge page policy runtime (production, Windows)
       if: ${{ !cancelled() }}

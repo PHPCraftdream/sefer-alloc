@@ -119,10 +119,10 @@ pub const OWN_BANK_FOOTPRINT: usize = OWN_BANK_SIZE * size_of::<(usize, *mut u8)
 #[cfg(feature = "free-lane-own-bank")]
 pub const OWN_BANK_FOOTPRINT: usize = OWN_BANK_SIZE * size_of::<*mut u8>();
 
-/// `free-lane-own-bank`: a compact slot holds `root + OWN_BANK_TAG`, the address of its
-/// segment's last byte; a null slot matches no address.
+/// `free-lane-own-bank`: a compact slot holds the address of the segment's first
+/// payload byte plus this bias (one segment); a zero slot matches no user address.
 #[cfg(feature = "free-lane-own-bank")]
-pub const OWN_BANK_TAG: usize = (1 << SEGMENT_SHIFT) - 1;
+pub const OWN_BANK_BIAS: usize = 1 << SEGMENT_SHIFT;
 
 #[cfg(feature = "free-lane-own-bank")]
 const _: () = assert!(OWN_BANK_SIZE.is_power_of_two() && OWN_BANK_FOOTPRINT == 8192);

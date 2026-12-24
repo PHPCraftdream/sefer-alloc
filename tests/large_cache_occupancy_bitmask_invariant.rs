@@ -110,10 +110,7 @@ fn single_deposit_and_hit_bitmask() {
 
     let l = layout(4);
     let ptr1 = ac.alloc(l);
-    if ptr1.is_null() {
-        eprintln!("OOM allocating 4 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!ptr1.is_null(), "OOM allocating 4 MiB");
     assert_occupancy_bitmask_invariant(&ac);
 
     // SAFETY (R6-MS-1/2): ptr1 was returned by the alloc directly above with
@@ -163,10 +160,7 @@ fn base_slots_fill_sets_all_bits() {
         let mib = 4usize << i; // 4, 8, 16, 32, 64, 128, 256, 512 MiB
         let l = layout(mib);
         let p = ac.alloc(l);
-        if p.is_null() {
-            eprintln!("OOM at {mib} MiB — skip test (machine too small)");
-            return;
-        }
+        assert!(!p.is_null(), "OOM at {mib} MiB");
         ptrs.push((p, l));
     }
     assert_occupancy_bitmask_invariant(&ac);
@@ -214,10 +208,7 @@ fn eviction_clears_bitmask_bit() {
         let mib = 4usize << i;
         let l = layout(mib);
         let p = ac.alloc(l);
-        if p.is_null() {
-            eprintln!("OOM at {mib} MiB — skip test (machine too small)");
-            return;
-        }
+        assert!(!p.is_null(), "OOM at {mib} MiB");
         ptrs.push((p, l));
     }
     for (p, l) in &ptrs {
@@ -247,10 +238,7 @@ fn eviction_clears_bitmask_bit() {
                            // [usable_size, usable_size*2] compatibility
                            // window, so this cannot be satisfied by a hit.
     let p9 = ac.alloc(l9);
-    if p9.is_null() {
-        eprintln!("OOM allocating 1024 MiB — skip eviction leg of test");
-        return;
-    }
+    assert!(!p9.is_null(), "OOM allocating 1024 MiB");
     // SAFETY (R6-MS-1/2): p9 was returned by the alloc directly above with
     // the same layout, live, freed exactly once here.
     unsafe { ac.dealloc(p9, l9) };
@@ -297,10 +285,7 @@ fn best_fit_hit_returns_array_predicted_segment() {
 
     let cal_layout = layout_bytes(usable_req(2)); // → 8 MiB usable segment
     let cal_ptr = ac0.alloc(cal_layout);
-    if cal_ptr.is_null() {
-        eprintln!("OOM allocating 8 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!cal_ptr.is_null(), "OOM allocating 8 MiB");
     // SAFETY (R6-MS-1/2): cal_ptr was returned by the alloc directly above
     // with the same layout, live, freed exactly once here.
     unsafe { ac0.dealloc(cal_ptr, cal_layout) };
@@ -325,15 +310,9 @@ fn best_fit_hit_returns_array_predicted_segment() {
     let l16 = layout_bytes(usable_req(4)); // 16 MiB usable
     let l24 = layout_bytes(usable_req(6)); // 24 MiB usable
     let p16 = ac.alloc(l16);
-    if p16.is_null() {
-        eprintln!("OOM allocating 16 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!p16.is_null(), "OOM allocating 16 MiB");
     let p24 = ac.alloc(l24);
-    if p24.is_null() {
-        eprintln!("OOM allocating 24 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!p24.is_null(), "OOM allocating 24 MiB");
 
     // Dealloc in order: deposits land at slot 0 (16 MiB, seq 0) then slot 1
     // (24 MiB, seq 1) — the first two admissions of this fresh core.
@@ -449,13 +428,7 @@ fn fifo_oldest_eviction_victim_is_seq_zero_first_deposit() {
     for (k, usable) in plan {
         let l = layout_bytes(usable_req(k));
         let p = ac.alloc(l);
-        if p.is_null() {
-            eprintln!(
-                "OOM allocating {} MiB — skip test (machine too small)",
-                usable / MIB
-            );
-            return;
-        }
+        assert!(!p.is_null(), "OOM allocating {} MiB", usable / MIB);
         ptrs.push((p, l));
     }
     for (p, l) in &ptrs {
@@ -486,10 +459,7 @@ fn fifo_oldest_eviction_victim_is_seq_zero_first_deposit() {
     // admitted into the freed slot 0.
     let l4 = layout_bytes(usable_req(1)); // 4 MiB usable
     let p4 = ac.alloc(l4);
-    if p4.is_null() {
-        eprintln!("OOM allocating 4 MiB — skip eviction leg of test");
-        return;
-    }
+    assert!(!p4.is_null(), "OOM allocating 4 MiB");
     // SAFETY (R6-MS-1/2): p4 was returned by the alloc directly above with
     // the same layout, live, freed exactly once here.
     unsafe { ac.dealloc(p4, l4) };
@@ -633,10 +603,7 @@ fn randomised_bitmask_scan_equivalence_shadow() {
 
     let cal_layout = layout_bytes(usable_req(2)); // → 8 MiB usable segment
     let cal_ptr = ac0.alloc(cal_layout);
-    if cal_ptr.is_null() {
-        eprintln!("OOM allocating 8 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!cal_ptr.is_null(), "OOM allocating 8 MiB");
     // SAFETY (R6-MS-1/2): cal_ptr was returned by the alloc directly above
     // with the same layout, live, freed exactly once here.
     unsafe { ac0.dealloc(cal_ptr, cal_layout) };
@@ -704,10 +671,7 @@ fn randomised_bitmask_scan_equivalence_shadow() {
             };
             let req = v - aligned_vmem::page_size();
             let p = ac.alloc(layout_bytes(req));
-            if p.is_null() {
-                eprintln!("OOM allocating {req} bytes — skip test (machine too small)");
-                return;
-            }
+            assert!(!p.is_null(), "OOM allocating {req} bytes");
             live.push((p, req, segment_usable));
             assert_real_matches_shadow(&ac, &slots, step, "alloc");
         } else {

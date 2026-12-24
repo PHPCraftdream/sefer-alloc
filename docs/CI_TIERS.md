@@ -180,8 +180,8 @@ crates plus their transitive reverse dependents (workspace consumers).
 - Per-crate `crate_*` groups run only when that crate is affected (not merely
   under `crates/**`).
 - `fast` stays on for any crate change, unconditionally: the root test jobs
-  inside it are narrowed by the test selector, and selection is shadow/enforce-off
-  right now, so `fast` runs everything anyway.
+  inside it are narrowed by the test selector when the repository variable
+  `TEST_SELECTION` is `enforce` (in shadow mode `fast` runs everything).
 - The heavy `seam`/`os` groups run only when the root crate `sefer-alloc` is
   affected — it is affected iff any of its direct workspace dependencies is
   affected, by declared Cargo edges or by reference edges (`#[path]`/
@@ -409,7 +409,9 @@ the smoke row covers those scenarios.
 | `msrv` | MSRV 1.93 (cargo check + test --no-run) | `os`: Cargo/toolchain surface, platform code, platform crates |
 | `msrv-runtime-windows` | MSRV 1.93 runtime (global_alloc_installed + global_alloc_mt, windows) | `os`: Cargo/toolchain surface, platform code, platform crates |
 | `multi-arch` | test (${{ matrix.label }}) | `os`: Cargo/toolchain surface, platform code, platform crates |
+| `test-arm-native` | test (aarch64 native) | `os`: Cargo/toolchain surface, platform code, platform crates |
 | `test-macos` | test macos (production) | `os`: Cargo/toolchain surface, platform code, platform crates |
+| `test-musl` | test (x86_64 musl) | `os`: Cargo/toolchain surface, platform code, platform crates |
 | `test-windows` | test windows (production) | `os`: Cargo/toolchain surface, platform code, platform crates |
 | `aligned-vmem-gates` | aligned-vmem package gates | `crate_aligned_vmem`: changes under its crate |
 | `aligned-vmem-hugetlb-real` | aligned-vmem (real hugetlb pool, Linux) | `crate_aligned_vmem`: changes under its crate |

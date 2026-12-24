@@ -257,7 +257,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
         segment_table::OWN_BANK_FOOTPRINT
             == segment_table::OWN_BANK_SIZE * core::mem::size_of::<(usize, *mut u8)>()
     );
-    // `free-lane-own-bank`: the compact slot holds the root's last byte address.
+    // `free-lane-own-bank`: the compact slot holds the biased first payload address.
     #[cfg(feature = "free-lane-own-bank")]
     {
         let slot =
@@ -267,7 +267,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
             as *mut *mut u8;
         super::super::node::Node::write_struct::<*mut u8>(
             entry,
-            base.wrapping_add(segment_table::OWN_BANK_TAG),
+            base.wrapping_add(Layout::primordial_meta_end() + segment_table::OWN_BANK_BIAS),
         );
     }
 

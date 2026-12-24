@@ -14,7 +14,7 @@ impl HeapCore {
     /// hint tolerates.
     #[inline(always)]
     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
-        let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
+        let next = self.tcache.slots[c][new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
         prefetch_for_write(next);
     }
 }

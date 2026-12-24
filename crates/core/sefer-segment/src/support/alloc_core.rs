@@ -14,7 +14,7 @@ pub(crate) mod fatal {
     pub(crate) use crate::support::platform::fatal::fatal;
 }
 pub(crate) mod leaf_slab {
-    pub(crate) use crate::support::leaf_slab::{give, take};
+    pub(crate) use crate::support::leaf_slab_impl::{give, take};
 }
 pub(crate) mod os {
     pub(crate) use crate::support::platform::os::release_segment;

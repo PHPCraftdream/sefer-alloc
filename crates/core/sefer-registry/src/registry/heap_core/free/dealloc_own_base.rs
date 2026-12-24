@@ -483,7 +483,7 @@ impl HeapCore {
             // via `BlockKind` (see its F7 branch and the pre-route above it).
             {
                 if let Some(c) = SizeClasses::class_for(size, align) {
-                    let cnt = self.tcache.classes[c].count as usize;
+                    let cnt = self.tcache.counts[c] as usize;
 
                     // Task #2002: F7 (task #25; R17-4/task #321; R18-3/task
                     // #330) Large-kind routing, H1 (task #167) interior-pointer
@@ -549,7 +549,7 @@ impl HeapCore {
                                 crate::alloc_core::state_byte::StateByte::MAG,
                             )
                         };
-                        self.tcache.classes[c].push_at(cnt, block);
+                        self.tcache.push_at(c, cnt, block);
                         return;
                     }
                     // B1-c: magazine full (depot park, R1-01 swap-top, overflow
@@ -601,12 +601,12 @@ impl HeapCore {
             #[cfg(feature = "alloc-decommit")]
             let budget = self.depot_budget as usize;
             if let Some(depot) = self.depot.as_deref_mut() {
-                let class = &mut self.tcache.classes[c];
+                let (class, _count, slots) = self.tcache.parts(c);
                 // `depot_may_park`: the floor has room or the overflow is open.
                 let parked = (class.parked as u16) < class.limit
                     && if class.parked < DEPOT_K[c] {
                         // `depot_park`'s floor arm.
-                        let ok = depot.depot_park(c, &mut class.parked, xfer(&class.slots));
+                        let ok = depot.depot_park(c, &mut class.parked, xfer(slots));
                         #[cfg(feature = "alloc-decommit")]
                         {
                             class.marks |= crate::registry::heap_core::state::tcache::MARK_FLOOR;
@@ -616,7 +616,7 @@ impl HeapCore {
                         // `park_overflow`'s steady case (the floor is full).
                         #[cfg(feature = "alloc-decommit")]
                         {
-                            let ok = depot.ovf.park_simple(c, xfer(&class.slots), budget);
+                            let ok = depot.ovf.park_simple(c, xfer(slots), budget);
                             if ok {
                                 class.ovf = 1;
                             }
@@ -632,8 +632,8 @@ impl HeapCore {
                     {
                         class.virgin_mask = 0;
                     }
-                    let i = keep_newest(&mut class.slots, c);
-                    class.push_at(i, block);
+                    let i = keep_newest(slots, c);
+                    self.tcache.push_at(c, i, block);
                     // SAFETY: The guard or fast lane accepted this aligned LIVE
                     // start and class in the live owner root. The push records MAG.
                     unsafe {
@@ -659,7 +659,7 @@ impl HeapCore {
     #[inline(never)]
     pub(super) fn free_magazine_full_fast(&mut self, c: usize, root: *mut u8, block: *mut u8) {
         use crate::registry::heap_core::state::tcache::{full_depth, FREE_PARK_CAP};
-        let cnt = self.tcache.classes[c].count as usize;
+        let cnt = self.tcache.counts[c] as usize;
         let off = block.addr().wrapping_sub(root.addr()) as u32;
         // P590: with `parked >= limit` neither park arm of
         // `free_magazine_park` runs (both need `depot_may_park`), so it would
@@ -670,8 +670,7 @@ impl HeapCore {
             // same-segment flush at `root`; one load rejects a scattered half.
             if cnt == full_depth(c)
                 && FREE_PARK_CAP[c] as usize == full_depth(c)
-                && (self.tcache.classes[c].slots[0].addr() ^ root.addr())
-                    < crate::alloc_core::os::SEGMENT
+                && (self.tcache.slots[c][0].addr() ^ root.addr()) < crate::alloc_core::os::SEGMENT
             {
                 return self.free_magazine_half_at_root(c, off, root, block);
             }
@@ -710,7 +709,7 @@ impl HeapCore {
         let flushed = flush_n(c);
         let remaining = full_depth(c) - flushed;
         for i in 0..remaining {
-            self.tcache.classes[c].slots[i] = self.tcache.classes[c].slots[i + flushed];
+            self.tcache.slots[c][i] = self.tcache.slots[c][i + flushed];
         }
         // R13-3 (task #273): the virgin mask undergoes the IDENTICAL shift as
         // `slots`; the flushed low half is dropped, not kept.
@@ -732,7 +731,7 @@ impl HeapCore {
             meta.state_byte()
                 .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
         };
-        self.tcache.classes[c].push_at(remaining, block);
+        self.tcache.push_at(c, remaining, block);
     }
 
     /// P590: flush `slots[0..FLUSH_N]` at `root` when every one of them lies
@@ -752,7 +751,7 @@ impl HeapCore {
         // One OR over the half: zero bits above the segment mask iff every
         // slot shares `root`'s SEGMENT-aligned window (a null slot cannot,
         // since `k >= SEGMENT`).
-        let spread = self.tcache.classes[c].slots[..flushed]
+        let spread = self.tcache.slots[c][..flushed]
             .iter()
             .fold(0usize, |acc, p| acc | (p.addr() ^ k));
         if spread >= crate::alloc_core::os::SEGMENT {
@@ -772,7 +771,7 @@ impl HeapCore {
         // the block being freed, which this owner borrow keeps registered.
         let recycled = unsafe {
             self.core
-                .flush_class_at_root(c, root, &self.tcache.classes[c].slots[..flushed])
+                .flush_class_at_root(c, root, &self.tcache.slots[c][..flushed])
         };
         // The block being freed still holds its credit in this segment, so
         // the flush cannot empty it.
@@ -816,7 +815,7 @@ impl HeapCore {
                     .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
             };
             let i = kept_after_park(c);
-            self.tcache.classes[c].push_at(i, block);
+            self.tcache.push_at(c, i, block);
             // `depot_park` cleared the mask; `block` is not virgin.
             return;
         }
@@ -860,7 +859,7 @@ impl HeapCore {
             }};
         }
         if cap < full_depth(c) {
-            let evicted = self.tcache.classes[c].slots[cnt - 1];
+            let evicted = self.tcache.slots[c][cnt - 1];
             // B4 (в): the evicted block LEAVES the magazine; its
             // MAG → FREE state-byte transition is committed by
             // `flush_run` inside the flush below (as on the
@@ -883,7 +882,7 @@ impl HeapCore {
             // The current block takes the evicted slot; `count`
             // is unchanged — the magazine still holds exactly
             // `cap` blocks (byte budget preserved).
-            self.tcache.classes[c].push_at(cnt - 1, block);
+            self.tcache.push_at(c, cnt - 1, block);
             // B4 (в): the current block ENTERS the magazine —
             // commit LIVE → MAG (as on the push path above;
             // `meta`/`off` come from the guard). Metadata only:
@@ -922,7 +921,7 @@ impl HeapCore {
         // valid live small-class-`c` allocation owned by this core's
         // magazine (just freed into it under the alloc-xthread/fastbin
         // path); each is returned to the substrate exactly once here.
-        flush_class_internal!(&self.tcache.classes[c].slots[0..flush_n(c)], flush_n(c));
+        flush_class_internal!(&self.tcache.slots[c][0..flush_n(c)], flush_n(c));
         self.magazine_compact_push(c, off, root, block);
     }
 }

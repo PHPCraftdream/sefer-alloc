@@ -92,14 +92,16 @@ fn counter_delta(name: &str, post: u64, pre: u64) -> Result<u64, String> {
 /// mode/min_bytes. All deltas use checked subtraction. Called strictly
 /// OUTSIDE the timed region (after `emit`'s inputs are otherwise final).
 pub fn verify_and_json(config: &LargeCacheConfig, pre: ThpBaseline) -> Result<String, String> {
-    let requested = ThpTuple {
-        mode: REQUESTED_MODE,
-        min_bytes: REQUESTED_MIN_BYTES,
-        budget_bytes: REQUESTED_BUDGET_BYTES,
-        gradient: REQUESTED_GRADIENT,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    let requested = {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = REQUESTED_MODE;
+        thp.min_bytes = REQUESTED_MIN_BYTES;
+        thp.budget_bytes = REQUESTED_BUDGET_BYTES;
+        thp.gradient = REQUESTED_GRADIENT;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     };
     let resolved = config.dbg_resolved_thp_tuple();
     let process = ThpRuntime::current();

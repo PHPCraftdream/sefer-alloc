@@ -295,20 +295,7 @@ impl AllocCore {
         owner: Option<u32>,
     ) -> Option<Self> {
         let mut core = Self::new_inner(owner)?;
-        // TH-1 follow-up: the small-segment counter is process-wide, so the
-        // huge-page threshold is too: the first config to be materialised wins.
-        #[cfg(not(feature = "numa-aware"))]
-        let _ = crate::alloc_core::small::alloc_core_small::publish_huge_page_after(
-            config.resolved_huge_page_after_segments(),
-        );
-        #[cfg(all(
-            feature = "windows-64k-pages",
-            not(feature = "numa-aware"),
-            not(feature = "small-segment-lazy-commit")
-        ))]
-        crate::alloc_core::small::alloc_core_small::publish_windows_64k_pages_after(
-            config.resolved_windows_64k_pages_after_segments(),
-        );
+        Self::publish_process_settings(&config);
         // J13b: only a config that sets a THP knob publishes the process tuple (first wins).
         #[cfg(not(feature = "numa-aware"))]
         if config.has_explicit_thp_knob() {

@@ -43,14 +43,62 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
         Some(ptr) => ptr,
         None => core::ptr::null_mut(),
     };
-    if ptr.is_null() && crate::global::process_exit_in_progress() {
-        // Cold null path only: the route is unavailable because a lock
-        // holder was terminated by `ExitProcess`. Owner decision: escape
-        // to System, never abort (docs/reviews/2026-10-11, question 7).
-        // SAFETY: `layout` is the caller's valid GlobalAlloc layout.
-        return exit_escape_alloc(layout, false);
+    if ptr.is_null() {
+        if crate::global::process_exit_in_progress() {
+            // Cold null path only: the route is unavailable because a lock
+            // holder was terminated by `ExitProcess`. Owner decision: escape
+            // to System, never abort (docs/reviews/2026-10-11, question 7).
+            // SAFETY: `layout` is the caller's valid GlobalAlloc layout.
+            return exit_escape_alloc(layout, false);
+        }
+        if reclaim_exited_heaps() {
+            return sefer
+                .with_fallback_heap(|h| h.alloc(layout))
+                .unwrap_or(core::ptr::null_mut());
+        }
     }
     ptr
+}
+
+/// Cold refusal path: one maintenance pass over the heaps of exited threads,
+/// so memory other threads freed there goes back to the OS before the single
+/// retry. `true`: at least one heap was visited.
+///
+/// The caller holds no allocator lock (the fallback closure has returned). The
+/// pass claims FREE slots only, by CAS, so it never waits for a live heap and
+/// never touches the caller's own one.
+#[cold]
+#[inline(never)]
+fn reclaim_exited_heaps() -> bool {
+    let mut cursor = 0;
+    crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX) != 0
+}
+
+/// Cold continuation of a null `alloc` / `alloc_zeroed` of an own heap.
+///
+/// # Safety
+/// `heap` is this thread's bound heap.
+#[cold]
+#[inline(never)]
+unsafe fn alloc_refused(
+    heap: *mut crate::registry::HeapCore,
+    layout: Layout,
+    zeroed: bool,
+) -> *mut u8 {
+    if crate::global::process_exit_in_progress() {
+        return exit_escape_alloc(layout, zeroed);
+    }
+    if !reclaim_exited_heaps() {
+        return core::ptr::null_mut();
+    }
+    // SAFETY: as in `alloc`; no reference into the heap is live across the pass.
+    unsafe {
+        if zeroed {
+            (*heap).alloc_zeroed(layout)
+        } else {
+            (*heap).alloc(layout)
+        }
+    }
 }
 
 /// Exit-path `realloc` for a block this allocator can no longer route:
@@ -100,22 +148,21 @@ unsafe impl GlobalAlloc for SeferAlloc {
         if ExactNarrow::is_narrow(layout) {
             return ExactNarrow::alloc(layout, false);
         }
-        let ptr = match self.current_heap() {
-            CurrentHeap::Fallback => return alloc_via_fallback(self, layout),
+        match self.current_heap() {
+            CurrentHeap::Fallback => alloc_via_fallback(self, layout),
             // SAFETY: `heap` is non-null and points to a live `HeapCore` in
             // a registry slot. `current_heap` returned it for THIS thread;
             // the single-writer invariant (the CAS-won slot owner) makes
             // `&mut` access exclusive. `HeapCore::alloc` upholds the
             // GlobalAlloc contract (returns valid memory or null).
-            CurrentHeap::Own(heap) => unsafe { (*heap).alloc(layout) },
-        };
-        if ptr.is_null() && crate::global::process_exit_in_progress() {
-            // Cold null path only: the route is unavailable because a lock
-            // holder was terminated by `ExitProcess`. Owner decision: escape
-            // to System, never abort (docs/reviews/2026-10-11, question 7).
-            return exit_escape_alloc(layout, false);
+            CurrentHeap::Own(heap) => unsafe {
+                let ptr = (*heap).alloc(layout);
+                if ptr.is_null() {
+                    return alloc_refused(heap, layout, false);
+                }
+                ptr
+            },
         }
-        ptr
     }
 
     #[inline(always)]
@@ -161,18 +208,32 @@ unsafe impl GlobalAlloc for SeferAlloc {
         if ExactNarrow::is_narrow(layout) {
             return ExactNarrow::alloc(layout, true);
         }
-        let ptr = match self.current_heap() {
-            CurrentHeap::Fallback => match self.with_fallback_heap(|h| h.alloc_zeroed(layout)) {
-                Some(ptr) => ptr,
-                None => core::ptr::null_mut(),
-            },
+        match self.current_heap() {
+            CurrentHeap::Fallback => {
+                let mut ptr = self
+                    .with_fallback_heap(|h| h.alloc_zeroed(layout))
+                    .unwrap_or(core::ptr::null_mut());
+                if ptr.is_null() {
+                    if crate::global::process_exit_in_progress() {
+                        return exit_escape_alloc(layout, true);
+                    }
+                    if reclaim_exited_heaps() {
+                        ptr = self
+                            .with_fallback_heap(|h| h.alloc_zeroed(layout))
+                            .unwrap_or(core::ptr::null_mut());
+                    }
+                }
+                ptr
+            }
             // SAFETY: as in `alloc`.
-            CurrentHeap::Own(heap) => unsafe { (*heap).alloc_zeroed(layout) },
-        };
-        if ptr.is_null() && crate::global::process_exit_in_progress() {
-            return exit_escape_alloc(layout, true);
+            CurrentHeap::Own(heap) => unsafe {
+                let ptr = (*heap).alloc_zeroed(layout);
+                if ptr.is_null() {
+                    return alloc_refused(heap, layout, true);
+                }
+                ptr
+            },
         }
-        ptr
     }
 
     // #1987: `#[inline(always)]` — see `alloc_zeroed` above for the rationale
@@ -225,7 +286,7 @@ unsafe impl GlobalAlloc for SeferAlloc {
                 }
             }
         }
-        let new_ptr = match self.current_heap() {
+        let attempt = || match self.current_heap() {
             // SAFETY: `ptr`/`old_layout` are the caller-bound GlobalAlloc
             // contract pair (this whole fn is `unsafe fn realloc`); the
             // closure forwards them to the fallback heap's `HeapCore::realloc`.
@@ -241,10 +302,18 @@ unsafe impl GlobalAlloc for SeferAlloc {
             // the old allocation intact on OOM.
             CurrentHeap::Own(heap) => unsafe { (*heap).realloc(ptr, old_layout, new_size) },
         };
-        if new_ptr.is_null() && crate::global::process_exit_in_progress() {
-            // Also covers `Some(null)` from a live fallback lock whose inner
-            // route lookup failed during exit (dead shard-lock holder).
-            return exit_escape_realloc(ptr, old_layout, new_size);
+        let new_ptr = attempt();
+        if new_ptr.is_null() {
+            if crate::global::process_exit_in_progress() {
+                // Also covers `Some(null)` from a live fallback lock whose
+                // inner route lookup failed during exit (dead shard-lock
+                // holder).
+                return exit_escape_realloc(ptr, old_layout, new_size);
+            }
+            // A failed realloc leaves the old block intact, so retrying is sound.
+            if reclaim_exited_heaps() {
+                return attempt();
+            }
         }
         new_ptr
     }

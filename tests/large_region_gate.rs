@@ -190,6 +190,49 @@ mod heap {
         free(&mut core, run, SMALL);
     }
 
+    /// Rejects: an opening gate that empties the whole Large cache inside one
+    /// call, and one that stops after the first slice.
+    #[test]
+    fn an_opening_gate_flushes_a_large_cache_in_slices() {
+        /// Too large to be judged; each takes a 12 MiB span, six take 72 MiB.
+        const SPARE: usize = 9 * MIB;
+        const SPAN: usize = 12 * MIB;
+        const SLICE: usize = 16 * MIB;
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        let spare: Vec<_> = (0..6).map(|_| alloc(&mut core, SPARE)).collect();
+        for p in spare {
+            free(&mut core, p, SPARE);
+        }
+        let old = open(&mut core);
+        let cached = core.dbg_large_cache_used();
+        assert_eq!(cached, 6 * SPAN, "precondition");
+        assert!(core.dbg_large_region().in_force.max_block_bytes() >= SPAN);
+        let mut left = cached;
+        let mut calls = 0;
+        while left != 0 {
+            let p = alloc(&mut core, SMALL);
+            let now = core.dbg_large_cache_used();
+            // Whole spans: at most one span past the slice.
+            assert!(
+                left - now < SLICE + SPAN,
+                "one call released {}",
+                left - now
+            );
+            assert!(now < left, "the flush stopped at {now}");
+            free(&mut core, p, SMALL);
+            left = now;
+            calls += 1;
+        }
+        assert!(calls >= 3, "{calls}");
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+    }
+
     /// Rejects: checks that wait behind cache hits or regions, a closed gate
     /// that keeps idle memory or new runs, and live runs lost by the close.
     #[test]

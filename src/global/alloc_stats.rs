@@ -183,6 +183,13 @@ pub struct AllocStats {
     /// (process-wide first-config THP-tuple conflicts); a differing THP-tuple
     /// publication does not increment it.
     pub config_conflicts: u64,
+    /// Process-wide settings that were ignored because an earlier
+    /// configuration had published another value:
+    /// `huge_page_after_segments`, `windows_64k_pages_after_segments` and
+    /// `route_pin_cache_slots`. Each ignored setting adds one every time a
+    /// heap is set up or re-claimed with it; later calls on the fallback path
+    /// add none. `0` without `alloc-decommit`.
+    pub process_config_conflicts: u64,
     /// Large-THP tuple publications that found a different tuple already
     /// published by an earlier explicit configuration (the first tuple wins
     /// process-wide, as for `huge_page_after_segments`). Only configurations

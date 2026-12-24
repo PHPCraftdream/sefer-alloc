@@ -3,17 +3,19 @@
 //!
 //! `STAGE_CAP` was reduced from 512 to 64 (R24-8, Investigation 2). At
 //! `STAGE_CAP = 64`, a batch of N blocks does:
-//! - first `TCACHE_CAP` (16) accepted blocks → magazine fill,
-//! - remaining `N - 16` → staged, flushed in chunks of 64 via intermediate
+//! - first `TCACHE_CAP` accepted blocks → magazine fill (16; 128 under
+//!   `small-lane-batch`, which `production-fast` includes),
+//! - remaining `N - TCACHE_CAP` → staged, flushed in chunks of 64 via intermediate
 //!   `flush_class` calls.
 //!
-//! So any batch with `N > STAGE_CAP + TCACHE_CAP = 80` triggers the
+//! So any batch with `N > STAGE_CAP + TCACHE_CAP` (80, or 192) triggers the
 //! **multi-flush path** — the `if staged == STAGE_CAP { flush; staged = 0; }`
 //! mid-loop flush that resets the staging cursor. With `STAGE_CAP = 512` (the
 //! old value), batches up to 528 blocks never hit this path; with `STAGE_CAP =
-//! 64`, batches as small as 81 blocks do.
+//! 64`, batches as small as `TCACHE_CAP + 65` blocks do.
 //!
-//! This test exercises that path with N=200 (→ 3 flushes: 64 + 64 + 56)
+//! This test exercises that path with N=200 (→ flushes of 64 + 64 + 56, or
+//! 64 + 8 with 128 slots)
 //! through the PUBLIC `SeferAlloc`/`GlobalAlloc` entry point and proves,
 //! precisely: **(a) no OOM** — every one of the N post-free re-allocations
 //! through `GLOBAL` succeeds (the freed blocks were returned to the pool
@@ -52,10 +54,9 @@ use sefer_alloc::SeferAlloc;
 #[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
-/// N=200 is deliberately chosen to exceed `STAGE_CAP(64) + TCACHE_CAP(16) = 80`
-/// by a wide margin, forcing THREE intermediate flushes (64+64 = 128 staged at
-/// the two `staged == STAGE_CAP` boundaries, then the final 56 at the
-/// post-loop flush). All 200 blocks are 16 B @ align 8, so they all land in one
+/// N=200 exceeds `STAGE_CAP(64) + TCACHE_CAP` for both magazine depths (16 and
+/// 128), so the mid-loop flush at `staged == STAGE_CAP` runs at least once
+/// before the post-loop one. All 200 blocks are 16 B @ align 8, so they all land in one
 /// 4 MiB segment — a pure same-segment multi-flush stress.
 ///
 /// Named `_no_oom_no_aliasing` (not `_all_blocks_recycled`): see the module
@@ -80,8 +81,7 @@ fn dealloc_batch_large_multi_flush_no_oom_no_aliasing() {
     assert_eq!(distinct_alloc.len(), n, "alloc issued duplicate pointers");
 
     // Phase 2: free all N via one dealloc_batch call — triggers the multi-flush
-    // path (2 intermediate + 1 final flush_class calls at STAGE_CAP=64, i.e.
-    // 64 + 64 + 56 = 3 flushes total; see the top-of-file doc comment).
+    // path (flush sizes: see the top-of-file doc comment).
     // SAFETY: every entry was allocated by GLOBAL with `layout`; freed once.
     unsafe { GLOBAL.dealloc_batch(layout, &blocks) };
 

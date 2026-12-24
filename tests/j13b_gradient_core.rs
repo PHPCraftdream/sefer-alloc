@@ -15,7 +15,7 @@
 //! mathematical laws (round-half-away via `(2*|d| + 2^shift) /
 //! 2^(shift+1)`, the exact floor-sqrt property `y*y <= arg <
 //! (y+1)*(y+1)`), never by copying the implementation's helper code.
-#![cfg(feature = "alloc-decommit")]
+#![cfg(all(feature = "alloc-decommit", feature = "internals"))]
 
 use sefer_alloc::{
     LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpRequestGroup, LargeThpShare,

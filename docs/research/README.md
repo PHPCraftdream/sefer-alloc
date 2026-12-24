@@ -19,6 +19,24 @@ merge dependency (see the note below the table).
 | [257_discovery_scan_design.md](257_discovery_scan_design.md) | #257 | recommended design C3 (bounded stale negative, streak-64): est. ≈20 Ir/op grow64/grow1k, ≈11 growmix, ≈10 regrow; design only, nothing implemented in this report |
 | [260_thp_always_notes.md](260_thp_always_notes.md) | #260 | THP `always` regression: reasoned NO-GO conclusion; the mechanism is unproven (no quantitative Large-only rejection) |
 
+## Audit reports of 2026-12-24 (in Russian)
+
+Read-only audits; their findings are tracked through the open-items indexes and
+fix tasks, not here.
+
+| file | subject |
+|---|---|
+| [20261224-093508-known-problems-inventory.md](20261224-093508-known-problems-inventory.md) | inventory of known problems |
+| [20261224-094125-audit-globalalloc-hardening-leaks-exhaustion.md](20261224-094125-audit-globalalloc-hardening-leaks-exhaustion.md) | `GlobalAlloc` hardening, leaks, exhaustion |
+| [20261224-094301-audit-598-concurrency-deadlocks.md](20261224-094301-audit-598-concurrency-deadlocks.md) | concurrency and deadlocks |
+| [20261224-094317-audit-memory-safety-and-arithmetic.md](20261224-094317-audit-memory-safety-and-arithmetic.md) | memory safety and arithmetic |
+| [20261224-094442-audit-599-lifecycle-and-oom.md](20261224-094442-audit-599-lifecycle-and-oom.md) | lifecycle and out-of-memory |
+| [20261224-094610-sefer-perf-mt-memory-tails-audit.md](20261224-094610-sefer-perf-mt-memory-tails-audit.md) | multi-thread performance, memory, tails |
+| [20261224-094619-audit-604-tests-and-model-checks.md](20261224-094619-audit-604-tests-and-model-checks.md) | tests and model checks |
+| [20261224-094646-audit-features-settings-api.md](20261224-094646-audit-features-settings-api.md) | features, settings, API |
+| [20261224-094949-sefer-alloc-quality-boundaries-smells-dead-code-docs.md](20261224-094949-sefer-alloc-quality-boundaries-smells-dead-code-docs.md) | code quality, boundaries, dead code, docs |
+| [20261224-095011-audit-supply-chain-measurements-ci-release.md](20261224-095011-audit-supply-chain-measurements-ci-release.md) | supply chain, measurements, CI, release |
+
 ## P258 artifact storage (`_artifacts/p258/`, R34-24 hybrid tiering)
 
 158 gzip files are packaged verbatim under `_artifacts/p258/` (all P258

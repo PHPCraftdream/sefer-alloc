@@ -5,8 +5,10 @@
 //!
 //! Under `free-lane-own-bank` the lane finds the block's segment with one
 //! own-segment bank lookup instead of memo, `own_cache` and bank in turn, and
-//! writes neither the memo nor `own_cache`.
+//! writes neither the memo nor `own_cache`. The bank answers only for the
+//! payload of a Small or Primordial segment, so the lane reads no kind byte.
 
+#[cfg(not(feature = "free-lane-own-bank"))]
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SIZE2CLASS};
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
@@ -17,6 +19,7 @@ use sefer_segment::segment::bitmap::live_tag::LiveTag;
 /// Payload start by kind byte; every kind but Primordial (0) and Small (1)
 /// maps to `usize::MAX`, so one compare rejects both the kind and an offset
 /// below the payload.
+#[cfg(not(feature = "free-lane-own-bank"))]
 static LANE_PS: [usize; 256] = {
     let mut t = [usize::MAX; 256];
     t[SegmentKind::Primordial as usize] = SegLayout::primordial_meta_end();
@@ -41,9 +44,9 @@ impl HeapCore {
         // The tag's range bounds `c < SMALL_CLASS_COUNT`.
         let tag = LiveTag::of_seed(seed);
         let c = tag.class();
-        let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
         #[cfg(not(feature = "free-lane-own-bank"))]
         let root = {
+            let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
             let (memo_key, root) = self.core.tier1_memo();
             if memo_key != key {
                 return lane_second_chance(ptr, layout, self);
@@ -51,21 +54,28 @@ impl HeapCore {
             root
         };
         #[cfg(feature = "free-lane-own-bank")]
-        let Some(root) = self.core.tier1_own_bank_root(key) else {
+        let Some(first) = self.core.tier1_own_bank_payload(ptr.addr()) else {
             return lane_miss(ptr, layout, self);
         };
+        // The payload lies in one aligned segment: masking gives its root.
+        #[cfg(feature = "free-lane-own-bank")]
+        let root = first
+            .wrapping_add(ptr.addr().wrapping_sub(first.addr()))
+            .wrapping_sub(ptr.addr() & (crate::alloc_core::os::SEGMENT - 1));
         // `block == ptr` by address, with the table root's provenance; `ptr`
         // is dead from here, so the exits below hold no extra register.
         let off = ptr.addr().wrapping_sub(root.addr());
         let block = root.wrapping_add(off);
-        // Large and Unknown kinds map to MAX: `off == MAX` passes here and
-        // fails the granule bound below.
+        // `free-lane-own-bank`: the lookup already excluded other kinds and the
+        // segment's metadata.
+        // Memo lane: Large and Unknown kinds map to MAX, so `off == MAX` passes
+        // here and fails the granule bound below.
         // SAFETY: The aligned key cannot match the empty sentinel. A memo hit
         // supplies the live canonical root; removal invalidates the memo. This
         // owner heap borrow protects the initialized kind byte during the read.
-        // `free-lane-own-bank`: a bank slot is null or holds a registered
-        // Small/Primordial root and is cleared before that segment is released.
+        #[cfg(not(feature = "free-lane-own-bank"))]
         let kind = unsafe { SegmentHeader::kind_byte_at(root) } as usize;
+        #[cfg(not(feature = "free-lane-own-bank"))]
         if off < LANE_PS[kind] {
             return lane_miss(block, layout, self);
         }
@@ -101,14 +111,14 @@ impl HeapCore {
         );
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::AllocCore::note_tier1_hit();
-        let cnt = self.tcache.classes[c].count as usize;
+        let cnt = self.tcache.counts[c] as usize;
         if cnt >= FREE_PARK_CAP[c] as usize {
             return self.free_magazine_full_fast(c, root, block);
         }
         // SAFETY: In state-byte builds the bound and exact LIVE tag above
         // prove an aligned start of this class. The push commits LIVE -> MAG.
         unsafe { bytes.write_granule(g, tag.mag_byte()) };
-        self.tcache.classes[c].push_at(cnt, block);
+        self.tcache.push_at(c, cnt, block);
     }
 }
 
@@ -205,14 +215,14 @@ fn lane_second_accept(
     );
     #[cfg(feature = "bench-internals")]
     crate::alloc_core::AllocCore::note_lane_second_chance();
-    let cnt = heap.tcache.classes[c].count as usize;
+    let cnt = heap.tcache.counts[c] as usize;
     if cnt >= FREE_PARK_CAP[c] as usize {
         return heap.free_magazine_full_fast(c, root, block);
     }
     // SAFETY: In state-byte builds the bound and exact LIVE tag above
     // prove an aligned start of this class. The push commits LIVE -> MAG.
     unsafe { bytes.write_granule(g, tag.mag_byte()) };
-    heap.tcache.classes[c].push_at(cnt, block);
+    heap.tcache.push_at(c, cnt, block);
 }
 
 /// The unchanged chain, out of line so the lane keeps no frame. The heap

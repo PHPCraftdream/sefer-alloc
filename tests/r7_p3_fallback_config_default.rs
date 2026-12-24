@@ -30,8 +30,11 @@ fn default_fallback_can_cache_a_freed_large_span() {
         (h.dbg_large_cache_budget(), h.dbg_large_cache_used())
     })
     .expect("fallback initialized");
-    // `large-cache-extended` resolves the default to a finite budget.
-    if cfg!(feature = "large-cache-extended") {
+    // `large-cache-extended` without the adaptive policy has a finite default.
+    if cfg!(all(
+        feature = "large-cache-extended",
+        not(feature = "large-cache-adaptive")
+    )) {
         assert!(budget.is_some_and(|b| b >= layout.size()));
     } else {
         assert_eq!(budget, None);

@@ -17,14 +17,8 @@ use super::SeferAlloc;
 /// large-cache configuration and gauges.
 ///
 /// This is diagnostic readback, not a configuration input. `saved_budget` is
-/// the byte budget the heap RESOLVED to (its own `large-cache-extended`
-/// default of 256 MiB when the caller did not set one);
-/// `effective_budget` is the budget a Large deposit is checked against
-/// RIGHT NOW — under `large-cache-adaptive` production builds a
-/// caller-unset budget resolves to `Some(256 MiB)` saved but `None`
-/// effective (the adaptive policy owns admission), so the two fields are
-/// reported SEPARATELY and must be asserted individually; never collapse
-/// them into a single "resolved" value.
+/// the byte budget the heap resolved to and `effective_budget` the one a
+/// Large deposit is checked against; `None` means unbounded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LargeCacheRuntimeConfig {
     /// Saved (resolved) byte budget; `None` means unbounded.
@@ -203,7 +197,7 @@ impl SeferAlloc {
 
     /// M-C oracle (Ph4c, receipt open question M-C): process-wide
     /// `(full_ingress_drain_calls, ingress_records_consumed)` counters of the
-    /// strict trim-path drain ([`crate::AllocCore::drain_sidecar_ingress`] — the
+    /// strict trim-path drain (`AllocCore::drain_sidecar_ingress` — the
     /// `trim_for_recycle` / re-claim pass; the bounded worker step and the
     /// Large hot/rescue scans are NOT counted). `trim_for_recycle` performs
     /// EXACTLY ONE full drain pass per trim, so:
@@ -455,7 +449,7 @@ impl SeferAlloc {
             large_cache_hits,
 
             #[cfg(feature = "alloc-decommit")]
-            decommit_calls: crate::alloc_core::AllocCore::decommit_count(),
+            decommit_calls: sefer_alloc_core::alloc_core::AllocCore::decommit_count(),
             #[cfg(not(feature = "alloc-decommit"))]
             decommit_calls: 0,
 
@@ -464,19 +458,27 @@ impl SeferAlloc {
 
             tcache_hits,
 
-            segments_reserved_total: crate::alloc_core::AllocCore::segments_reserved_total(),
-            segments_released_total: crate::alloc_core::AllocCore::segments_released_total(),
+            segments_reserved_total:
+                sefer_alloc_core::alloc_core::AllocCore::segments_reserved_total(),
+            segments_released_total:
+                sefer_alloc_core::alloc_core::AllocCore::segments_released_total(),
 
             heaps_claimed_high_water: registry::heaps_claimed_high_water() as u64,
 
             // Dropped-free counter (see `FOREIGN_OR_UNROUTABLE_FREES`).
-            foreign_or_unroutable_frees: crate::alloc_core::AllocCore::foreign_or_unroutable_frees(
-            ),
+            foreign_or_unroutable_frees:
+                sefer_alloc_core::alloc_core::AllocCore::foreign_or_unroutable_frees(),
 
             #[cfg(feature = "alloc-decommit")]
             config_conflicts: registry::config_conflicts_total(),
             #[cfg(not(feature = "alloc-decommit"))]
             config_conflicts: 0,
+
+            #[cfg(feature = "alloc-decommit")]
+            process_config_conflicts:
+                sefer_alloc_core::alloc_core::AllocCore::process_config_conflicts(),
+            #[cfg(not(feature = "alloc-decommit"))]
+            process_config_conflicts: 0,
 
             #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
             thp_tuple_conflicts:
@@ -663,7 +665,7 @@ impl SeferAlloc {
     /// `examples/_shared/r31_3_large_cache_extended_narrow_ab_workload.rs`)
     /// only ever has a `SeferAlloc`/`HeapCore` in hand, never a bare
     /// `AllocCore` — this is the same in-run materialisation-oracle evidence
-    /// [`AllocCore::dbg_large_cache_extension_materialised`](crate::AllocCore::dbg_large_cache_extension_materialised)
+    /// `AllocCore::dbg_large_cache_extension_materialised`
     /// gives a bare-`AllocCore` caller, resolved for the calling thread's own
     /// bound heap via [`current_heap`](SeferAlloc::current_heap) (never claims a
     /// NEW slot — reads back whatever heap this thread already resolved to,
@@ -791,7 +793,7 @@ impl SeferAlloc {
     /// current large-cache running-used-bytes sum (thin delegation to
     /// [`HeapCore::dbg_large_cache_used`](crate::registry::HeapCore::dbg_large_cache_used),
     /// which itself delegates to
-    /// [`AllocCore::dbg_large_cache_used`](crate::AllocCore::dbg_large_cache_used)).
+    /// `AllocCore::dbg_large_cache_used`).
     /// Same current-thread-resolution shape as
     /// [`dbg_current_large_cache_extension_materialised`](Self::dbg_current_large_cache_extension_materialised)
     /// above — see that method's doc for the full rationale. Returns `0` on

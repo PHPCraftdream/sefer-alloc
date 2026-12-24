@@ -93,28 +93,30 @@ fn read_with_publication_witness(cell: &ThpTupleCell) -> ThpTuple {
 // Two non-default candidates differ in minimum, budget and EMA rates;
 // shared packed words are still nonzero, distinguishing stale initialization.
 fn tuple_a() -> ThpTuple {
-    ThpTuple {
-        mode: LargeThpMode::Always,
-        min_bytes: 16 * 1024 * 1024,
-        budget_bytes: 4 * 1024 * 1024,
-        gradient: LargeThpGradient::CAUTIOUS,
-        // New task-#332 stage A fields pack to zero in word 0 at their
-        // defaults, so the packed-word invariants below are unchanged.
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = LargeThpMode::Always;
+        thp.min_bytes = 16 * 1024 * 1024;
+        thp.budget_bytes = 4 * 1024 * 1024;
+        thp.gradient = LargeThpGradient::CAUTIOUS;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     }
 }
 
 fn tuple_b() -> ThpTuple {
-    ThpTuple {
-        mode: LargeThpMode::Always,
-        min_bytes: 32 * 1024 * 1024,
-        budget_bytes: 8 * 1024 * 1024,
-        gradient: LargeThpGradient::EAGER,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = LargeThpMode::Always;
+        thp.min_bytes = 32 * 1024 * 1024;
+        thp.budget_bytes = 8 * 1024 * 1024;
+        thp.gradient = LargeThpGradient::EAGER;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     }
 }
 

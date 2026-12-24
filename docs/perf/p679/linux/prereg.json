@@ -1,0 +1,1 @@
+{"note": "p679 fewer dependent loads in production, linux", "os": "linux", "kind": "runtime", "target": [], "memory": "guard", "max_runs": 2}

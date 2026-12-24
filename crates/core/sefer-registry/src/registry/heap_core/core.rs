@@ -24,10 +24,7 @@
 //! successor that supersedes it entirely.)
 
 use crate::alloc_core::AllocCore;
-#[cfg(all(
-    feature = "alloc-decommit",
-    not(all(feature = "small-lane-batch", not(feature = "hardened")))
-))]
+#[cfg(feature = "alloc-decommit")]
 use sefer_segment::segment_route::route_pin_cache::publish_configured_slots;
 
 // TEST-ONLY (0.3.0, task C1 → 0.4.x task #133): magazine (tcache) HIT
@@ -271,16 +268,13 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
-// its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
-// every feature but `hardened`. Never build one on the stack here: see
+// its 16-slot form (136 B per class). Never build one on the stack here: see
 // `init_in_place`.
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: () = assert!(
     size_of::<HeapCore>()
-        <= 9472
-            + DENSE_GATE_BYTES
-            + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
-                * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
+        <= 9472 + DENSE_GATE_BYTES + size_of::<crate::registry::heap_core::state::tcache::Tcache>()
+            - crate::alloc_core::size_classes::SMALL_CLASS_COUNT * 136
 );
 
 /// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.
@@ -409,11 +403,7 @@ impl HeapCore {
         id: u32,
         config: crate::alloc_core::LargeCacheConfig,
     ) -> Option<Self> {
-        // The route pin cache is per thread and its producer threads often
-        // never bind a heap (foreign frees do not), so its slot count is a
-        // process-wide setting: the first config materialised wins and a
-        // different later value is ignored.
-        let _ = publish_configured_slots(config.resolved_route_pin_cache_slots());
+        Self::publish_route_pin_slots(&config);
         // SAFETY: same owner-id protocol as [`Self::new`]: `id` names a
         // lease-held slot (exclusive CAS in `claim_lease_with_config` →
         // `claim_impl`) or the non-slot `OWNER_ID_FALLBACK` sentinel; the
@@ -453,11 +443,7 @@ impl HeapCore {
         dst: &mut core::mem::MaybeUninit<Self>,
         config: crate::alloc_core::LargeCacheConfig,
     ) -> bool {
-        // The route pin cache is per thread and its producer threads often
-        // never bind a heap (foreign frees do not), so its slot count is a
-        // process-wide setting: the first config materialised wins and a
-        // different later value is ignored.
-        let _ = publish_configured_slots(config.resolved_route_pin_cache_slots());
+        Self::publish_route_pin_slots(&config);
         // SAFETY: same owner-id protocol as [`new_with_config`](Self::new_with_config).
         #[allow(unsafe_code)] // P2.2: scoped to this unsafe block; contract above.
         let Some(core) = (unsafe { AllocCore::new_with_config_for_owner(config, id) }) else {
@@ -508,6 +494,17 @@ impl HeapCore {
     #[doc(hidden)]
     pub fn segment_bases(&self) -> impl Iterator<Item = *mut u8> + '_ {
         self.core.segment_bases()
+    }
+
+    /// The route pin cache is per thread and its producer threads often never
+    /// bind a heap (foreign frees do not), so its slot count is a
+    /// process-wide setting: the first config wins, a different later value is
+    /// counted.
+    #[cfg(feature = "alloc-decommit")]
+    pub(crate) fn publish_route_pin_slots(config: &crate::alloc_core::LargeCacheConfig) {
+        if !publish_configured_slots(config.resolved_route_pin_cache_slots()) {
+            AllocCore::note_process_config_conflict();
+        }
     }
 
     /// Compare this heap's live (resolved) cache/pool policy against a

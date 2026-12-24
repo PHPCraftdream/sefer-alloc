@@ -39,9 +39,9 @@ use aligned_vmem as vmem;
 /// ownership transfer.
 pub static SEGMENTS_RESERVED_TOTAL: AtomicU64 = AtomicU64::new(0);
 
-/// Legacy release attempts, owning [`Segment`] destruction, and confirmed
-/// checked releases. Diagnostic only: legacy calls do not prove native success.
-/// Monotonic, relaxed. See [`SEGMENTS_RESERVED_TOTAL`].
+/// Owning [`Segment`] destruction and confirmed checked releases (a refused
+/// release is not counted). Diagnostic only: `Segment` drops do not prove
+/// native success. Monotonic, relaxed. See [`SEGMENTS_RESERVED_TOTAL`].
 pub static SEGMENTS_RELEASED_TOTAL: AtomicU64 = AtomicU64::new(0);
 
 /// Process-wide count of failed segment-reservation constructors, including
@@ -661,8 +661,33 @@ pub unsafe fn release_segment(reservation: *mut u8, reservation_len: usize) {
     // SAFETY: the caller's contract (documented above) guarantees `reservation`
     // was returned by `aligned_vmem::reserve_aligned(_, SEGMENT)` and is freed
     // exactly once. The `align` argument matches the original reservation.
-    unsafe { vmem::release(reservation, reservation_len, SEGMENT) };
-    SEGMENTS_RELEASED_TOTAL.fetch_add(1, Ordering::Relaxed);
+    match unsafe { vmem::try_release(reservation, reservation_len, SEGMENT) } {
+        Ok(()) => {
+            SEGMENTS_RELEASED_TOTAL.fetch_add(1, Ordering::Relaxed);
+        }
+        // SAFETY: the OS refused to release this reservation of ours.
+        Err(_) => unsafe { give_back_refused_pages(reservation, reservation_len) },
+    }
+}
+
+/// A refused release keeps the mapping: return at least its pages. On Linux a
+/// failed `munmap` (e.g. `vm.max_map_count` on a split) unmaps nothing, so the
+/// range is still ours, and `MADV_DONTNEED` splits no mapping. Elsewhere
+/// nothing is done.
+///
+/// # Safety
+///
+/// `reservation..reservation + reservation_len` is a reservation whose release
+/// was just refused; no reference into it is live and it is never used again.
+#[cold]
+unsafe fn give_back_refused_pages(reservation: *mut u8, reservation_len: usize) {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    // SAFETY: still mapped and exclusively owned (see above).
+    unsafe {
+        vmem::decommit(reservation, 0, reservation_len)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    let _ = (reservation, reservation_len);
 }
 
 /// Same ownership contract as [`release_segment`]; on error, never retry or access the mapping.
@@ -681,7 +706,13 @@ pub unsafe fn try_release_segment(
 ) -> Result<(), vmem::VmemError> {
     // SAFETY: caller transfers the live, uniquely owned reservation with its
     // original geometry once; no owning handle remains to release it again.
-    unsafe { vmem::try_release(reservation, reservation_len, SEGMENT) }?;
+    if let Err(error) = unsafe { vmem::try_release(reservation, reservation_len, SEGMENT) } {
+        if error != vmem::VmemError::invalid_argument() {
+            // SAFETY: the OS refused to release this reservation of ours.
+            unsafe { give_back_refused_pages(reservation, reservation_len) };
+        }
+        return Err(error);
+    }
     if !reservation.is_null() {
         SEGMENTS_RELEASED_TOTAL.fetch_add(1, Ordering::Relaxed);
     }

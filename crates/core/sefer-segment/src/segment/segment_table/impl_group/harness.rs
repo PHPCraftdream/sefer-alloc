@@ -269,6 +269,12 @@ impl SegmentHashHarness {
         self.table.own_bank_root(key)
     }
 
+    /// `free-lane-own-bank`: `own_bank_payload`, for the edge tests.
+    #[cfg(feature = "free-lane-own-bank")]
+    pub fn lane_payload(&self, addr: usize) -> Option<*mut u8> {
+        self.table.own_bank_payload(addr)
+    }
+
     /// A synthetic, distinct, nonzero, SEGMENT-aligned pointer VALUE whose
     /// `hash_index` is exactly `index` (mod `HASH_CAPACITY`). The value is
     /// never dereferenced — it is only stored/compared by the hash table.

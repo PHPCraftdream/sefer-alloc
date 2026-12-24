@@ -45,12 +45,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: docs/perf/p644
       - run: $PY docs/perf/p644/selftest.py
       - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census.json"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p644-census
@@ -65,7 +65,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: $PY docs/perf/p644/selftest.py
       - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_probe.json"
@@ -75,7 +75,7 @@ jobs:
       - name: Release cost by reservation shape (existing shapes)
         if: ${{ !cancelled() }}
         run: target/release/examples/g1_vfree_probe.exe 200 | tee "$OUT/vfree_shapes.jsonl"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p644-probe
@@ -90,7 +90,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: $PY docs/perf/p644/selftest.py
       - run: mkdir -p "$OUT" && $PY docs/perf/p644/census.py "$OUT/census_etw.json"
@@ -116,7 +116,7 @@ jobs:
           $PY docs/perf/p644/etw.py profile "$OUT"
           target/p644-production/release/examples/g1_wild_judge.exe
           target/p644-production-fast/release/examples/g1_wild_judge.exe
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p644-etw
@@ -148,7 +148,7 @@ jobs:
       PLATFORM: ${{ matrix.os }}
       EXTRA: ${{ matrix.extra }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: llvm-tools
@@ -169,7 +169,7 @@ jobs:
             [ "$rc" = 0 ] || failed=1
           done
           exit $failed
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p644-dump-${{ matrix.os }}
@@ -182,16 +182,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: docs/perf/p644
       - run: python3 -B -X utf8 docs/perf/p644/selftest.py
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: p644-*
           path: target/p644_all
       - run: python3 -B -X utf8 docs/perf/p644/summary.py target/p644_all target/p644_summary.json
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p644-summary

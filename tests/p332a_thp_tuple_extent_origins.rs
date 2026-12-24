@@ -89,10 +89,11 @@ fn all_extent_origin_combinations_roundtrip() {
             ThpOrigins::AllocOnly,
             ThpOrigins::ReallocMoveOnly,
         ] {
-            let t = ThpTuple {
-                extent,
-                origins,
-                ..ThpTuple::DEFAULT
+            let t = {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.extent = extent;
+                thp.origins = origins;
+                thp
             };
             let w = t.pack();
             assert_eq!(ThpTuple::try_unpack(w), Some(t));
@@ -104,21 +105,24 @@ fn all_extent_origin_combinations_roundtrip() {
 #[test]
 fn new_policy_bits_use_only_range_19_56() {
     // UsablePrefix sets exactly bit 19.
-    let usable = ThpTuple {
-        extent: ThpExtent::UsablePrefix,
-        ..ThpTuple::DEFAULT
+    let usable = {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.extent = ThpExtent::UsablePrefix;
+        thp
     };
     assert_eq!(usable.pack()[0] ^ ThpTuple::DEFAULT.pack()[0], 1 << 19);
     // AllocOnly sets exactly bit 21 (inverted realloc-move presence flag).
-    let alloc_only = ThpTuple {
-        origins: ThpOrigins::AllocOnly,
-        ..ThpTuple::DEFAULT
+    let alloc_only = {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.origins = ThpOrigins::AllocOnly;
+        thp
     };
     assert_eq!(alloc_only.pack()[0] ^ ThpTuple::DEFAULT.pack()[0], 1 << 21);
     // ReallocMoveOnly sets exactly bit 20 (inverted alloc presence flag).
-    let realloc_only = ThpTuple {
-        origins: ThpOrigins::ReallocMoveOnly,
-        ..ThpTuple::DEFAULT
+    let realloc_only = {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.origins = ThpOrigins::ReallocMoveOnly;
+        thp
     };
     assert_eq!(
         realloc_only.pack()[0] ^ ThpTuple::DEFAULT.pack()[0],
@@ -166,9 +170,10 @@ fn extent_origin_setters_resolve_into_tuple() {
         .pack();
     assert_eq!(
         ThpTuple::try_unpack(w),
-        Some(ThpTuple {
-            origins: ThpOrigins::ReallocMoveOnly,
-            ..ThpTuple::DEFAULT
+        Some({
+            let mut thp = ThpTuple::DEFAULT;
+            thp.origins = ThpOrigins::ReallocMoveOnly;
+            thp
         })
     );
 }

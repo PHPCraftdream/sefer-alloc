@@ -144,7 +144,7 @@ impl AllocCore {
         self.table.bank_probe_arm(key)
     }
 
-    /// `free-lane-own-bank`: `SegmentTable::own_bank_root`, the lane's one lookup.
+    /// `free-lane-own-bank`: `SegmentTable::own_bank_payload`, the lane's one lookup.
     #[cfg(all(
         feature = "free-lane-own-bank",
         feature = "alloc-global",
@@ -153,8 +153,8 @@ impl AllocCore {
     ))]
     #[doc(hidden)] // root-crate `dealloc_fast` lane lookup.
     #[inline(always)]
-    pub fn tier1_own_bank_root(&self, key: usize) -> Option<*mut u8> {
-        self.table.own_bank_root(key)
+    pub fn tier1_own_bank_payload(&self, addr: usize) -> Option<*mut u8> {
+        self.table.own_bank_payload(addr)
     }
 
     /// WILD-2: count a free accepted by the lane's second chance, and, as the

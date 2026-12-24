@@ -41,7 +41,7 @@ def refused(fn, *args, text=''):
 
 
 def job(d, run=1, host=1, speed=0.9, windows=False, note=NOTE, attempt=1,
-        head_mem=100, anchor=1.0, edit=None):
+        head_mem=100, anchor=1.0, edit=None, cpu='Test CPU'):
     """A job directory as the workflow leaves it, built through `collect`."""
     d.mkdir(parents=True)
     scen = ['wild', 'large_dense']
@@ -51,8 +51,8 @@ def job(d, run=1, host=1, speed=0.9, windows=False, note=NOTE, attempt=1,
             'head_features': 'production', 'scenarios': scen,
             'lock_a': 'c' * 64, 'lock_b': 'c' * 64, 'rustc': 'rustc 1\n'}
     B.write(d / 'spec.json', json.dumps(spec))
-    B.write(d / 'machine.txt', 'cpu_model: Test CPU\nrun_id: %d\nrun_attempt: '
-            '%d\nhost: %d\ndispatch_note: %s\n' % (run, attempt, host, note))
+    B.write(d / 'machine.txt', 'cpu_model: %s\nrun_id: %d\nrun_attempt: '
+            '%d\nhost: %d\ndispatch_note: %s\n' % (cpu, run, attempt, host, note))
     rows = []
     for b in B.BUILDS:
         for s in range(1, B.ROUNDS + 1):
@@ -226,6 +226,18 @@ def digests(td):
     need(pkg['no_data'] == [9], 'run without data is listed')
     refused(R.load_package, B, package(td, 'key', three(),
                                        prereg={'typo': 1}), text='unknown')
+    # one CPU class above the limit, the pool of both classes within it
+    mixed = [dict(host=h, speed=0.85) for h in range(1, 7)] \
+        + [dict(host=h, speed=1.05, cpu='Slow CPU') for h in (7, 8, 9)]
+    for name, asked in (('quiet', False), ('warn', True)):
+        w, pkg = word(package(td, name, mixed,
+                              prereg={'class_warnings': asked}))
+        text = R.render(B, pkg)
+        need(w == 'GO' and ('- WARNING: ' in text) == asked, name)
+    need(text.count('- WARNING: ') == 2
+         and 'wild head/base point 1.05' in text, 'warned scenarios')
+    refused(R.load_package, B, package(td, 'badflag', three(), prereg={
+        'class_warnings': 1}), text='prereg.json')
     archive = next(res.glob('*.tar.gz'))
     archive.write_bytes(archive.read_bytes() + b'x')
     refused(R.load_package, B, res, text='sha256')

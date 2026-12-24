@@ -53,10 +53,7 @@ fn budget_none_caches_any_size() {
 
     let l = layout(100); // 100 MiB
     let ptr1 = ac.alloc(l);
-    if ptr1.is_null() {
-        eprintln!("OOM allocating 100 MiB — skip test (machine too small)");
-        return;
-    }
+    assert!(!ptr1.is_null(), "OOM allocating 100 MiB");
 
     // Before dealloc: used_bytes should be 0 (no span in cache yet).
     assert_eq!(ac.dbg_large_cache_used(), 0);

@@ -96,7 +96,7 @@ jobs:
       github.event_name != 'pull_request' ||
       github.event.label.name == 'perf'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
@@ -123,7 +123,7 @@ jobs:
       # The no-LTO row's keys deliberately start `iai-baseline-nolto-main-`,
       # NOT `iai-baseline-main-`, so this prefix can never match them.
       - name: Restore the main iai baseline
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-baseline-main-${{ github.sha }}
@@ -172,14 +172,14 @@ jobs:
       # entries are immutable; `restore-keys` above finds the newest.
       - name: Save the main iai baseline
         if: github.event_name != 'pull_request'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-baseline-main-${{ github.sha }}
 
       - name: Upload Callgrind artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: perf-gate-callgrind-${{ github.run_id }}
           path: target/iai/
@@ -227,7 +227,7 @@ jobs:
       CARGO_PROFILE_BENCH_LTO: 'false'
       CARGO_PROFILE_BENCH_CODEGEN_UNITS: '16'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
@@ -240,7 +240,7 @@ jobs:
         run: cargo install iai-callgrind-runner --version "^0.14" --locked
 
       - name: Restore the no-LTO main iai baseline
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           # Keys keep kebab-case (hyphens are fine in GitHub cache keys; only
@@ -261,14 +261,14 @@ jobs:
 
       - name: Save the no-LTO main iai baseline
         if: github.event_name != 'pull_request'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-baseline-nolto-main-${{ github.sha }}
 
       - name: Upload no-LTO Callgrind artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: perf-gate-callgrind-nolto-${{ github.run_id }}
           path: target/iai/
@@ -281,7 +281,7 @@ jobs:
     name: production allocator comparison (thin-LTO)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Install Valgrind
         run: |
@@ -290,7 +290,7 @@ jobs:
       - name: Install iai-callgrind-runner
         run: cargo install iai-callgrind-runner --version "^0.14" --locked
       - name: Restore production thin-LTO baseline
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-production-main-${{ github.sha }}
@@ -304,13 +304,13 @@ jobs:
           fi
       - name: Save production thin-LTO baseline
         if: github.event_name != 'pull_request'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-production-main-${{ github.sha }}
       - name: Upload production thin-LTO artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: perf-gate-production-iai-${{ github.run_id }}
           path: target/iai/
@@ -323,7 +323,7 @@ jobs:
       CARGO_PROFILE_BENCH_LTO: 'false'
       CARGO_PROFILE_BENCH_CODEGEN_UNITS: '16'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Install Valgrind
         run: |
@@ -332,7 +332,7 @@ jobs:
       - name: Install iai-callgrind-runner
         run: cargo install iai-callgrind-runner --version "^0.14" --locked
       - name: Restore production no-LTO baseline
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-production-nolto-main-${{ github.sha }}
@@ -346,13 +346,13 @@ jobs:
           fi
       - name: Save production no-LTO baseline
         if: github.event_name != 'pull_request'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target/iai
           key: iai-production-nolto-main-${{ github.sha }}
       - name: Upload production no-LTO artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: perf-gate-production-iai-nolto-${{ github.run_id }}
           path: target/iai/

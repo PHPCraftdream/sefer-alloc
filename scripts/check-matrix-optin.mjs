@@ -129,7 +129,7 @@ export const OPTIN_ROWS = [
     id: 'test-large-region',
     kind: 'test',
     env: NEEDS_THP,
-    features: 'production large-region internals bench-internals',
+    features: 'production large-region internals bench-internals lazy-commit-fault-injection',
     extraArgs: LARGE_REGION_TESTS,
     note: 'The run map against its model, the config resolution and the heap.',
   },
@@ -182,7 +182,7 @@ export const OPTIN_ROWS = [
       'Without bench-internals the flush lookup reads the compact bank; with ' +
       'it (the rows above) it is hash-only.',
   },
-  // `small-lane-batch` (grouped free-list links, 64-slot magazine, issue
+  // `small-lane-batch` (grouped free-list links, magazine of up to 128 slots, issue
   // prefetch on top of `free-lane-own-bank`). `--all-features` turns
   // `hardened` on, which compiles the bundle out, so only these rows run it.
   {
@@ -192,7 +192,7 @@ export const OPTIN_ROWS = [
     extraArgs: ['--test', 'small_lane_batch', '--test', 'large_region_layout_pin', ...FREE_PATH_TESTS],
     note:
       'The bundle itself (tests/small_lane_batch.rs) and the free-path tests ' +
-      'with the 64-slot magazine.',
+      'with the deep magazine (up to 128 slots).',
   },
   {
     id: 'test-small-lane-batch-misuse-checks',

@@ -69,7 +69,7 @@ jobs:
       hosts: ${{ steps.plan.outputs.hosts }}
       runner: ${{ steps.plan.outputs.runner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -116,7 +116,7 @@ jobs:
       SRC_A: ca
       SRC_B: ${{ needs.plan.outputs.same == 'true' && 'ca' || 'cb' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: tool
           persist-credentials: false
@@ -134,12 +134,12 @@ jobs:
             echo "LAYOUT=python -B -I -X utf8 $W/tool/docs/perf/p645/p645_layout.py"
           } >> "$GITHUB_ENV"
           python -B -I -X utf8 "$W/tool/docs/perf/p651/p651_tools.py" machine --out "$T/p651_out"
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           path: ca
           ref: ${{ needs.plan.outputs.base_sha }}
           persist-credentials: false
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: ${{ needs.plan.outputs.same != 'true' }}
         with:
           path: cb
@@ -209,7 +209,7 @@ jobs:
           $TOOL collect --dir "$OUT"
           rm -f "$OUT/launches.jsonl"
           $TOOL reduce --dir "$OUT" | tr -d '\r' | tee "$OUT/reduced.txt"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p651-${{ github.run_id }}-${{ github.run_attempt }}-h${{ matrix.host }}

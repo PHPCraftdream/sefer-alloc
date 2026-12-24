@@ -59,7 +59,7 @@ jobs:
             echo "dispatch_note: $DISPATCH_NOTE"
           } > "$RUNNER_TEMP/p654_machine.txt"
           cat "$RUNNER_TEMP/p654_machine.txt"
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
       - name: Source identity and tool selftest
         run: |
@@ -126,7 +126,7 @@ jobs:
           $TOOL collect --dir "$OUT"
           $TOOL reduce --dir "$OUT" | tee "$OUT/reduced.txt"
           rm -f "$OUT"/timing_*
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: p654-t1-slot-${{ github.run_id }}-${{ github.run_attempt }}

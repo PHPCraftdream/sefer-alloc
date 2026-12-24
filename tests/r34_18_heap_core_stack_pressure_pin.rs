@@ -135,7 +135,7 @@ fn heap_core_size_within_stack_pressure_budget() {
 
     // Lower bound — non-vacuousness / suspicious-shrink guard. The measured
     // minimum (plain `production`) is 7576; a configuration materially below
-    // 4 KiB would mean the magazine cache (`tcache`, 6664 B under production)
+    // 4 KiB would mean the magazine cache (`tcache`, about 6.6 KiB under production)
     // or another core field silently disappeared.
     assert!(
         size >= 4096,

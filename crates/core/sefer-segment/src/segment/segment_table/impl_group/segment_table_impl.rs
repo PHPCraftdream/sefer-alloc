@@ -371,8 +371,8 @@ impl SegmentTable {
 
     /// # Safety
     ///
-    /// `base` must identify a live, registered reservation with readable
-    /// metadata and the table must remain owner-exclusive.
+    /// As for [`Self::register`], with `payload` inside the reservation; no
+    /// header needs to be written yet.
     #[allow(unsafe_code)]
     pub unsafe fn register_payload(
         &mut self,

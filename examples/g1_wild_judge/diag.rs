@@ -96,9 +96,8 @@ const CACHE_ARMS_AVAILABLE: bool = false;
 pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result<String, String> {
     // RAW requested knobs the judge itself passes per arm. For the baseline
     // `b` (`sefer`) arm both are `None`: the judge sets NO budget or headroom
-    // knob there — the 256 MiB below is the allocator's own resolved
-    // `large-cache-extended` default, recorded separately as `saved_budget`
-    // (and expected as the resolved headroom). Each treatment arm sets both
+    // knob there — the resolved values are recorded separately as
+    // `saved_budget` and the resolved headroom. Each treatment arm sets both
     // explicitly, so its raw entries are `Some(value)`.
     let (raw_requested_budget, raw_requested_headroom) = match arm {
         Arm::Sefer => (None, None),
@@ -132,8 +131,7 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
         })?;
     // Expected SAVED budget, computed from the config RESOLVER, not
     // hardcoded: an explicit budget request wins; a caller-unset budget
-    // resolves via `resolved_budget_bytes` (the `large-cache-extended`
-    // default, Some(256 MiB), under that feature; `None` without it).
+    // resolves via `resolved_budget_bytes`.
     let expected_saved =
         raw_requested_budget.map_or_else(|| default_cfg.resolved_budget_bytes(), Some);
     if cfg.saved_budget != expected_saved {
@@ -142,16 +140,7 @@ pub(super) fn large_cache_config_json(arm: Arm, conflicts_before: u64) -> Result
             cfg.saved_budget
         ));
     }
-    // Expected EFFECTIVE admission budget, computed from the RUNTIME
-    // GATING (never assumed): mirroring the core's
-    // `large_cache_effective_budget` — under `large-cache-adaptive` a
-    // caller-unset budget delegates admission to the adaptive policy
-    // (`None` effective while saved stays Some(default)); WITHOUT adaptive
-    // (the P422 idle build) the effective budget EQUALS the saved one, so
-    // the baseline `sefer` arm expects Some(256 MiB), not None.
-    #[cfg(feature = "large-cache-adaptive")]
-    let expected_effective = raw_requested_budget;
-    #[cfg(not(feature = "large-cache-adaptive"))]
+    // The heap enforces the resolved budget.
     let expected_effective = expected_saved;
     if cfg.effective_budget != expected_effective {
         return Err(format!(

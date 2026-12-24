@@ -1,0 +1,66 @@
+name: p678-large-dense-threads
+on:
+  workflow_dispatch:
+  push:
+    branches: ['probe-p678']
+jobs:
+  threads:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          mkdir bin
+          build() { # name features rustflags
+            RUSTFLAGS="$3" cargo build --locked --release --features "$2" --example p675_mt_g1 --target-dir "target-$1"
+            cp "target-$1/release/examples/p675_mt_g1$E" "bin/$1$E"
+          }
+          build production production ""
+          build production-fast production-fast ""
+          build mi production "--cfg rp2_mimalloc"
+          build budget production-fast "--cfg p675_budget"
+          build diag "production-fast internals bench-internals alloc-stats" ""
+      - name: run
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          (lscpu 2>/dev/null | grep -E 'Model name|Thread|Core') || powershell -c "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors"
+          cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true
+          # cell: processes threads MiB ops warm
+          CELLS=("one1024 1 1 1024 5000 0" "four256 1 4 256 1250 0" "one256 1 1 256 1250 0"
+                 "one256warm 1 1 256 5000 2500" "four256warm 1 4 256 5000 2500"
+                 "proc4 4 1 256 1250 0" "proc4warm 4 1 256 5000 2500")
+          run_cell() { # rep build cell
+            local name procs threads mib ops warm i p pids
+            read -r name procs threads mib ops warm <<<"$3"
+            if [ "$procs" = 1 ]; then
+              ./bin/$2$E large_dense "$threads" "$mib" "$ops" "$warm" > out0.txt
+            else
+              local at=$(( $(date +%s%3N) + 1000 ))
+              pids=()
+              for ((i = 0; i < procs; i++)); do
+                P678_START_MS=$at P678_THREAD=$i ./bin/$2$E large_dense "$threads" "$mib" "$ops" "$warm" > out$i.txt &
+                pids+=($!)
+              done
+              for p in "${pids[@]}"; do wait "$p"; done
+            fi
+            for ((i = 0; i < procs; i++)); do
+              while IFS= read -r line; do echo "P678 $RUNNER_OS $1 $2 $name $i $line"; done < out$i.txt
+            done
+          }
+          for cell in "${CELLS[@]}"; do run_cell 0 diag "$cell"; done
+          for rep in 1 2 3 4 5; do
+            for cell in "${CELLS[@]}"; do
+              for b in production production-fast mi budget; do run_cell $rep $b "$cell"; done
+            done
+          done

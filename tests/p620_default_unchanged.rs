@@ -68,9 +68,15 @@ fn assert_default_config(cfg: LargeCacheConfig) {
     assert_eq!(cfg.resolved_depot_budget_bytes(), MIB);
     assert_eq!(cfg.resolved_route_pin_cache_slots(), 32);
     assert_eq!(cfg.resolved_huge_page_after_segments(), 1);
-    #[cfg(feature = "large-cache-extended")]
+    #[cfg(all(
+        feature = "large-cache-extended",
+        not(feature = "large-cache-adaptive")
+    ))]
     assert_eq!(cfg.resolved_budget_bytes(), Some(256 * MIB));
-    #[cfg(not(feature = "large-cache-extended"))]
+    #[cfg(not(all(
+        feature = "large-cache-extended",
+        not(feature = "large-cache-adaptive")
+    )))]
     assert_eq!(cfg.resolved_budget_bytes(), None);
 
     let pool = cfg.resolved_pool();

@@ -355,7 +355,7 @@ impl HeapCore {
             // `FREE_PARK_CAP`'s doc comment; once reached, blocks route to
             // the same `flush_class` staging below as an ordinary magazine
             // overflow.
-            let cnt = self.tcache.classes[c].count as usize;
+            let cnt = self.tcache.counts[c] as usize;
             let cap = FREE_PARK_CAP[c] as usize;
             if cnt < cap {
                 // B4 (в): MAG in the state byte (was RAD-5 bitmap set).
@@ -365,7 +365,7 @@ impl HeapCore {
                     meta.state_byte()
                         .write(off, c, crate::alloc_core::state_byte::StateByte::MAG)
                 };
-                self.tcache.classes[c].push_at(cnt, block);
+                self.tcache.push_at(c, cnt, block);
                 continue;
             }
 

@@ -162,7 +162,7 @@ export function plan({ files, event, trailerFull = false, seamTests = new Set(),
   const forceFull = event === 'schedule' || event === 'workflow_dispatch' || trailerFull;
   // Groups wanted ONLY by crate-file rules. With a graph, `fast` always stays
   // on for a crate change: the root test jobs inside it are narrowed by
-  // select-tests and enforce is off, so fast runs everything anyway. `seam`/`os`
+  // select-tests (enforced when the TEST_SELECTION variable is `enforce`). `seam`/`os`
   // are the real heavy root-crate groups: they are suppressed only when the
   // root is unaffected by both Cargo edges and reference edges (rootAffected).
   // Without a graph the old conservative behavior (crate files always select

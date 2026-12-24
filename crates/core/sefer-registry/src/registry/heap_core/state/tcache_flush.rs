@@ -114,7 +114,7 @@ impl HeapCore {
             // B4 depot (DP-3): parked magazines are reloaded one by one into the
             // emptied magazine and flushed the same way.
             loop {
-                let n = self.tcache.classes[c].count as usize;
+                let n = self.tcache.counts[c] as usize;
                 // A 128-deep magazine goes back in two batches: `flush_class`'s
                 // recycled-base record is sized for 64.
                 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
@@ -125,7 +125,7 @@ impl HeapCore {
                         #[allow(unsafe_code)]
                         unsafe {
                             self.core
-                                .flush_class_internal(c, &self.tcache.classes[c].slots[XFER_CAP..n])
+                                .flush_class_internal(c, &self.tcache.slots[c][XFER_CAP..n])
                         };
                     }
                     n.min(XFER_CAP)
@@ -139,9 +139,9 @@ impl HeapCore {
                     #[allow(unsafe_code)] // R6-MS-3: unsafe call into `AllocCore::flush_class`.
                     unsafe {
                         self.core
-                            .flush_class_internal(c, &self.tcache.classes[c].slots[0..n])
+                            .flush_class_internal(c, &self.tcache.slots[c][0..n])
                     };
-                    self.tcache.classes[c].count = 0;
+                    self.tcache.counts[c] = 0;
                     // R13-3 (task #273): every slot in this class's magazine was just
                     // returned to the substrate — reset the virgin mask to empty,
                     // maintaining "bits >= count are 0" for `count == 0`.

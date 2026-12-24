@@ -1527,6 +1527,15 @@
       "reason": "resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data"
     },
     {
+      "id": "cache/tls-slot-offset",
+      "class": "cache",
+      "files": [
+        "src/global/heap_slot.rs"
+      ],
+      "receiver": "^OFFSET$",
+      "reason": "offset of the process TLS slot, set once; Relaxed: the value is the whole message, it publishes no data"
+    },
+    {
       "id": "cache/process-exit",
       "class": "cache",
       "files": [
@@ -1583,7 +1592,8 @@
       ],
       "reason": "statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics)",
       "exclude": [
-        "crates/primitives/sefer-ghost/src/ghost/**"
+        "crates/primitives/sefer-ghost/src/ghost/**",
+        "src/global/heap_slot.rs"
       ]
     },
     {
@@ -2747,6 +2757,29 @@
         "tests/loom_b4_r1_pin_cache.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p5_ghost_pin"
+    },
+    {
+      "id": "route-pin/run-lookup-one-lock",
+      "kind": "R1",
+      "protocol": "P5",
+      "file": "crates/core/sefer-segment/src/segment/segment_route/directory/route_directory.rs",
+      "fn": "RouteDirectory::lookup",
+      "site": {
+        "name": "lock_unless_exiting"
+      },
+      "orderings": [],
+      "count": 1,
+      "terms": [
+        "lookup",
+        "window key",
+        "run root",
+        "one lock"
+      ],
+      "reason": "large-region: the window key and the block root are searched under one hold of the shard lock, so no unlink falls between the two finds",
+      "tests": [
+        "tests/loom_b4_r1_pin_cache.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p5_run_lookup_one_lock"
     },
     {
       "id": "route-pin/model-bind",

@@ -190,6 +190,19 @@ impl HeapCore {
         )
     }
 
+    /// TEST-ONLY: the bank lane's lookup for `addr`, as an address. Read-only.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "free-lane-own-bank",
+        feature = "fastbin",
+        feature = "bench-internals",
+        not(feature = "hardened")
+    ))]
+    #[must_use]
+    pub fn dbg_own_bank_payload(&self, addr: usize) -> Option<usize> {
+        self.core.tier1_own_bank_payload(addr).map(|p| p.addr())
+    }
+
     /// MEASUREMENT-ONLY (R32-10, task #501, F2): thin delegation to
     /// `AllocCore::dbg_contains_base_tier1_hits` — exposed at the
     /// `HeapCore` level (mirroring `dbg_hash_contains_only`'s existing

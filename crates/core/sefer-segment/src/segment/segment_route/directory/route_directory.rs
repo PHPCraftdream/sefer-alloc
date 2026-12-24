@@ -509,15 +509,27 @@ impl Drop for Shard {
 /// Process-stable directory; route count limited by System memory, O(log n) lookup
 /// under one shard mutex.
 pub struct RouteDirectory {
-    shards: [ShardLock<Shard>; SHARDS],
-    next_incarnation: AtomicU64,
+    shards: [CacheLine<ShardLock<Shard>>; SHARDS],
+    next_incarnation: CacheLine<AtomicU64>,
+}
+
+/// Keeps a contended word off its neighbours' cache line.
+#[repr(align(64))]
+struct CacheLine<T>(T);
+
+impl<T> core::ops::Deref for CacheLine<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
 }
 
 impl RouteDirectory {
     pub const fn new() -> Self {
         Self {
-            shards: [const { ShardLock::new(Shard::empty()) }; SHARDS],
-            next_incarnation: AtomicU64::new(0),
+            shards: [const { CacheLine(ShardLock::new(Shard::empty())) }; SHARDS],
+            next_incarnation: CacheLine(AtomicU64::new(0)),
         }
     }
 

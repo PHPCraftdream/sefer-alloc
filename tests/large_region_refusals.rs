@@ -1,5 +1,5 @@
-//! `large-region` (task #614): the size limit, a refused mapping and a refused
-//! route. Each time the block comes from the ordinary path.
+//! `large-region` (task #614): the size limit, a refused mapping, advice and
+//! route, and the trim on a refusal elsewhere. Each time the block comes from the ordinary path.
 #![cfg(all(
     feature = "large-region",
     feature = "alloc-global",
@@ -94,6 +94,72 @@ fn a_refused_region_is_asked_for_again_after_a_pause() {
         calls += 1;
     }
     assert_eq!(calls, 65, "64 calls wait, the next one maps");
+}
+
+/// Rejects: `reclaim_retention` without `region_trim`, which keeps an empty
+/// region mapped while the program gets null for something else.
+#[test]
+fn a_refusal_unmaps_the_empty_region() {
+    let _serial = serial();
+    let mut core = AllocCore::new_with_config(config(REGION)).expect("primordial");
+    let run = alloc(&mut core);
+    free(&mut core, run);
+    assert_eq!(core.dbg_large_region().regions, 1, "precondition");
+    // Above the block limit: the ordinary path, which the system refuses once.
+    let big = Layout::from_size_align(100 * MIB, 16).unwrap();
+    assert!(big.size() > core.dbg_large_region().in_force.max_block_bytes());
+    AllocCore::dbg_refuse_next_reserves(1);
+    let p = core.alloc(big);
+    AllocCore::dbg_refuse_next_reserves(0);
+    assert!(!p.is_null(), "the heap still held a region");
+    let stats = core.dbg_large_region();
+    assert_eq!((stats.regions, stats.regions_unmapped), (0, 1), "{stats:?}");
+    // SAFETY: a live block of this core with `big`.
+    unsafe { core.dealloc(p, big) };
+}
+
+/// Address space of the process, in bytes.
+#[cfg(feature = "lazy-commit-fault-injection")]
+fn address_space() -> usize {
+    let statm = std::fs::read_to_string("/proc/self/statm").expect("statm");
+    let pages: usize = statm.split_whitespace().next().unwrap().parse().unwrap();
+    pages * aligned_vmem::page_size()
+}
+
+/// A refused huge-page advice turns regions off for the heap. Rejects: the
+/// fresh mapping kept (not released), or a run carved from it.
+#[cfg(feature = "lazy-commit-fault-injection")]
+#[test]
+fn a_refused_advice_releases_the_mapping() {
+    // Above what other threads of the test program map meanwhile.
+    const WIDE: usize = 512 * MIB;
+    let _serial = serial();
+    let wide = LargeRegionConfig::new()
+        .mode(LargeRegionMode::Always)
+        .region_bytes(WIDE)
+        .max_bytes(WIDE);
+    let mut core = AllocCore::new_with_config(
+        LargeCacheConfig::new(CachedPayloadDecommit::Keep).large_region(wide),
+    )
+    .expect("primordial");
+    let before = address_space();
+    aligned_vmem::fault_injection::arm_fail_next_advise_range(1);
+    let p = alloc(&mut core);
+    aligned_vmem::fault_injection::arm_fail_next_advise_range(0);
+    let grown = address_space().saturating_sub(before);
+    let stats = core.dbg_large_region();
+    assert!(stats.advice_refused, "{stats:?}");
+    assert_eq!(
+        (stats.regions, stats.regions_created, stats.runs_carved),
+        (0, 0, 0),
+        "{stats:?}"
+    );
+    assert_eq!(stats.map_refused, 0);
+    assert!(grown < WIDE / 2, "the region stayed mapped: {grown}");
+    let q = alloc(&mut core);
+    assert_eq!(core.dbg_large_region().regions, 0, "asked again");
+    free(&mut core, p);
+    free(&mut core, q);
 }
 
 static ALLOC: SeferAlloc = SeferAlloc::with_config(config(4 * REGION));

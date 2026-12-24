@@ -46,9 +46,9 @@ pub(super) const DECAY_CLOCK_CHECK_STRIDE: u8 = 64;
 /// while comfortably exceeding the worst observed gap: 4 segments of excess
 /// drain to headroom in exactly 4 geometric-decay steps (10% per step, each
 /// evicting at least one 4 MiB segment — see `run_decay_step`), so 8 gives
-/// a 2× margin. Worst case: 8 FIFO eviction scans + at most 8 OS
-/// `release_segment` calls per clock read — negligible against the stride's
-/// ~64-op amortization. Does NOT change when the clock is read (the R32-8
+/// a 2× margin. It bounds the steps that become due, not the work of one call:
+/// a step can release many spans, and [`DECAY_SLICE_BYTES`] limits what one
+/// call gives back. Does NOT change when the clock is read (the R32-8
 /// stride benefit is preserved — see the gate), only how many decay steps
 /// fire once it is.
 #[cfg(feature = "alloc-decommit")]

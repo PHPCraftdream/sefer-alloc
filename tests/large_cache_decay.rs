@@ -207,9 +207,7 @@ fn decay_interval_respected() {
     // the same (no eviction beyond normal cache-slot churn).
     for _ in 0..50 {
         let ptr = ac.alloc(l);
-        if ptr.is_null() {
-            break; // OOM — stop early but don't fail
-        }
+        assert!(!ptr.is_null(), "OOM");
         // SAFETY (R6-MS-1/2): honoring the `unsafe fn` contract — the pointer was returned by a prior matching alloc in this test, is live, and is freed exactly once here.
         unsafe { ac.dealloc(ptr, l) };
     }

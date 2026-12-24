@@ -83,14 +83,16 @@ fn runtime_policy_versions_snapshot_budget_and_fresh_path() {
     // public getter must report version 0 — the SETTER has not published —
     // but the EFFECTIVE policy: the published config tuple, converted via
     // `HugePagePolicy::from_tuple`, not the default tuple.
-    let config_tuple = ThpTuple {
-        mode: LargeThpMode::Always,
-        min_bytes: 4 * MIB,
-        budget_bytes: 2 * MIB,
-        gradient: LargeThpGradient::EAGER,
-        extent: ThpExtent::PayloadPrefix,
-        origins: ThpOrigins::Both,
-        huge_page_realloc_min_bytes: None,
+    let config_tuple = {
+        let mut thp = ThpTuple::DEFAULT;
+        thp.mode = LargeThpMode::Always;
+        thp.min_bytes = 4 * MIB;
+        thp.budget_bytes = 2 * MIB;
+        thp.gradient = LargeThpGradient::EAGER;
+        thp.extent = ThpExtent::PayloadPrefix;
+        thp.origins = ThpOrigins::Both;
+        thp.huge_page_realloc_min_bytes = None;
+        thp
     };
 
     assert!(

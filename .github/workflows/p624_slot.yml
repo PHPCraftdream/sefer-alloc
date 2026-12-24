@@ -174,7 +174,7 @@ jobs:
             echo "NUMA: $numa"
             echo "runner_image: $runner_image"
           } > "$RUNNER_TEMP/p624_machine_$SCENARIO.txt"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Source identity and O5r class (fail-closed only on undefined/unparsed class)
         run: |
@@ -295,7 +295,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B -I -X utf8 docs/perf/p624/p624_slot_tools.py identity "$OUT" "$SCENARIO" | tee "$OUT/p624_identity.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: p624-slot-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}

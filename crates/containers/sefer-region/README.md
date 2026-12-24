@@ -53,7 +53,7 @@ allocator stack.
 
 ```toml
 [dependencies]
-sefer-region = "0.1"
+sefer-region = "0.2"
 ```
 
 ```rust
@@ -147,7 +147,7 @@ concrete hazards and recommendations.
 Disable default features for `no_std + alloc` (`Region<T>` + `Handle<T>` only):
 
 ```toml
-sefer-region = { version = "0.1", default-features = false }
+sefer-region = { version = "0.2", default-features = false }
 ```
 
 ## Performance

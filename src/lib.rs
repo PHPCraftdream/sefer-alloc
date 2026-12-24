@@ -290,7 +290,7 @@ compile_error!(
 mod concurrent;
 
 // `alloc_core` is the Phase 8+ segment substrate. Its public surface is
-// `AllocCore` / `SegmentLayout` (re-exported below via `pub use
+// `AllocCore` (the thin type without `internals`) / `SegmentLayout` (re-exported below via `pub use
 // alloc_core::{...}`, which needs `mod alloc_core` in scope regardless of
 // `internals`). With `internals` ON, the module is also `#[doc(hidden)] pub`
 // so integration tests can reach internal `#[doc(hidden)]` test
@@ -393,12 +393,20 @@ pub use alloc_core::SmallSegmentPoolConfig;
 #[cfg(feature = "alloc-core")]
 pub use alloc_core::{AllocCore, SegmentLayout};
 #[cfg(feature = "large-region")]
-pub use alloc_core::{LargeRegionConfig, LargeRegionMode, LargeRegionStats, ResolvedLargeRegion};
+pub use alloc_core::{LargeRegionConfig, LargeRegionMode, ResolvedLargeRegion};
 #[cfg(all(feature = "alloc-core", feature = "alloc-decommit"))]
 pub use alloc_core::{
-    LargeThpCurve, LargeThpEstimator, LargeThpGradient, LargeThpMode, LargeThpRequestGroup,
-    LargeThpShare, ThpExtent, ThpOrigins,
+    LargeThpCurve, LargeThpGradient, LargeThpMode, ThpExtent, ThpOrigins, ThpTuple,
 };
+// Read back only through `internals` diagnostics.
+#[cfg(all(feature = "large-region", feature = "internals"))]
+pub use alloc_core::LargeRegionStats;
+#[cfg(all(
+    feature = "alloc-core",
+    feature = "alloc-decommit",
+    feature = "internals"
+))]
+pub use alloc_core::{LargeThpEstimator, LargeThpRequestGroup, LargeThpShare};
 // Task #343 Stage B v1: the process-wide runtime huge-page policy types.
 // The `SeferAlloc` setter/getter methods additionally gate on `alloc-global`;
 // under `numa-aware` the setter returns `Unsupported`.

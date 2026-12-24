@@ -89,8 +89,11 @@ fn effectively_unbounded_budget_still_materialises_extension_on_overflow() {
 }
 
 #[test]
-fn default_config_resolves_finite_budget_when_extension_compiled_in() {
-    let ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+fn fixed_extension_has_a_finite_default_budget() {
+    #[cfg_attr(not(feature = "large-cache-adaptive"), allow(unused_mut))]
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+    #[cfg(feature = "large-cache-adaptive")]
+    ac.dbg_set_large_cache_adaptive(false);
     assert_eq!(ac.dbg_large_cache_budget(), Some(256 * 1024 * 1024));
 }
 

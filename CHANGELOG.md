@@ -20,6 +20,45 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### The class-table chunk pool refuses a size it cannot carve, task #621 (2026-12-24)
+
+- [fix] `sefer_segment::support::leaf_slab_impl::take` (hidden, not supported API) is a safe fn whose size contract was checked by debug assertions only: in a release build a size other than the size of the slab in use moved the carve cursor past the slab, and the next call did out-of-bounds pointer arithmetic. It now returns null for such a size. The allocator passes one size and was not affected.
+- [fix] Both slab pools (class-table chunks and small sidecars) now start at the 2 MiB aligned address. They used the start of the raw mapping, so on kernels that do not align it the huge-page advice covered other memory than the pool used.
+- [test] `leaf_slab_rejects_bad_chunk_size`.
+
+### Refusal paths and documented limits, task #630 (2026-12-24)
+
+- [fix] Before returning null, `alloc`, `alloc_zeroed` and `realloc` run one maintenance pass over the heaps of exited threads and try once more, so blocks other threads freed there no longer stay committed during an out-of-memory refusal.
+- [fix] A segment or Large release the OS refuses is no longer counted in `segments_released_total`; on Linux and Android its pages are returned with `MADV_DONTNEED`.
+- [fix] The route directory's shard locks and its incarnation counter sit on separate 64-byte lines (about 1.5 KiB of static memory; no speed measurement).
+- [docs] README: `prefetchw` CPU requirement and the weaker link check of `small-lane-batch`, real-time threads, library unloading, `errno`/`GetLastError`; corrected `# Safety` text of `register_payload`.
+- [test] `refusal_reclaims_exited_heaps`, `refused_release_gives_pages_back`, `route_directory_cache_lines`.
+
+### Test and model gaps of the audit closed, task #628 (2026-12-24)
+
+- [test] A refused reservation returns the `peak-retention` share and unmaps empty regions; a moving `realloc` drains remote frees and retries; an opening density gate flushes the Large cache in slices; a refused huge-page advice releases the mapping; a child process under `RLIMIT_AS` recovers.
+- [test] Loom scenario and ghost rule for the route lookup of a region run; a kani proof of the depot ring index and class offsets for 16- and 64-pointer records (the offset arithmetic moved into its own function, no behaviour change).
+- [test] Large-cache tests no longer pass when an allocation returns null.
+
+### Fewer dependent loads per call, task #590 (2026-12-24)
+
+- [perf(opt-in)] Three changes remove dependent loads: the compact free lane (`free-lane-own-bank`) finds the payload with one bank load and compare, without the kind byte; the magazine depths of all classes sit in one array and the slot stacks have a 1024-byte stride; on Windows x86-64 the heap pointer is also read from a TLS slot of the thread block. Measured together on `production-fast` (`docs/perf/P674_FEWER_LOADS.md`): `wild` takes 0.9760 [0.9591; 0.9932] of the time on Windows and 0.9728 [0.9628; 0.9828] on Linux; peak memory is the same.
+- [perf(runtime)] The magazine layout and the Windows slot are in every build. `production` (`docs/perf/P679_FEWER_LOADS_PRODUCTION.md`): `grow64` 0.9660 [0.9367; 0.9963] on Windows and 0.9875 [0.9827; 0.9923] on Linux, `wild` 0.9908 and 0.9952, `phase` 0.9916 and 0.9827; no scenario is slower by the rule of the series; peak memory is the same.
+- Windows x86-64: one `TlsAlloc` slot per loaded copy of the allocator, never freed.
+- [test] `small_payload_edges`, `primordial_payload_edges`, `heap_slot_binding`.
+
+### Public API before 0.3.0, task #629 (2026-12-24)
+
+- [breaking] Without `internals` the root `AllocCore` is a thin type with `new`, `new_with_config`, `alloc`, `alloc_zeroed`, `dealloc` and `realloc`. About 30 engine methods that were public in `production` builds are reachable only with `internals`.
+- [breaking] `ThpTuple` is exported at the crate root and is `#[non_exhaustive]` (start from `ThpTuple::DEFAULT` and assign fields). `CachedPayloadDecommit` is `#[non_exhaustive]`. `LargeThpEstimator`, `LargeThpShare`, `LargeThpRequestGroup` and `LargeRegionStats` are exported only with `internals`.
+- [fix] `LargeCacheConfig::resolved_budget_bytes()` answered `Some(256 MiB)` while a `production` heap ran without a byte budget. It now answers `None` there, and `Some(256 MiB)` only with `large-cache-extended` without `large-cache-adaptive`.
+- [feat] `AllocStats::process_config_conflicts` counts a differing `huge_page_after_segments`, `windows_64k_pages_after_segments` or `route_pin_cache_slots` that the process ignored.
+
+### Class tables of freed segments go back to the OS, task #618 (2026-12-24)
+
+- [fix] Linux: the process-wide pool that holds the class tables of dense small segments never returned memory, so after a peak of 10 GiB of small blocks about 600 MiB (estimate) stayed resident. A 2 MiB slab of the pool whose tables are all free now gives its pages back; four empty slabs keep theirs.
+- [test] `leaf_slab_returns_pages`.
+
 ### A foreign free of a Large block notifies its owner, task #618 (2026-12-24)
 
 - [perf(runtime)] The owner looked for Large blocks other threads had freed four table slots per call, round robin, so with many live Large blocks a freed one waited for many calls. Each such free now sets the owner's notification bit, as frees of small blocks do, and the next Large call or magazine miss retires up to four of exactly those. With 1000 live blocks of 1 MiB and a second thread freeing them, `production` on Linux takes 5.5 µs instead of 9.3 µs per step at a peak of 1012 MiB instead of 1182 MiB (`docs/perf/P673_LARGE_HANDOFF.md`). Builds with `numa-aware` keep the walk.

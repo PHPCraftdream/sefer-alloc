@@ -50,14 +50,10 @@ fn fill_small_pool(ac: &mut AllocCore) -> Result<usize, ()> {
 fn idle_owner_drains_small_pool_via_large_path_cold_edges() {
     let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
 
-    // Small churn to fill the pool. The ONLY permitted skip is allocation OOM;
-    // if all allocations succeeded but the pool stayed empty, that is a pool-
-    // admission FAILURE, not an environment limit.
+    // Small churn to fill the pool. Both a refused allocation and an empty pool
+    // after it are failures.
     match fill_small_pool(&mut ac) {
-        Err(()) => {
-            eprintln!("OOM during small churn (constrained env) — skipping");
-            return;
-        }
+        Err(()) => panic!("OOM during small churn"),
         Ok(pooled) => {
             assert!(
                 pooled > 0,

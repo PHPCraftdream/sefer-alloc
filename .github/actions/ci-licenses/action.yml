@@ -3,7 +3,7 @@ description: Unchanged license fingerprint and workspace checks
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: '24'
     - name: Install cargo-deny
@@ -30,7 +30,7 @@ runs:
         node scripts/license-check-fingerprint.mjs --metadata "$RUNNER_TEMP/members.json" --tool "$(cargo deny --version)"
     - name: Did this dependency set already pass?
       id: seen
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: .license-check-pass
         key: license-check-${{ steps.fp.outputs.fingerprint }}
@@ -57,7 +57,7 @@ runs:
         mkdir -p .license-check-pass
         printf '%s\n' "$FINGERPRINT" > .license-check-pass/fingerprint
     - if: steps.seen.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: .license-check-pass
         key: license-check-${{ steps.fp.outputs.fingerprint }}

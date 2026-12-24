@@ -544,53 +544,61 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
     let (config, requested, include_extent_origins) = match arm {
         super::Arm::SeferThp2 => (
             &THP2_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 2 << 20,
-                budget_bytes: REQUESTED_BUDGET_BYTES,
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::PayloadPrefix,
-                origins: ThpOrigins::Both,
-                huge_page_realloc_min_bytes: None,
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Always;
+                thp.min_bytes = 2 << 20;
+                thp.budget_bytes = REQUESTED_BUDGET_BYTES;
+                thp.gradient = REQUESTED_GRADIENT;
+                thp.extent = ThpExtent::PayloadPrefix;
+                thp.origins = ThpOrigins::Both;
+                thp.huge_page_realloc_min_bytes = None;
+                thp
             },
             false,
         ),
         super::Arm::SeferThp4 => (
             &THP4_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 4 << 20,
-                budget_bytes: REQUESTED_BUDGET_BYTES,
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::PayloadPrefix,
-                origins: ThpOrigins::Both,
-                huge_page_realloc_min_bytes: None,
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Always;
+                thp.min_bytes = 4 << 20;
+                thp.budget_bytes = REQUESTED_BUDGET_BYTES;
+                thp.gradient = REQUESTED_GRADIENT;
+                thp.extent = ThpExtent::PayloadPrefix;
+                thp.origins = ThpOrigins::Both;
+                thp.huge_page_realloc_min_bytes = None;
+                thp
             },
             false,
         ),
         super::Arm::SeferRm1 => (
             &RM1_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 1 << 20,
-                budget_bytes: REQUESTED_BUDGET_BYTES,
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::PayloadPrefix,
-                origins: ThpOrigins::ReallocMoveOnly,
-                huge_page_realloc_min_bytes: None,
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Always;
+                thp.min_bytes = 1 << 20;
+                thp.budget_bytes = REQUESTED_BUDGET_BYTES;
+                thp.gradient = REQUESTED_GRADIENT;
+                thp.extent = ThpExtent::PayloadPrefix;
+                thp.origins = ThpOrigins::ReallocMoveOnly;
+                thp.huge_page_realloc_min_bytes = None;
+                thp
             },
             true,
         ),
         super::Arm::SeferRm4 => (
             &RM4_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                min_bytes: 4 << 20,
-                budget_bytes: REQUESTED_BUDGET_BYTES,
-                gradient: REQUESTED_GRADIENT,
-                extent: ThpExtent::PayloadPrefix,
-                origins: ThpOrigins::ReallocMoveOnly,
-                huge_page_realloc_min_bytes: None,
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Always;
+                thp.min_bytes = 4 << 20;
+                thp.budget_bytes = REQUESTED_BUDGET_BYTES;
+                thp.gradient = REQUESTED_GRADIENT;
+                thp.extent = ThpExtent::PayloadPrefix;
+                thp.origins = ThpOrigins::ReallocMoveOnly;
+                thp.huge_page_realloc_min_bytes = None;
+                thp
             },
             true,
         ),
@@ -600,17 +608,19 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
         // only `huge_page_mode(Off)`.
         super::Arm::SeferNoadv => (
             &NOADV_CONFIG,
-            ThpTuple {
-                origins: ThpOrigins::ReallocMoveOnly,
-                ..ThpTuple::DEFAULT
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.origins = ThpOrigins::ReallocMoveOnly;
+                thp
             },
             true,
         ),
         super::Arm::SeferOff => (
             &OFF_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Off,
-                ..ThpTuple::DEFAULT
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Off;
+                thp
             },
             true,
         ),
@@ -625,28 +635,31 @@ pub(super) fn config_json(arm: super::Arm, baseline: ThpBaseline) -> Result<Stri
         // path.
         super::Arm::SeferAuto2 => (
             &AUTO2_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Auto,
-                min_bytes: 2 << 20,
-                ..ThpTuple::DEFAULT
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Auto;
+                thp.min_bytes = 2 << 20;
+                thp
             },
             true,
         ),
         super::Arm::SeferAuto4 => (
             &AUTO4_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Auto,
-                min_bytes: 4 << 20,
-                ..ThpTuple::DEFAULT
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Auto;
+                thp.min_bytes = 4 << 20;
+                thp
             },
             true,
         ),
         super::Arm::SeferUsable8 => (
             &USABLE8_CONFIG,
-            ThpTuple {
-                mode: LargeThpMode::Always,
-                extent: ThpExtent::UsablePrefix,
-                ..ThpTuple::DEFAULT
+            {
+                let mut thp = ThpTuple::DEFAULT;
+                thp.mode = LargeThpMode::Always;
+                thp.extent = ThpExtent::UsablePrefix;
+                thp
             },
             true,
         ),

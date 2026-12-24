@@ -1,0 +1,16 @@
+name: CI test-arm-native
+description: test-arm-native job steps
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+    - name: native aarch64 host
+      run: test "$(uname -m)" = aarch64
+      shell: bash
+    - name: allocator and cross-thread tests (production)
+      run: cargo test --locked --features "production internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_installed --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl3_xthread_remote_free_reuse_small_classes --test nl7_safe_large_realloc_integrity --test race_repro --test race_norecycle --test remote_fanin --test r6_terminal_owner_drain --test decommit_soak
+      shell: bash
+    - name: allocator and cross-thread tests (production-fast)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --features "production-fast internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_installed --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl3_xthread_remote_free_reuse_small_classes --test nl7_safe_large_realloc_integrity --test race_repro --test race_norecycle --test remote_fanin --test small_lane_batch --test heap_core_depot
+      shell: bash

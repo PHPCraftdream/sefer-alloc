@@ -269,27 +269,10 @@ runs:
       uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
       with:
         tool: cargo-semver-checks
-    # aligned-vmem 0.1.0 is published on crates.io; cargo-semver-checks fetches
-    # that baseline from the registry automatically, no local tag needed.
-    #
-    # HONEST SCOPE FOR THE CURRENT 0.1.0 -> 0.2.0 DELTA: this step runs ZERO
-    # of its 254 lints today and therefore cannot fail today. Measured
-    # locally at task #1039 (verbatim output):
-    #
-    #   Checking aligned-vmem v0.1.0 -> v0.2.0 (major change)
-    #    Checked [   0.000s] 0 checks: 0 pass, 254 skip
-    #    Summary no semver update required
-    #
-    # The reason is structural, not a misconfiguration: for a 0.x crate a
-    # minor bump IS the major bump, so once the version is already 0.2.0
-    # every major-breaking lint is skipped as "already accounted for" --
-    # exactly what 0.2.0's documented BREAKING change
-    # (`Reservation::from_raw_parts` gained a `granted_huge` parameter, see
-    # crates/platform/aligned-vmem/CHANGELOG.md) requires. The step is kept anyway because it
-    # becomes discriminating the moment 0.2.0 is the published baseline: a
-    # later 0.2.1/0.2.x that breaks API shape then fails here. Until then,
-    # do NOT read a green result from this step as "no unintended breaking
-    # changes" -- it is not evidence of that.
+    # aligned-vmem 0.1.0 and 0.2.0 are published on crates.io; cargo-semver-checks
+    # fetches the baseline from the registry automatically, no local tag needed.
+    # While the manifest says 0.2.0 this compares it against the published 0.2.0,
+    # so an API-shape break without a version bump fails here.
     #
     # Scope limit that survives the version bump (same caveat as the
     # sefer-region step above): cargo-semver-checks compares the SHAPE of

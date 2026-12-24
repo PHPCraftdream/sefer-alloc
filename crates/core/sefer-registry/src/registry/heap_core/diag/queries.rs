@@ -321,7 +321,7 @@ impl HeapCore {
     #[doc(hidden)]
     #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_tcache_count(&self, c: usize) -> u16 {
-        self.tcache.classes[c].count as u16
+        self.tcache.counts[c] as u16
     }
 
     /// TEST-ONLY (R26-5, task #414): `true` iff `ptr` is currently sitting in
@@ -346,8 +346,7 @@ impl HeapCore {
     #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_tcache_contains(&self, c: usize, ptr: *mut u8) -> bool {
-        let cls = &self.tcache.classes[c];
-        cls.slots[..cls.count as usize].contains(&ptr)
+        self.tcache.slots[c][..self.tcache.counts[c] as usize].contains(&ptr)
     }
 
     /// TEST-ONLY (R13-3, task #273): read the raw
@@ -398,12 +397,12 @@ impl HeapCore {
         crate::registry::heap_core::state::tcache::refill_want(c)
     }
 
-    /// TEST-ONLY: the address of class `c`'s magazine, for residency checks.
+    /// TEST-ONLY: the address of class `c`'s magazine slots, for residency checks.
     #[doc(hidden)]
     #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_tcache_class_addr(&self, c: usize) -> usize {
-        core::ptr::addr_of!(self.tcache.classes[c]).addr()
+        core::ptr::addr_of!(self.tcache.slots[c]).addr()
     }
 
     /// TEST-ONLY (R6-T39/PF-7): the per-class free-side park cap entry, so

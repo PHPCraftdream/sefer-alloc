@@ -286,9 +286,7 @@ impl AllocCore {
     ) -> usize {
         const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
         if out.len() > VIRGIN_MASK_BITS {
-            fatal(
-                b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",
-            );
+            fatal(b"refill_class_bump_virgin: out.len() exceeds the virgin mask capacity\n");
         }
         // Clear reused output bits before any partial or early return.
         *virgin_out = 0;
