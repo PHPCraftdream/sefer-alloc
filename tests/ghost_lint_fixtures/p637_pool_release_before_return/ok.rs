@@ -1,5 +1,5 @@
 impl AllocCore {
-    fn return_peak_pool_step(&mut self) {
+    fn return_peak_pool_slice(&mut self) {
         while self.more() {
             self.release_pool_tail();
         }

@@ -1,0 +1,73 @@
+diff --git a/.github/workflows/probe-672.yml b/.github/workflows/probe-672.yml
+new file mode 100644
+index 000000000..255857654
+--- /dev/null
++++ b/.github/workflows/probe-672.yml
+@@ -0,0 +1,17 @@
++name: probe-672
++on:
++  push:
++    branches: [probe-p672]
++jobs:
++  t:
++    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
++    runs-on: ${{ matrix.os }}
++    defaults: { run: { shell: bash } }
++    steps:
++      - uses: actions/checkout@v5
++      - uses: dtolnay/rust-toolchain@stable
++      - run: |
++          for f in production production-fast; do
++            cargo build --locked --release --features $f --example g1_wild_judge
++            for s in wild phase growmix grow64 churn mixed; do for seed in 1 2; do echo "== $f $s $seed"; ./target/release/examples/g1_wild_judge $s sefer_default $seed 1 2>&1 | tail -3 | cut -c1-300 || true; done; done
++          done
+diff --git a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+index 86093cc83..749d5b7d3 100644
+--- a/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
++++ b/crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/reserve.rs
+@@ -114,6 +114,18 @@ fn reserve_small_windows() -> Option<Segment> {
+     }
+ }
+ 
++/// P672 probe: fresh segments; those taken while the pool was not empty; sum and
++/// maximum of the pooled segments at that moment.
++static P672: [core::sync::atomic::AtomicU64; 4] =
++    [const { core::sync::atomic::AtomicU64::new(0) }; 4];
++
++impl AllocCore {
++    #[doc(hidden)]
++    pub fn p672() -> [u64; 4] {
++        core::array::from_fn(|i| P672[i].load(core::sync::atomic::Ordering::Relaxed))
++    }
++}
++
+ impl AllocCore {
+     /// Reserve a fresh small segment, initialise its metadata, register it,
+     /// and set it as the current small segment. Returns its base.
+@@ -215,6 +227,14 @@ impl AllocCore {
+         // This is the cold small-path clock edge, so trim any stale pooled
+         // segment here (cheap: fast early-exit when the pool is empty; one
+         // `Instant::now()` at most, only when something is pooled).
++        {
++            use core::sync::atomic::Ordering::Relaxed;
++            let pooled = self.pooled_count as u64;
++            P672[0].fetch_add(1, Relaxed);
++            P672[1].fetch_add(u64::from(pooled != 0), Relaxed);
++            P672[2].fetch_add(pooled, Relaxed);
++            P672[3].fetch_max(pooled, Relaxed);
++        }
+         #[cfg(feature = "alloc-decommit")]
+         self.maybe_decay_small_pool();
+         #[cfg(feature = "peak-retention")]
+diff --git a/examples/g1_wild_judge.rs b/examples/g1_wild_judge.rs
+index 460144549..371ef177d 100644
+--- a/examples/g1_wild_judge.rs
++++ b/examples/g1_wild_judge.rs
+@@ -209,6 +209,7 @@ mod enabled;
+ #[cfg(feature = "alloc-global")]
+ fn main() {
+     enabled::run_main();
++    eprintln!("P672 {:?}", sefer_alloc::AllocCore::p672());
+ }
+ 
+ // Safe fallback: without `alloc-global` there is no judge; fail closed

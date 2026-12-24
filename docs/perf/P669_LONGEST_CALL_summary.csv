@@ -1,0 +1,271 @@
+state,os,job,cpu,arm,mode,reps,median_longest_ns,max_longest_ns,median_total_ns
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production,large,3,17836000,21120800,18397400
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,15263300,15977300,15834200
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,41911700,42347900,42867300
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production,pool,3,365500,388500,25403800
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,4386200,4587000,26370300
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,22281000,22538100,42159000
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,1155200,1258800,11397500
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,1230200,1353400,11776900
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,36900,103200,10518300
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,4486200,4590900,44495200
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,5713200,6018800,47878300
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,51400,69400,42755600
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,18158600,18871800,178654000
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,22273500,26196200,193487600
+base,Windows,159372139984,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,83000,119900,172483400
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production,large,3,47223025,48076376,47596410
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,3880762,3931755,5839123
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,5254273,6732031,6197827
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production,pool,3,175367,179134,15454274
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,1374237,1385705,16211051
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,2417605,3414801,20180732
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,867187,1030533,8189093
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,1148794,1194669,9107682
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,18003,42429,8121532
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,3452323,4259438,33184434
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,4811176,4828108,36571347
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,121447,144571,32263120
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,14268976,17127399,131214601
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,18430371,19277645,145962944
+base,Linux,159372140371,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,151132,196737,130083517
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production,large,3,40452609,41065650,40758367
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production-fast,large,3,3118848,3202615,4733002
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",mimalloc,large,3,3884063,5073842,4618986
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production,pool,3,115244,140442,11200856
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production-fast,pool,3,1089171,1828965,12482440
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",mimalloc,pool,3,1995166,1999572,14503336
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production,remote-4,3,420644,492321,6216324
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-4,3,751072,766765,7093062
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-4,3,17937,22704,5763353
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production,remote-16,3,1987935,2623142,26681352
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-16,3,2892049,2940620,27622757
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-16,3,91347,98969,22847152
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production,remote-64,3,8103312,8398663,99530129
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-64,3,11285907,11468617,108524322
+base,Linux,159372140385,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-64,3,103957,105659,93795209
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production,large,3,18587700,18670200,19029100
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production-fast,large,3,17424400,18374000,17928800
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",mimalloc,large,3,50189500,51331200,50976100
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production,pool,3,362100,362500,24873500
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production-fast,pool,3,4748100,4784100,29460400
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",mimalloc,pool,3,25969300,26291800,41760200
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production,remote-4,3,2022900,2032400,9834600
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-4,3,2274300,2750000,11943200
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-4,3,44600,62500,7430000
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production,remote-16,3,8095600,8136800,40644100
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-16,3,9153400,9621600,47716800
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-16,3,41800,571400,29957300
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production,remote-64,3,32546700,33204400,164453500
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-64,3,32781300,33015500,174415400
+base,Windows,159372140431,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-64,3,61900,63000,121042200
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production,large,3,15012800,20951600,15428800
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production-fast,large,3,12533400,14348100,12952200
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",mimalloc,large,3,44468700,55053800,45244100
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production,pool,3,271400,273700,18044000
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production-fast,pool,3,3616800,3684400,20557900
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",mimalloc,pool,3,23060500,27244200,38159100
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production,remote-4,3,482500,522200,7878300
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-4,3,695800,723500,8521900
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-4,3,22400,39800,7380500
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production,remote-16,3,2067900,2652600,33921700
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-16,3,2839100,2871700,33241300
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-16,3,37300,50400,29943100
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production,remote-64,3,8404600,8479900,126538000
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-64,3,11208000,11913700,133591900
+base,Windows,159372140466,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-64,3,45600,159500,119162300
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production,large,3,44611369,50533522,44980739
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,3894303,3943091,5985705
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,5860725,5915257,6802698
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production,pool,3,115777,135513,14795972
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,1220990,1408200,15422550
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,2389020,2813404,20055439
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,628193,629486,7920844
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,1151640,1189682,8836387
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,21069,39443,7848847
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,2967940,2981638,32150602
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,4384156,4417566,35740411
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,110897,232695,31872099
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,11498248,13839474,128509080
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,17291897,17393358,142980512
+base,Linux,159372140502,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,114955,117450,128037439
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production,large,3,24480500,24798100,25098600
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,large,3,21702700,22052400,22352700
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,large,3,70510100,70617900,71624900
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production,pool,3,423100,697100,27654700
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,pool,3,5688800,5824100,32728600
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,pool,3,37548100,37938300,58892500
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-4,3,595200,600500,12762800
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-4,3,660700,671200,13533000
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-4,3,23500,41500,10040300
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-16,3,653700,703800,50716300
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-16,3,658800,766000,54233300
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-16,3,96500,608100,41019700
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-64,3,691000,727400,203410200
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-64,3,744900,1260800,221705500
+ingress,Windows,159374377410,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-64,3,90300,124500,167113500
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production,large,3,17384400,17492100,17968200
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,15253600,15571900,15841500
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,40092100,40983800,41049200
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production,pool,3,309500,317600,20519000
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,3970600,4044400,23085200
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,21439500,27517300,41126800
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,235500,241300,10886700
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,315600,364900,10986200
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,36000,46100,10019400
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,298500,888300,44538600
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,475500,481600,45076900
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,64400,100000,41408300
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,292100,335600,171353300
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,485300,550600,180336100
+ingress,Windows,159374377799,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,62400,111300,166925400
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production,large,3,47620073,48495929,48007659
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,4935937,4961820,7100593
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,4279964,5893733,5255171
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production,pool,3,127059,211899,15835269
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,1278098,1387436,16591097
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,3060845,3140787,20477261
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,252234,256070,8163218
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,334970,355487,8896109
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,23604,27341,8021444
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,310033,425741,32460783
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,351219,419469,35631686
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,113804,115526,32293773
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,355478,1029773,130345938
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,473508,1145484,141595454
+ingress,Linux,159374377973,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,121969,450626,130177845
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production,large,3,21005294,22551618,21405958
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,large,3,2806946,3651842,4471785
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,large,3,2618365,2993321,3517072
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production,pool,3,100647,308003,16980505
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,pool,3,1329218,1515718,17599847
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,pool,3,1446731,1586591,16604430
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-4,3,558777,622409,8334673
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-4,3,581298,593744,9439928
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-4,3,24135,27099,5638735
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-16,3,529230,540943,33504197
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-16,3,569816,599726,37872256
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-16,3,209572,217630,22731458
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production,remote-64,3,604231,612577,142683266
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",production-fast,remote-64,3,653444,717100,163377928
+ingress,Linux,159374378008,"INTEL(R) XEON(R) PLATINUM 8573C",mimalloc,remote-64,3,266235,274607,93874717
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production,large,3,17273900,17583300,17971100
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production-fast,large,3,15559900,15985600,16115600
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",mimalloc,large,3,41499000,41875400,42323400
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production,pool,3,343900,363900,24140700
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production-fast,pool,3,4150500,4227600,26833700
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",mimalloc,pool,3,21379700,21612400,42092000
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production,remote-4,3,167800,193800,11134400
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-4,3,318700,320500,11855200
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-4,3,23500,33400,10662500
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production,remote-16,3,194900,211100,44497100
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-16,3,358200,369800,47315500
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-16,3,39000,42300,43893900
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production,remote-64,3,205200,216100,178862600
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-64,3,352300,568400,190732900
+ingress,Windows,159374378076,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-64,3,50800,84900,174974500
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production,large,3,44964301,47622517,45339301
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,3889733,4027223,5759447
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,4599373,4669026,5556457
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production,pool,3,115186,147376,14600413
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,1181081,2086583,15718435
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,2519627,3199212,19951424
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,235681,255087,8115837
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,327192,328996,8919753
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,22783,48561,7923359
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,225573,235551,32177619
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,328806,351228,35415982
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,107972,109615,31963924
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,257423,258233,128804302
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,343894,352230,140204447
+ingress,Linux,159374378127,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,120175,122770,128320665
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production,large,3,474700,705100,16863700
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production-fast,large,3,803200,997800,15954400
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",mimalloc,large,3,40888800,42160100,41728400
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production,pool,3,322800,337500,22572300
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production-fast,pool,3,710500,854200,25870300
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",mimalloc,pool,3,21368700,29010000,41863700
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production,remote-4,3,179200,5442500,11076100
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-4,3,315600,511300,11997600
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-4,3,23000,106000,10525500
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production,remote-16,3,198400,209400,44544400
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-16,3,387700,638100,48322100
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-16,3,46800,71800,43445400
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production,remote-64,3,300200,321200,180262900
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-64,3,356800,516100,189631800
+decay,Windows,159404919832,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-64,3,50600,51000,175249300
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production,large,3,536100,587700,16707200
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,881800,893100,15758800
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,40363400,40844500,41338900
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production,pool,3,318800,324400,19786200
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,746900,785900,23748600
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,21858100,21895900,41384300
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,246300,369400,10676600
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,386200,445300,11202200
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,26300,34500,10148400
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,286100,299400,43033200
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,433800,488300,45044900
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,65300,125900,42297300
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,359400,371600,173287200
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,502900,540000,183472000
+decay,Windows,159404920031,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,136800,194800,168070400
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production,large,3,1199064,1250992,36066193
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production-fast,large,3,812683,1144262,5166347
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",mimalloc,large,3,3696502,6547862,4328097
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production,pool,3,403046,466071,15153225
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production-fast,pool,3,575476,637068,14012121
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",mimalloc,pool,3,1858236,1961731,16091597
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production,remote-4,3,161884,235314,6769394
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-4,3,248755,249765,7310902
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-4,3,16165,18818,6570211
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production,remote-16,3,163005,185719,26711205
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-16,3,281253,408004,29437267
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-16,3,77086,79970,26020770
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production,remote-64,3,166180,195194,106477895
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",production-fast,remote-64,3,268844,328434,116964972
+decay,Linux,159404920226,"AMD EPYC 9V74 80-Core Processor",mimalloc,remote-64,3,87271,89084,104833543
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production,large,3,740584,763606,18752838
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production-fast,large,3,1139148,1181285,6026869
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",mimalloc,large,3,3267161,4055627,4142170
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production,pool,3,142421,175141,19814507
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production-fast,pool,3,369254,415136,18778125
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",mimalloc,pool,3,1753466,1858680,16265991
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production,remote-4,3,553972,576644,8241071
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-4,3,554463,570210,9424959
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-4,3,17486,19032,5276862
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production,remote-16,3,581369,624118,34927291
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-16,3,593518,1061116,39330621
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-16,3,256162,261561,21717660
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production,remote-64,3,595298,611606,135570954
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",production-fast,remote-64,3,1184176,1202883,158703582
+decay,Linux,159404920351,"Intel(R) Xeon(R) 6973P-C",mimalloc,remote-64,3,437216,445380,89065126
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production,large,3,1031420,1468286,36423641
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production-fast,large,3,913293,975713,4949935
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",mimalloc,large,3,3789089,5057915,4501561
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production,pool,3,115764,218137,10950778
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production-fast,pool,3,314664,664179,11731556
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",mimalloc,pool,3,2413267,2507022,14809335
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production,remote-4,3,141442,146170,5927886
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-4,3,192340,192380,6420370
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-4,3,38167,41242,5596967
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production,remote-16,3,143996,145779,24158196
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-16,3,207011,299981,25651330
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-16,3,86850,88162,22503188
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production,remote-64,3,183256,851729,96605458
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",production-fast,remote-64,3,234375,555997,106546375
+decay,Linux,159404920391,"AMD EPYC 9V45 96-Core Processor",mimalloc,remote-64,3,96806,265508,91476314
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production,large,3,563700,575500,16477600
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production-fast,large,3,867400,928800,15456500
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",mimalloc,large,3,40673200,40768800,41655100
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production,pool,3,305200,363000,21454100
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production-fast,pool,3,728400,734800,24337000
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",mimalloc,pool,3,21466400,31459700,40847900
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production,remote-4,3,231700,237700,10555100
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production-fast,remote-4,3,312700,376500,11095300
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-4,3,154200,155500,10265500
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production,remote-16,3,290000,308400,42942400
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production-fast,remote-16,3,390500,518600,44454200
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-16,3,43400,45000,41449600
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production,remote-64,3,457600,681400,173337700
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",production-fast,remote-64,3,506100,538500,178839600
+decay,Windows,159404920456,"AMD EPYC 7763 64-Core Processor",mimalloc,remote-64,3,83700,97800,165991700
