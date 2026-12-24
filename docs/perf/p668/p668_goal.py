@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """P668 goal check against mimalloc (docs/perf/P668_PREREG.md), written before
-the data. usage: python -B -I p668_goal.py <results package>...; prints Markdown."""
+the data; only the --csv output was added after it.
+usage: python -B -I p668_goal.py [--csv] <results package>..."""
 import importlib.util
 import pathlib
 import statistics
@@ -63,7 +64,29 @@ def check(results):
         + ['- ' + f for f in fails] + ['']
 
 
+def table(results):
+    """One CSV row per CPU class, scenario and pair."""
+    pkg = R.load_package(B, results)
+    spec, groups = pkg['spec'], {'all': pkg['jobs']}
+    for j in pkg['jobs']:
+        groups.setdefault(j['cls'], []).append(j)
+    out = []
+    for cls, mine in groups.items():
+        for s in spec['scenarios']:
+            for pair in ('head/mi', 'head/base', 'base/mi'):
+                ci, n = R.pooled(B, mine, s, pair)
+                num = ['%.4f' % x for x in ci] if n > 1 else \
+                    ['%.4f' % ci[0], '', ''] if n else ['', '', '']
+                out.append(','.join([spec['os'], spec['head_sha'][:9],
+                                     spec['base_sha'][:9], cls, str(n), s,
+                                     pair] + num))
+    return out
+
+
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8', newline='\n')
-    for path in sys.argv[1:]:
-        print('\n'.join(check(path)))
+    csv = sys.argv[1] == '--csv'
+    if csv:
+        print('os,head,base,cpu,jobs,scenario,pair,ratio,low,high')
+    for path in sys.argv[1 + csv:]:
+        print('\n'.join((table if csv else check)(path)))

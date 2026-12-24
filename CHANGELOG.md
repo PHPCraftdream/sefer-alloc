@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Bench: P668, the whole `production-fast` against mimalloc, task #594 (2026-12-24)
+
+- [measurement] Thirty hosts per system. Not met by the preregistered rule, in `wild` only: on Linux EPYC 9V74 (upper bound 1.1051 against 1.10), on Windows the pool of all hosts (1.0941 [1.0824; 1.1060]), EPYC 7763 (1.1285) and EPYC 9V74 (upper bound 1.1033). The other 61 of 64 cells of CPU class and scenario pass, dense Large blocks in all of them; no memory breach (`docs/perf/P668_RESULTS.md`). No code or default changed.
+
 ### perf(opt-in): `production-fast` gains `large-region`, `windows-large-spans`, `windows-large-64k-pages` and the 128-slot magazine, tasks #589, #590, #591 and #595 (2026-12-24)
 
 - [perf(opt-in)] `production-fast` = `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`. Each addition was measured on its own over the previous bundle: dense Large blocks take 0.8853 of the time on Linux (level with mimalloc) and, with both Windows features, 0.7531 of the time of mimalloc on Windows; peak commit of `wild` on Windows falls from 1214 to 432 MiB. The whole bundle is not measured yet. Cost: a doubling `realloc` chain on cold memory is about 8 % slower on Windows. `production` is unchanged.
