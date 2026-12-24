@@ -184,10 +184,12 @@ fn overalign_registration_failure_rolls_back_without_consuming_source() {
         // SAFETY: initialized live source belongs uniquely to this thread.
         unsafe { source.write_bytes(0x3e, 37) };
         let source_route = RouteDirectory::global().lookup(source).unwrap();
-        RouteDirectory::fail_next_registration_for_test();
+        // A refused realloc tries once more when an exited heap was maintained.
+        RouteDirectory::fail_next_registrations_for_test(2);
         // SAFETY: valid source; this grow cannot fit any initial useful window.
         // Failed destination registration must leave the original live.
         let result = unsafe { allocator.realloc(source, layout, 5 * SegmentLayout::SEGMENT) };
+        RouteDirectory::fail_next_registrations_for_test(0);
         assert!(result.is_null());
         assert_eq!(
             RouteDirectory::global()

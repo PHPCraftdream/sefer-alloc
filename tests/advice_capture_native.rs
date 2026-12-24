@@ -35,7 +35,7 @@ fn actual_native_capture_closes_modes_cache_realloc_remote_and_release_failures(
                 "advice-pre",
                 "release-pre",
                 "release-backend",
-                "off-legacy",
+                "off-trim",
             ] {
                 let status = child_process::child_process()
                     .args(["--exact", NAME, "--nocapture"])
@@ -143,7 +143,7 @@ fn run_native_case(case: &str) {
     let (mode, budget) = match case {
         "always" | "concurrent" => (LargeThpMode::Always, 0),
         "auto" => (LargeThpMode::Auto, 0),
-        "off" | "off-legacy" => (LargeThpMode::Off, 0),
+        "off" | "off-trim" => (LargeThpMode::Off, 0),
         "budget" | "advice-pre" | "release-pre" | "release-backend" => {
             (LargeThpMode::Always, 8 * MIB)
         }
@@ -416,23 +416,23 @@ fn run_native_case(case: &str) {
         assert_eq!(end.advice.process, [0; 4]);
     }
 
-    if case == "off-legacy" {
+    if case == "off-trim" {
         let block = Block::new(&allocator, BLOCK);
         drop(block);
+        allocator.dbg_trim_current_thread();
+        let trimmed = inspect();
+        assert_eq!(trimmed.outstanding_fresh, 0, "the release is confirmed");
+        assert_eq!(trimmed.advice.process, [0; 4]);
+        // The release without a THP charge is a checked one too: it consumes the
+        // armed refusal, so the witness's own release succeeds.
+        let block = Block::new(&allocator, BLOCK);
+        drop(block);
+        let released = AllocCore::dbg_segments_released_total();
         aligned_vmem::fault_injection::arm_fail_next_release(1);
         allocator.dbg_trim_current_thread();
-        assert_eq!(
-            inspect().outstanding_fresh,
-            0,
-            "legacy path must retain its original native call"
-        );
-        let probe =
-            aligned_vmem::try_reserve_aligned(page, page).expect("separate checked FI witness");
-        assert!(
-            probe.try_release().is_err(),
-            "legacy release must not consume checked-release FI"
-        );
-        assert_eq!(inspect().advice.process, [0; 4]);
+        assert_eq!(AllocCore::dbg_segments_released_total(), released);
+        let probe = aligned_vmem::try_reserve_aligned(page, page).expect("witness");
+        assert!(probe.try_release().is_ok(), "the refusal was consumed");
     }
     assert_eq!(AllocCore::dbg_thp_tuple_conflicts(), 0);
     assert_eq!(allocator.stats().config_conflicts, 0);

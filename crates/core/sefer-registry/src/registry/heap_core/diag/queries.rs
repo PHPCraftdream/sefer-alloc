@@ -397,12 +397,12 @@ impl HeapCore {
         crate::registry::heap_core::state::tcache::refill_want(c)
     }
 
-    /// TEST-ONLY: the address of class `c`'s magazine, for residency checks.
+    /// TEST-ONLY: the address of class `c`'s magazine slots, for residency checks.
     #[doc(hidden)]
     #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
     #[must_use]
     pub fn dbg_tcache_class_addr(&self, c: usize) -> usize {
-        core::ptr::addr_of!(self.tcache.classes[c]).addr()
+        core::ptr::addr_of!(self.tcache.slots[c]).addr()
     }
 
     /// TEST-ONLY (R6-T39/PF-7): the per-class free-side park cap entry, so
