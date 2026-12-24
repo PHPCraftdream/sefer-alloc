@@ -142,8 +142,12 @@ fn t4_decommit_fires_after_flush_not_before() {
 
     let decommit_after_free = AllocCore::dbg_decommit_count();
 
-    // The target segment should NOT have decommitted yet: 8 blocks remain
-    // in the magazine, keeping live_count=8.
+    // Not before the flush: the blocks still in the magazine keep the target live.
+    let live_before = heap.dbg_live_count_for(target_blocks[0]);
+    assert!(
+        matches!(live_before, Some(n) if n > 0),
+        "the target segment was emptied while the magazine holds its blocks: {live_before:?}"
+    );
 
     // Force flush: the remaining 8 magazine blocks go to the substrate,
     // live_count hits 0, and the target segment is either decommitted+recycled
@@ -159,6 +163,11 @@ fn t4_decommit_fires_after_flush_not_before() {
     heap.dbg_drain_small_pool();
 
     let decommit_after_flush = AllocCore::dbg_decommit_count();
+    let live_after = heap.dbg_live_count_for(target_blocks[0]);
+    assert!(
+        matches!(live_after, None | Some(0)),
+        "the flush left live blocks in the target segment: {live_after:?}"
+    );
 
     // The KEY assertion: decommit count must INCREASE after the flush (+ pool
     // drain). Before the flush the 8 magazine-resident blocks kept the target's
@@ -181,8 +190,8 @@ fn t4_decommit_fires_after_flush_not_before() {
     drop(lease);
 }
 
-/// Complementary: after alloc+free+flush, every non-primordial non-current
-/// segment that was fully emptied should have live_count == 0.
+/// Complementary: after alloc+free+flush no segment but the primordial one
+/// counts a live block.
 #[cfg_attr(miri, ignore)]
 #[test]
 fn t4_live_count_zero_after_flush() {
@@ -207,6 +216,18 @@ fn t4_live_count_zero_after_flush() {
         unsafe { heap.dealloc(p, layout) };
     }
     heap.dbg_flush_all();
+
+    let base = |p: *mut u8| p.addr() & !(4 * 1024 * 1024 - 1);
+    let mut checked = 0;
+    for &p in ptrs.iter().filter(|&&p| base(p) != base(ptrs[0])) {
+        let live = heap.dbg_live_count_for(p);
+        assert!(
+            matches!(live, None | Some(0)),
+            "live blocks after the flush: {live:?}"
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "every block came from one segment");
 
     // After flush, check that the allocator is functional — alloc+free
     // still works (segments that decommitted get recommitted on next carve).
