@@ -10,20 +10,20 @@
 #[cfg(feature = "batch-api")]
 use core::alloc::Layout;
 
-#[cfg(all(feature = "batch-api", feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(feature = "batch-api", feature = "fastbin"))]
 #[allow(unused_imports)] // P2.1: kept for cfg combinations where the consumer is compiled out
 use crate::alloc_core::segment_header::SegmentMeta;
-#[cfg(all(feature = "batch-api", feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(feature = "batch-api", feature = "fastbin"))]
 use crate::alloc_core::size_classes::{SizeClasses, MIN_BLOCK};
 
-#[cfg(all(feature = "batch-api", feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(feature = "batch-api", feature = "fastbin"))]
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
 // Task #2002: the shared F7/H1/M2 guard chain, extracted to
 // `free/dealloc_own_base.rs` — see `small_free_guard`'s own doc comment for
 // the full guard-by-guard rationale this file's `dealloc_batch_small` now
 // shares verbatim with `dealloc_own_thread_with_base`.
-#[cfg(all(feature = "batch-api", feature = "alloc-global", feature = "fastbin"))]
+#[cfg(all(feature = "batch-api", feature = "fastbin"))]
 use super::dealloc_own_base::{small_free_guard, SmallFreeGuard};
 
 impl HeapCore {
@@ -189,7 +189,7 @@ impl HeapCore {
     #[doc(hidden)]
     #[allow(unsafe_code)] // R6-MS-3: `unsafe fn` boundary (caller-pointer contract).
     pub unsafe fn dealloc_batch(&mut self, layout: Layout, blocks: &[*mut u8]) {
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         {
             let size = layout.size().max(MIN_BLOCK);
             let align = layout.align();
@@ -233,7 +233,7 @@ impl HeapCore {
     /// is alignment-sensitive. Foreign frees use pinned route metadata rather
     /// than re-deriving a class. Reconstructing the layout with another
     /// alignment could select a different own-thread class.
-    #[cfg(all(feature = "batch-api", feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(all(feature = "batch-api", feature = "fastbin"))]
     #[inline]
     #[allow(unsafe_code)] // R6-MS-3: `unsafe fn` boundary (caller-pointer contract).
     unsafe fn dealloc_batch_small(&mut self, c: usize, layout: Layout, blocks: &[*mut u8]) {

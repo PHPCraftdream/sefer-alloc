@@ -46,7 +46,7 @@ pub(crate) fn reopen(tcache: &mut Tcache, mut ready: u32, budget: usize) {
 impl HeapCore {
     /// Whether a full magazine of class `c` can park (the free path's inline
     /// gate): the floor has room, or the class's overflow is open.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     pub(crate) fn depot_may_park(&self, c: usize) -> bool {
         let class = &self.tcache.classes[c];
@@ -55,7 +55,7 @@ impl HeapCore {
 
     /// Whether class `c` has a parked magazine to reload (the refill path's
     /// inline gate): its floor, or (G1-K7) its overflow ring's hint.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     pub(crate) fn depot_may_reload(&self, c: usize) -> bool {
         let class = &self.tcache.classes[c];
@@ -73,11 +73,7 @@ impl HeapCore {
     /// G1-K7: whether a segment refill of class `c` counts a decay event
     /// (the refill path's inline gate; `marks` shares the 8-byte head of
     /// `PerClass` with `parked`, which the refill has just read).
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[inline(always)]
     pub(crate) fn depot_may_tick(&self, c: usize) -> bool {
         self.tcache.classes[c].marks & MARK_TICK != 0
@@ -86,11 +82,7 @@ impl HeapCore {
     /// G1-K7: a segment refill of armed class `c` — one decay event while
     /// the overflow holds bytes; once it is empty, `c` drops its tick flag
     /// until the next overflow park re-arms it.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_segment_tick(&mut self, c: usize) {
@@ -109,7 +101,7 @@ impl HeapCore {
     /// Park a full magazine for a class with configured depot capacity: the
     /// floor first; once it is full, the G1-K7 overflow within the heap's
     /// budget. `false` (no change) otherwise.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_park(&mut self, c: usize) -> bool {
@@ -148,7 +140,7 @@ impl HeapCore {
     /// overflow's newest; its blocks remain MAG and live. Counts no decay
     /// tick: the teardown drain uses it (`Self::depot_reload_tick` is the
     /// refill's).
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_reload(&mut self, c: usize) -> bool {
@@ -177,7 +169,7 @@ impl HeapCore {
 
     /// The refill's reload: `Self::depot_reload`, except that an overflow
     /// reload counts one cold event for the overflow decay.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     pub(crate) fn depot_reload_tick(&mut self, c: usize) -> bool {
@@ -211,11 +203,7 @@ impl HeapCore {
     /// the segment-refill tick of every class not yet armed. On refusal, or
     /// once the ring is full, the class's limit latches at the floor so the
     /// free path stops calling until the overflow shrinks.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[cold]
     #[inline(never)]
     fn park_overflow(&mut self, c: usize) -> bool {
@@ -263,11 +251,7 @@ impl HeapCore {
     /// `PerClass::ovf` hint, which is re-synced here. Reopens latched classes
     /// the freed bytes make room for; every `INGRESS_PERIOD`th reload runs the bounded
     /// remote-ingress check the refill otherwise skips. Counts no decay tick.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[cold]
     #[inline(never)]
     fn reload_overflow(&mut self, c: usize) -> bool {
@@ -298,22 +282,15 @@ impl HeapCore {
         if ready != 0 {
             reopen(&mut self.tcache, ready, budget);
         }
-        #[cfg(feature = "alloc-xthread")]
         if ingress {
             self.drain_large_sidecar_ingress_hot_bounded();
         }
-        #[cfg(not(feature = "alloc-xthread"))]
-        let _ = ingress;
         true
     }
 
     /// G1-K7: `Self::reload_overflow` for the refill — the reload, then one
     /// cold event for the overflow decay (the magazine is already live).
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[cold]
     #[inline(never)]
     fn reload_overflow_tick(&mut self, c: usize) -> bool {

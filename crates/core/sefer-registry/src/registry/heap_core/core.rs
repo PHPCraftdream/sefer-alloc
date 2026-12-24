@@ -25,7 +25,6 @@
 
 use crate::alloc_core::AllocCore;
 #[cfg(all(
-    feature = "alloc-xthread",
     feature = "alloc-decommit",
     not(all(feature = "small-lane-batch", not(feature = "hardened")))
 ))]
@@ -71,7 +70,7 @@ use sefer_segment::segment_route::route_pin_cache::publish_configured_slots;
 // counter through the stable `*const AtomicU64` in the field below, planted by
 // `HeapRegistry::claim_lease` right after the slot is bound. See
 // `HeapSlot::tcache_hits`.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[doc(hidden)]
 pub(crate) type TcacheHitCounter = ::core::sync::atomic::AtomicU64;
 
@@ -116,14 +115,9 @@ pub struct HeapCore {
     /// small-allocation engine.
     pub(crate) core: AllocCore,
     /// Owner-only numeric background position; never retains a route or root.
-    #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
     pub(crate) background_cursor: (usize, usize),
     /// Owner-only next active Large slot for bounded Small refill ingress.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "alloc-xthread",
-        feature = "fastbin"
-    ))]
+    #[cfg(feature = "fastbin")]
     pub(crate) large_hot_cursor: usize,
 
     /// Per-thread, per-class magazine cache (Phase P2 — fastbin).
@@ -142,18 +136,14 @@ pub struct HeapCore {
     /// = (blocks handed out to user) + (blocks in our magazine). Decommit
     /// fires only when a segment's blocks are ALL on the BinTable free
     /// list (none handed out, none in magazine).
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) tcache: crate::registry::heap_core::state::tcache::Tcache,
     /// Bound slot-lifetime cold depot; `None` for standalone heaps.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) depot: Option<&'static mut crate::registry::heap_core::state::depot::Depot>,
     /// G1-K7: resolved depot-overflow budget in bytes (parked blocks above the
     /// depot floor), fixed at heap creation; `0` = no overflow.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     pub(crate) depot_budget: u32,
 
     /// TEST/DIAGNOSTIC-ONLY (task C1 → #133 → W3): stable handle to THIS
@@ -187,7 +177,7 @@ pub struct HeapCore {
     /// a process-`'static` atomic, entirely sound to hold and read/write from
     /// the owning thread. `None` only in the transient pre-bind window (never
     /// observed on an alloc path).
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) tcache_hits: Option<&'static TcacheHitCounter>,
 }
 
@@ -294,13 +284,7 @@ const _: () = assert!(
 );
 
 /// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.
-#[cfg(all(
-    feature = "internals",
-    feature = "alloc-global",
-    feature = "alloc-xthread",
-    feature = "alloc-decommit",
-    feature = "fastbin"
-))]
+#[cfg(all(feature = "internals", feature = "alloc-decommit", feature = "fastbin"))]
 impl HeapCore {
     #[doc(hidden)]
     pub const DBG_LAYOUT: [usize; 9] = [
@@ -343,23 +327,14 @@ impl HeapCore {
         Some(Self {
             id,
             core,
-            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
             background_cursor: (0, 0),
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "alloc-xthread",
-                feature = "fastbin"
-            ))]
+            #[cfg(feature = "fastbin")]
             large_hot_cursor: 0,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot: None,
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "fastbin",
-                feature = "alloc-decommit"
-            ))]
+            #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
             depot_budget: crate::alloc_core::LargeCacheConfig::new(
                 crate::alloc_core::CachedPayloadDecommit::Keep,
             )
@@ -368,7 +343,7 @@ impl HeapCore {
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on
             // any alloc path — alloc runs only after claim_lease planted it).
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache_hits: None,
         })
     }
@@ -397,23 +372,14 @@ impl HeapCore {
         dst.write(Self {
             id,
             core,
-            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
             background_cursor: (0, 0),
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "alloc-xthread",
-                feature = "fastbin"
-            ))]
+            #[cfg(feature = "fastbin")]
             large_hot_cursor: 0,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot: None,
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "fastbin",
-                feature = "alloc-decommit"
-            ))]
+            #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
             depot_budget: crate::alloc_core::LargeCacheConfig::new(
                 crate::alloc_core::CachedPayloadDecommit::Keep,
             )
@@ -422,7 +388,7 @@ impl HeapCore {
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on
             // any alloc path — alloc runs only after claim_lease planted it).
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache_hits: None,
         });
         true
@@ -447,7 +413,6 @@ impl HeapCore {
         // never bind a heap (foreign frees do not), so its slot count is a
         // process-wide setting: the first config materialised wins and a
         // different later value is ignored.
-        #[cfg(feature = "alloc-xthread")]
         let _ = publish_configured_slots(config.resolved_route_pin_cache_slots());
         // SAFETY: same owner-id protocol as [`Self::new`]: `id` names a
         // lease-held slot (exclusive CAS in `claim_lease_with_config` →
@@ -459,25 +424,20 @@ impl HeapCore {
         Some(Self {
             id,
             core,
-            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
             background_cursor: (0, 0),
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "alloc-xthread",
-                feature = "fastbin"
-            ))]
+            #[cfg(feature = "fastbin")]
             large_hot_cursor: 0,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot: None,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot_budget: config.resolved_depot_budget_bytes() as u32,
             // W3: the counter now lives in the owning HeapSlot; this handle
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on
             // any alloc path — alloc runs only after claim_lease planted it).
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache_hits: None,
         })
     }
@@ -497,7 +457,6 @@ impl HeapCore {
         // never bind a heap (foreign frees do not), so its slot count is a
         // process-wide setting: the first config materialised wins and a
         // different later value is ignored.
-        #[cfg(feature = "alloc-xthread")]
         let _ = publish_configured_slots(config.resolved_route_pin_cache_slots());
         // SAFETY: same owner-id protocol as [`new_with_config`](Self::new_with_config).
         #[allow(unsafe_code)] // P2.2: scoped to this unsafe block; contract above.
@@ -507,25 +466,20 @@ impl HeapCore {
         dst.write(Self {
             id,
             core,
-            #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
             background_cursor: (0, 0),
-            #[cfg(all(
-                feature = "alloc-global",
-                feature = "alloc-xthread",
-                feature = "fastbin"
-            ))]
+            #[cfg(feature = "fastbin")]
             large_hot_cursor: 0,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache: crate::registry::heap_core::state::tcache::Tcache::new(),
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot: None,
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             depot_budget: config.resolved_depot_budget_bytes() as u32,
             // W3: the counter now lives in the owning HeapSlot; this handle
             // is planted by `HeapRegistry::claim_lease` (via `bind_tcache_hits`)
             // right after the slot binds. `None` until then (never observed on
             // any alloc path — alloc runs only after claim_lease planted it).
-            #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+            #[cfg(feature = "fastbin")]
             tcache_hits: None,
         });
         true
@@ -565,7 +519,7 @@ impl HeapCore {
         &self,
         requested: &crate::alloc_core::LargeCacheConfig,
     ) -> bool {
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         if self.depot_budget as usize != requested.resolved_depot_budget_bytes() {
             return false;
         }

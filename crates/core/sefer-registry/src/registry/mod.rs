@@ -46,7 +46,6 @@ pub mod heap_registry;
 #[doc(hidden)]
 pub mod heap_slot;
 #[cfg_attr(not(feature = "internals"), allow(unused_imports))] // tests reach registry::segment_route under internals
-#[cfg(feature = "alloc-global")]
 #[doc(hidden)]
 pub use crate::alloc_core::segment_route;
 
@@ -79,11 +78,7 @@ pub use heap_registry::heaps_claimed_high_water;
 #[cfg(feature = "alloc-decommit")]
 #[doc(hidden)]
 pub use heap_registry::large_cache_hits_total;
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "fastbin",
-    feature = "alloc-decommit"
-))]
+#[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
 #[doc(hidden)]
 pub use heap_registry::tcache_and_large_cache_hits_total;
 // R6-T16: the lib-side consumer reads this only in the
@@ -93,7 +88,7 @@ pub use heap_registry::tcache_and_large_cache_hits_total;
     not(all(feature = "fastbin", not(feature = "alloc-decommit"))),
     allow(unused_imports)
 )]
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[doc(hidden)]
 pub use heap_registry::tcache_hits_total;
 #[cfg(feature = "internals")]

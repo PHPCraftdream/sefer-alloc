@@ -29,7 +29,6 @@ impl HeapCore {
         // Terminal sidecars require a full, bounded sweep independent of dirty
         // hints. Retire detached records before flushing magazines or releasing
         // reservations; a pre-publication producer keeps its outstanding credit.
-        #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
         let _ = self.drain_sidecar_ingress();
         self.trim_cold_retention();
     }
@@ -62,20 +61,13 @@ impl HeapCore {
     }
 
     fn background_ingress_step(&mut self, budget: usize) -> (usize, usize) {
-        #[cfg(all(feature = "alloc-global", feature = "alloc-xthread"))]
         let result = self
             .core
             .drain_sidecar_ingress_bounded(&mut self.background_cursor, budget);
-        #[cfg(not(all(feature = "alloc-global", feature = "alloc-xthread")))]
-        let result = (0, 0);
         // Ph4c mutant catcher #12: count every bounded step so a mutant that
         // runs `with_core` (hence this step) twice per maintained slot in
         // `maintenance_pass` becomes observable (measurement-only, Relaxed).
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "alloc-xthread",
-            feature = "bench-internals"
-        ))]
+        #[cfg(feature = "bench-internals")]
         crate::alloc_core::BACKGROUND_INGRESS_STEP_CALLS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         result
@@ -84,7 +76,7 @@ impl HeapCore {
     fn trim_cold_retention(&mut self) {
         // Flush every tcache class → blocks return to segments → segments
         // may empty → decommit/release or pool.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         self.flush_all_tcache();
         // Drain the small-segment hysteresis pool → release every pooled
         // segment to the OS. Evict the entire large cache → release every

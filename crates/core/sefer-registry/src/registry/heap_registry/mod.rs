@@ -46,21 +46,17 @@ pub use claim::HeapLease;
 )]
 #[cfg(feature = "alloc-decommit")]
 pub use counters::large_cache_hits_total;
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "fastbin",
-    feature = "alloc-decommit"
-))]
+#[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
 pub use counters::tcache_and_large_cache_hits_total;
 #[cfg_attr(
     not(all(feature = "fastbin", not(feature = "alloc-decommit"))),
     allow(unused_imports)
 )]
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub use counters::tcache_hits_total;
 #[cfg(feature = "alloc-decommit")]
 pub(crate) use counters::FALLBACK_LARGE_CACHE_HITS;
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub(crate) use counters::FALLBACK_TCACHE_HITS;
 pub use counters::{config_conflicts_total, heaps_claimed_high_water};
 #[cfg(feature = "internals")]

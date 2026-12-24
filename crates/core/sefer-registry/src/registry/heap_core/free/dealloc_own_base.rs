@@ -9,19 +9,15 @@
 use crate::alloc_core::OwnedBlock;
 use core::alloc::Layout;
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 // Ph3b: the physical-kind witness is needed in EVERY configuration — the
 // Large pre-route below is what gives plain `production` the same routing
 // the `medium-classes` promotion builds always had — so this import carries
 // the module's own gate, not a feature predicate.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use crate::alloc_core::segment_header::BlockKind;
 // Used only by the payload-start bound, which a release build without `misuse-checks` does not run.
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "fastbin",
-    any(feature = "misuse-checks", debug_assertions)
-))]
+#[cfg(all(feature = "fastbin", any(feature = "misuse-checks", debug_assertions)))]
 use crate::alloc_core::segment_header::Layout as SegmentLayout;
 
 use crate::registry::heap_core::HeapCore;
@@ -38,7 +34,7 @@ use crate::registry::heap_core::HeapCore;
 /// straight into the M2 oracles below and read/write the Large block's own
 /// PAYLOAD bytes as bitmap state, exactly the corruption F7 exists to
 /// prevent) — closed by this extraction, not a separate fix.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 pub(super) enum SmallFreeGuard {
     /// All guards passed. `off` is the block's segment-relative offset,
     /// already computed here so the caller does not re-derive it for the
@@ -182,7 +178,7 @@ pub(super) enum SmallFreeGuard {
 /// contract. Task #164/X7's ring guard and residual-test references are
 /// historical, not current coverage; see
 /// `RING_MAGAZINE_XTHREAD_DOUBLE_FREE_FIX.md` §8.4 for that design history.
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[inline(always)]
 // R25-1: holds one scoped `unsafe` block (the hardened Large-layout header
 // reads below) behind the own-base classification guard.
@@ -224,7 +220,6 @@ pub(super) fn small_free_guard(
     // `fastbin` + `not(hardened)` terms riding as ordinary `#[cfg]`
     // attributes inside the invocation (multiple cfg attributes AND).
     medium_promotion_unreachable! {
-        #[cfg(feature = "alloc-global")]
         #[cfg(feature = "fastbin")]
         #[cfg(not(feature = "hardened"))]
         if matches!(&kind, BlockKind::Large) {
@@ -437,7 +432,7 @@ medium_promotion_unreachable! {
     use super::dealloc::HARDENED_LARGE_NOOP_COUNT;
 }
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 #[cold]
 #[inline(never)]
 fn route_to_large_free(core: &mut HeapCore, block: *mut u8, layout: Layout, root: *mut u8) {
@@ -465,7 +460,7 @@ impl HeapCore {
     /// until this call; magazine and bitmap guards are unchanged.
     ///
     /// Only compiled under fastbin (the magazine path).
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(crate) fn dealloc_own_thread_with_base(&mut self, owned: OwnedBlock, layout: Layout) {
@@ -600,7 +595,7 @@ impl HeapCore {
     }
 }
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 impl HeapCore {
     /// WB-3: the full-magazine dispatcher. Parks the full magazine into the
     /// floor while it has room, or into the overflow ring when

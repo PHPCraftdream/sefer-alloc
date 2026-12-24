@@ -6,11 +6,11 @@
 //! primitive (`flush_all_tcache`, and its `dbg_flush_all` test hook).
 //! Pure code-movement sibling of `heap_core.rs`; no behavior changed.
 
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use ::core::sync::atomic::Ordering;
 
 use crate::registry::heap_core::HeapCore;
-#[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+#[cfg(feature = "fastbin")]
 use crate::registry::heap_core::TcacheHitCounter;
 
 impl HeapCore {
@@ -25,7 +25,7 @@ impl HeapCore {
         not(any(feature = "alloc-stats", feature = "internals")),
         allow(dead_code)
     )]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     #[doc(hidden)]
     #[must_use]
     pub fn tcache_hits(&self) -> u64 {
@@ -44,7 +44,7 @@ impl HeapCore {
     /// the owning slot's `tcache_hits`. Idempotent — on a slot re-claim the
     /// handle already references the same `'static` slot counter, so
     /// re-planting is a harmless no-op store.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) fn bind_tcache_hits(&mut self, counter: &'static TcacheHitCounter) {
         self.tcache_hits = Some(counter);
     }
@@ -52,7 +52,7 @@ impl HeapCore {
     /// B4 depot (DP-3): bind this heap to its owning slot's depot storage.
     /// Called once per materialised slot by `bind_slot_counters`; the binding
     /// survives recycle (the `HeapCore` stays in the slot).
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) fn bind_depot(&mut self, depot: &'static mut super::depot::Depot) {
         // G1-K7: the overflow is empty here; no class ticks until it parks.
         #[cfg(feature = "alloc-decommit")]
@@ -107,7 +107,7 @@ impl HeapCore {
     /// called from [`trim_for_recycle`](Self::trim_for_recycle). The
     /// `#[doc(hidden)] pub dbg_flush_all` test hook delegates here so test
     /// coverage is preserved.
-    #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+    #[cfg(feature = "fastbin")]
     pub(crate) fn flush_all_tcache(&mut self) {
         use crate::alloc_core::size_classes::SMALL_CLASS_COUNT;
         for c in 0..SMALL_CLASS_COUNT {
@@ -171,11 +171,7 @@ impl HeapCore {
 
     /// G1-K7: decommit the depot overflow's record pages and reset its rings
     /// once the teardown drain has emptied the depot.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     fn depot_release_overflow_pages(&mut self) {
         if let Some(depot) = self.depot.as_deref_mut() {
             depot.ovf.release_pages();
@@ -195,11 +191,7 @@ impl HeapCore {
     /// the oldest overflow records of classes that parked nothing during the
     /// last epoch go back to their segments. Touches only long-parked
     /// records, never the live magazine. O(1) unless decay work is due.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[inline]
     pub(crate) fn depot_tick(&mut self) {
         let Some(depot) = self.depot.as_deref_mut() else {
@@ -211,11 +203,7 @@ impl HeapCore {
     }
 
     /// G1-K7: the decay work `depot_tick` found due.
-    #[cfg(all(
-        feature = "alloc-global",
-        feature = "fastbin",
-        feature = "alloc-decommit"
-    ))]
+    #[cfg(all(feature = "fastbin", feature = "alloc-decommit"))]
     #[cold]
     #[inline(never)]
     fn depot_decay(&mut self) {
@@ -269,7 +257,7 @@ impl HeapCore {
     /// teardown-trim primitive. Used by decommit-soak tests to drain
     /// magazine-buffered blocks before asserting decommit invariants.
     #[doc(hidden)]
-    #[cfg(all(feature = "alloc-global", feature = "fastbin", feature = "internals"))]
+    #[cfg(all(feature = "fastbin", feature = "internals"))]
     pub fn dbg_flush_all(&mut self) {
         self.flush_all_tcache();
     }

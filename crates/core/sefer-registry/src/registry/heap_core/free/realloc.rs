@@ -146,7 +146,6 @@ impl HeapCore {
         // never overlap; the `exact-object-proto` root bypass bumps its own.
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::note_realloc_call();
-        #[cfg(feature = "alloc-global")]
         {
             let own_block = self.core.owned_block_of(ptr);
             // Task #135 (Part 2): O(1) membership test (`AllocCore::contains_base`
@@ -197,7 +196,6 @@ impl HeapCore {
                 //       unboundedly — the A1 drain-bypass leg of
                 //       the bug). This drain is load-bearing and runs
                 //       regardless of whether the in-place path then succeeds.
-                #[cfg(feature = "alloc-xthread")]
                 {
                     let class = crate::alloc_core::size_classes::SizeClasses::class_for(
                         new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
@@ -393,7 +391,6 @@ impl HeapCore {
                     new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
                     old_layout.align(),
                 );
-                #[cfg(feature = "alloc-xthread")]
                 if class.is_none() {
                     self.realloc_move_leg_large_drain();
                 }
@@ -563,9 +560,9 @@ impl HeapCore {
                 // block needed at this call site, mirroring
                 // `dealloc_routing`'s identical two-arm call (`heap_core_
                 // xthread.rs`).
-                #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+                #[cfg(feature = "fastbin")]
                 self.dealloc_own_thread_with_base(owned, old_layout);
-                #[cfg(not(all(feature = "alloc-global", feature = "fastbin")))]
+                #[cfg(not(feature = "fastbin"))]
                 self.dealloc_own_thread(block, old_layout, base);
                 return new_ptr;
             }
@@ -682,7 +679,6 @@ impl HeapCore {
                 new_size.max(crate::alloc_core::size_classes::MIN_BLOCK),
                 old_layout.align(),
             );
-            #[cfg(feature = "alloc-xthread")]
             if class.is_none() {
                 self.realloc_move_leg_large_drain();
             }
@@ -883,7 +879,6 @@ impl HeapCore {
         // stamp — foreign frees resolve through the route-directory terminal
         // descriptors / `Entry.owner`, never the header `owner_state` — so
         // a Vec grown via promotion cannot leak through a missing stamp.
-        #[cfg(feature = "alloc-xthread")]
         {
             self.drain_large_sidecar_ingress();
         }
@@ -985,9 +980,9 @@ impl HeapCore {
         // contract-honouring promotion. Both own-thread free bodies are safe
         // `fn`s (each wraps its own internal `unsafe { self.core.dealloc(..)
         // }` call) — no `unsafe` block needed at this call site.
-        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+        #[cfg(feature = "fastbin")]
         self.dealloc_own_thread_with_base(owned, old_layout);
-        #[cfg(not(all(feature = "alloc-global", feature = "fastbin")))]
+        #[cfg(not(feature = "fastbin"))]
         self.dealloc_own_thread(ptr, old_layout, base);
         Some(new_ptr)
     }

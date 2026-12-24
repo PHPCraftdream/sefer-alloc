@@ -115,11 +115,7 @@ static INIT_STATE: AtomicU8 = AtomicU8::new(FallbackInitState::Uninit as u8);
 #[cfg(feature = "alloc-decommit")]
 static CONFIG_CONFLICTS: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(all(
-    feature = "alloc-xthread",
-    feature = "internals",
-    feature = "bench-internals"
-))]
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
 static DBG_INJECT_FALLBACK_OOM: AtomicBool = AtomicBool::new(false);
 
 /// R6-OPT-P0-1: process-wide count of successful `LOCK` acquisitions by
@@ -345,7 +341,7 @@ fn heap_ptr_impl(_context: FallbackInitContext) -> *mut HeapCore {
                         // doc comment) — so a fallback-served hit is folded
                         // into `AllocStats`/`stats()`'s process-wide totals
                         // instead of being silently dropped.
-                        #[cfg(all(feature = "alloc-global", feature = "fastbin"))]
+                        #[cfg(feature = "fastbin")]
                         heap_ref.bind_tcache_hits(
                             &crate::registry::heap_registry::FALLBACK_TCACHE_HITS,
                         );
@@ -526,11 +522,7 @@ where
     Some(f(unsafe { &mut *heap }))
 }
 
-#[cfg(all(
-    feature = "alloc-xthread",
-    feature = "internals",
-    feature = "bench-internals"
-))]
+#[cfg(all(feature = "internals", feature = "bench-internals"))]
 impl HeapCore {
     /// Test-only access through the production fallback lock. The closure
     /// cannot return a borrow of the heap beyond the lock's lifetime.
@@ -616,19 +608,11 @@ pub fn dbg_fallback_lock_acquisitions() -> u64 {
 }
 
 fn dbg_forced_oom() -> bool {
-    #[cfg(all(
-        feature = "alloc-xthread",
-        feature = "internals",
-        feature = "bench-internals"
-    ))]
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
     {
         DBG_INJECT_FALLBACK_OOM.load(Ordering::Relaxed)
     }
-    #[cfg(not(all(
-        feature = "alloc-xthread",
-        feature = "internals",
-        feature = "bench-internals"
-    )))]
+    #[cfg(not(all(feature = "internals", feature = "bench-internals")))]
     {
         false
     }

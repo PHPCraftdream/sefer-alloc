@@ -119,7 +119,6 @@ impl HeapCore {
         magazine: unsafe fn(*mut Tcache),
     ) -> bool {
         // Process-wide setting: the first config materialised wins.
-        #[cfg(feature = "alloc-xthread")]
         let _ = sefer_segment::segment_route::route_pin_cache::publish_configured_slots(
             config.resolved_route_pin_cache_slots(),
         );
@@ -155,9 +154,7 @@ impl HeapCore {
         unsafe {
             addr_of_mut!((*heap).id).write(id);
             addr_of_mut!((*heap).core).write(core);
-            #[cfg(feature = "alloc-xthread")]
             addr_of_mut!((*heap).background_cursor).write((0, 0));
-            #[cfg(feature = "alloc-xthread")]
             addr_of_mut!((*heap).large_hot_cursor).write(0);
             magazine(addr_of_mut!((*heap).tcache));
             addr_of_mut!((*heap).depot).write(None);
@@ -172,10 +169,8 @@ impl HeapCore {
 const _: fn(&HeapCore) = |HeapCore {
                               id: _,
                               core: _,
-                              #[cfg(feature = "alloc-xthread")]
-                                  background_cursor: _,
-                              #[cfg(feature = "alloc-xthread")]
-                                  large_hot_cursor: _,
+                              background_cursor: _,
+                              large_hot_cursor: _,
                               tcache: _,
                               depot: _,
                               #[cfg(feature = "alloc-decommit")]

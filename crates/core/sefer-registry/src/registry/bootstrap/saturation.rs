@@ -73,6 +73,6 @@ impl SaturationHint {
     }
 }
 
-#[cfg(all(kani, feature = "alloc-global", feature = "internals"))]
+#[cfg(all(kani, feature = "internals"))]
 #[path = "../../saturation_proofs.rs"]
 mod saturation_proofs;

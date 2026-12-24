@@ -98,7 +98,6 @@ medium_promotion_reachable! {
     not(any(feature = "alloc-stats", feature = "internals")),
     allow(dead_code)
 )]
-#[cfg(feature = "alloc-core")]
 pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
@@ -116,7 +115,7 @@ pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
 /// a read-only diagnostic, never read by production logic. Read via
 /// [`HeapCore::dbg_realloc_move_leg_large_drain_calls`]. Relaxed ordering —
 /// a diagnostic count, not a synchronization primitive.
-#[cfg(all(feature = "bench-internals", feature = "alloc-xthread"))]
+#[cfg(feature = "bench-internals")]
 pub(crate) static REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
@@ -180,17 +179,9 @@ impl HeapCore {
         // segment base or the memo's `LAST_EMPTY_KEY`, so it always misses
         // into `dealloc_routing` -> `publish_foreign`, whose first line
         // null-checks before any counter or action.
-        #[cfg(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            not(feature = "hardened")
-        ))]
+        #[cfg(all(feature = "fastbin", not(feature = "hardened")))]
         self.dealloc_fast(ptr, layout);
-        #[cfg(not(all(
-            feature = "alloc-global",
-            feature = "fastbin",
-            not(feature = "hardened")
-        )))]
+        #[cfg(not(all(feature = "fastbin", not(feature = "hardened"))))]
         self.dealloc_routing(ptr, layout);
     }
 
@@ -213,7 +204,7 @@ impl HeapCore {
     ///
     /// Takes the `base` every caller already proved with `contains_base` and
     /// forwards it to `AllocCore::dealloc_with_base`.
-    #[cfg(not(all(feature = "alloc-global", feature = "fastbin")))]
+    #[cfg(not(feature = "fastbin"))]
     #[inline(always)]
     pub(crate) fn dealloc_own_thread(&mut self, ptr: *mut u8, layout: Layout, base: *mut u8) {
         // No magazine: delegate to core; the caller proved `base` is ours.
@@ -240,7 +231,6 @@ impl HeapCore {
     /// same bounded/full split. Lives in this existing `free/` sibling (not
     /// in `realloc.rs`) so `realloc.rs` stays under the 1000-line file cap;
     /// `free/mod.rs` re-exports modules only, no items.
-    #[cfg(feature = "alloc-xthread")]
     pub(crate) fn realloc_move_leg_large_drain(&mut self) {
         // Diagnostic entry counter (negative control for
         // `tests/p332a_realloc_move_leg_large_drain.rs`): bumped before any
