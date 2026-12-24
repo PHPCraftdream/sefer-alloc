@@ -621,8 +621,8 @@ impl HeapCore {
         block: *mut u8,
     ) {
         use crate::registry::heap_core::state::depot::{parks_magazines, DEPOT_K};
-        use crate::registry::heap_core::state::tcache::{keep_newest, park_depth, xfer};
-        if cnt == park_depth(c) && parks_magazines(c) {
+        use crate::registry::heap_core::state::tcache::{full_depth, keep_newest, xfer};
+        if cnt == full_depth(c) && parks_magazines(c) {
             #[cfg(feature = "alloc-decommit")]
             let budget = self.depot_budget as usize;
             if let Some(depot) = self.depot.as_deref_mut() {
@@ -837,7 +837,7 @@ impl HeapCore {
         block: *mut u8,
     ) {
         use crate::registry::heap_core::state::tcache::{
-            flush_n, full_depth, kept_after_park, park_depth, FREE_PARK_CAP,
+            flush_n, full_depth, kept_after_park, FREE_PARK_CAP,
         };
         let cap = FREE_PARK_CAP[c] as usize;
         // SAFETY: `base` is a canonical registered root obtained under the allocator's table/route ownership protocol; the caller keeps the mapping live for every use of the returned metadata view (`SegmentMeta::new` # Safety).
@@ -849,7 +849,7 @@ impl HeapCore {
         // heap's budget; the inline gate skips the cold call once full. An
         // overflow park counts its decay event inside the cold helper, after
         // the ring owns the magazine; it touches only older records.
-        if cnt == park_depth(c) && self.depot_may_park(c) && self.depot_park(c) {
+        if cnt == full_depth(c) && self.depot_may_park(c) && self.depot_park(c) {
             // SAFETY: The guard or fast lane accepted the bounded aligned
             // LIVE start and class; parking commits LIVE -> MAG.
             unsafe {

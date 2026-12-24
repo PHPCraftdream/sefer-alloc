@@ -12,7 +12,7 @@ use crate::registry::heap_core::state::depot_overflow::{DepotOverflow, ALL_SMALL
     all(feature = "small-lane-batch", not(feature = "hardened"))
 ))]
 use crate::registry::heap_core::state::tcache::keep_newest;
-use crate::registry::heap_core::state::tcache::{park_depth, xfer, xfer_mut, XFER_CAP};
+use crate::registry::heap_core::state::tcache::{full_depth, xfer, xfer_mut, XFER_CAP};
 #[cfg(feature = "alloc-decommit")]
 use crate::registry::heap_core::state::tcache::{Tcache, MARK_FLOOR, MARK_TICK};
 use crate::registry::heap_core::HeapCore;
@@ -120,7 +120,7 @@ impl HeapCore {
             return false;
         };
         let class = &mut self.tcache.classes[c];
-        if class.count as usize != park_depth(c) {
+        if class.count as usize != full_depth(c) {
             return false;
         }
         if !depot.depot_park(c, &mut class.parked, xfer(&class.slots)) {
@@ -226,7 +226,7 @@ impl HeapCore {
         let ovf = &mut depot.ovf;
         let class = &mut self.tcache.classes[c];
         debug_assert_eq!(class.parked, DEPOT_K[c], "the floor fills first");
-        debug_assert_eq!(class.count as usize, park_depth(c));
+        debug_assert_eq!(class.count as usize, full_depth(c));
         let n = ovf.len(c);
         if budget == 0 || !ovf.park(c, n, xfer(&class.slots), budget) {
             class.limit = class.parked as u16;
