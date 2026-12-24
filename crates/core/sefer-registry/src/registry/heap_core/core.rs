@@ -271,16 +271,13 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
-// its 16-slot form (136 B per class): 26952 B under `production`, 32672 B with
-// every feature but `hardened`. Never build one on the stack here: see
+// its 16-slot form (136 B per class). Never build one on the stack here: see
 // `init_in_place`.
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: () = assert!(
     size_of::<HeapCore>()
-        <= 9472
-            + DENSE_GATE_BYTES
-            + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
-                * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
+        <= 9472 + DENSE_GATE_BYTES + size_of::<crate::registry::heap_core::state::tcache::Tcache>()
+            - crate::alloc_core::size_classes::SMALL_CLASS_COUNT * 136
 );
 
 /// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.

@@ -72,7 +72,7 @@ mod route_slots_observers;
 mod table_constants;
 pub use table_constants::HASH_REMOVE_MAX_SCAN_STEPS;
 #[cfg(feature = "free-lane-own-bank")]
-pub use table_constants::OWN_BANK_TAG;
+pub use table_constants::OWN_BANK_BIAS;
 pub use table_constants::SEGMENT_RECYCLE_UNVERIFIED_BASE_TOTAL;
 pub use table_constants::{
     FREE_LIST_CAPACITY, FREE_LIST_FOOTPRINT, HASH_CAPACITY, HASH_FOOTPRINT, MAX_SEGMENTS,

@@ -11,6 +11,8 @@
 //! - `fallback` -- the process-global always-live fallback heap; the
 //!   `unsafe` is the `static mut MaybeUninit<HeapCore>` + atomic-init
 //!   state-machine + spinlock-guarded `&mut` handout.
+//! - `heap_slot` -- the Windows x86-64 TLS slot: the OS TLS functions and one
+//!   `gs:` load.
 //! - `sefer_alloc` -- the `unsafe impl GlobalAlloc` trait obligation +
 //!   pointer handoff to `HeapCore`.
 //!
@@ -24,7 +26,9 @@ mod alloc_stats;
 #[doc(hidden)]
 pub mod exact_object;
 pub(crate) use sefer_registry::fallback;
+mod heap_slot;
 mod maintenance_service;
+#[path = "sefer_alloc/maintenance/maintenance_start_error.rs"]
 mod maintenance_start_error;
 mod process_exit;
 pub(crate) use process_exit::process_exit_in_progress;

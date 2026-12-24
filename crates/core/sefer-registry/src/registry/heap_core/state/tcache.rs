@@ -267,61 +267,20 @@ pub(crate) const FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
     table
 };
 
-/// PERF-PASS-5 (G7/FP2, task #53): one size class's magazine, with its
-/// depth counter adjacent to its pointer array.
+/// The cold state of one size class's magazine. Its depth and pointer stack are
+/// `Tcache::counts` and `Tcache::slots`.
 ///
-/// Before this change, `Tcache` stored `slots: [[*mut u8; CAP]; N]` and
-/// `count: [u16; N]` as two SEPARATE top-level arrays (`count` ~6 KiB away
-/// from `slots` in the enclosing `HeapCore`/`HeapSlot`), so every magazine
-/// hit/push/pop touched `count[c]` (one line) AND `slots[c]` (a different,
-/// far-away line) — two dependent cache lines for what is architecturally a
-/// single "check depth, touch top-of-stack" operation. Grouping `count` and
-/// `slots` into one `PerClass` struct and using `[PerClass; N]` puts a
-/// class's depth counter directly adjacent to (in front of) its own pointer
-/// stack. Physical cache-line sharing depends on placement and the slot
-/// accessed. Full-capacity alternating Small alloc/free can use depth 15↔16
-/// and `slots[15]` at offset 128, outside the counter's 64-byte line.
-///
-/// `count` is `u8`, not `u16`: `TCACHE_CAP` (16, 64 or 128) fits in a
-/// `u8` (max 255), and every accumulation of `count` is compared against
-/// the class's full depth or half-flush batch before use — see the call sites in
-/// `free/dealloc_own_base.rs` (`cnt + 1`, `remaining + 1` after a half-flush) — so no
-/// arithmetic on this path ever approaches the `u8` range limit. The smaller
-/// field does not reduce this `repr(C)` struct's size: padding still places
-/// `slots` at offset 8.
-///
-/// F4 (task #496): `#[repr(C)]` + this DECLARATION order (`count`,
-/// `virgin_mask`, `slots`) is load-bearing, not decorative. Without
-/// `#[repr(C)]` the struct used Rust's unspecified default layout
-/// (`repr(Rust)`), and rustc's actual field-reordering heuristic (sort by
-/// descending alignment) put the 8-aligned `slots` array FIRST and the
-/// small fields LAST — verified empirically via `core::mem::offset_of!`:
-/// `offset_of(slots) == 0`, `offset_of(count) == 128` (no `virgin_mask`) /
-/// `130` (with it), `offset_of(virgin_mask) == 128`. That placed `count`
-/// 128+ bytes from `slots[0]`, outside its 64-byte line. That historical
-/// shallow-slot observation does not describe full-capacity churn.
-/// `#[repr(C)]` fixes the field order to declaration order:
-/// `count` at offset 0, `parked` at offset 1, the G1-K7 `ovf` hint at
-/// offset 2 (next to `parked`, so the refill gate reads both in one load) and
-/// `marks` at 3, `virgin_mask` (when present) at offset 4, `limit` in the
-/// remaining padding, `slots`
-/// padded up to its own 8-byte alignment and starting at offset 8 in both
-/// configurations — see the `offset_of!` const-asserts on [`PerClass`]
-/// immediately below, which pin this rather than leaving it aspirational.
-/// Under `small-lane-batch` the mask is a `u64`, so with `virgin-zero-skip`
-/// the fields after `marks` move: mask at 8, `limit` at 16, `slots` at 24.
+/// F4 (task #496): `#[repr(C)]` keeps declaration order, so the bytes the
+/// overflow and miss branches read share a line: `parked` at offset 0, `ovf` at
+/// 1, `marks` at 2, `virgin_mask` (when present) at offset 4, `limit` at offset
+/// 6 (4 without the mask). Under `small-lane-batch` the mask is a `u64`: mask at
+/// 8, `limit` at 16. See the `offset_of!` const-asserts below.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct PerClass {
-    /// Current magazine depth for this class (0..=`TCACHE_CAP`). `u8`: see
-    /// the [`PerClass`] doc for why `TCACHE_CAP` safely fits. F4: kept
-    /// FIRST in declaration order under `#[repr(C)]` so it lands at struct
-    /// offset 0, preceding the pointer array at offset 8.
-    pub(crate) count: u8,
     /// B4 depot (DP-5 iteration 2): full magazines of this class parked in
-    /// the slot's depot floor (`0..=DEPOT_CAP[c]`). Sits in the padding byte
-    /// after `count` (no size change), so the overflow / miss branches gate
-    /// the cold depot calls without leaving this line. G1-K7 records above
+    /// the slot's depot floor (`0..=DEPOT_CAP[c]`); the overflow / miss branches
+    /// gate the cold depot calls on it. G1-K7 records above
     /// the floor are counted by the overflow ring, not here.
     pub(crate) parked: u8,
     /// G1-K7: 1 while the class's overflow ring holds a record, else 0 —
@@ -341,11 +300,11 @@ pub(crate) struct PerClass {
     /// never-before-served, `Node::zero`-skippable — block, per the
     /// `is_virgin(segment, O, C)` predicate `docs/perf/R9_5_VIRGIN_ZERO_SKIP_DESIGN.md`
     /// / `docs/perf/R11_8_SMALL_VIRGIN_ZERO_SKIP_DESIGN.md` both derive).
-    /// One bit per physical slot (`u16` for 16 slots, `u64` for 64) — one
+    /// Bit `i` is for slot `i` of the class (`u16` for 16 slots, `u64` for 64) — one
     /// word, no per-slot array.
     ///
-    /// INVARIANT (maintained at every mutation of `slots`/`count` in this
-    /// class's magazine — `HeapCore::alloc`'s magazine-hit pop,
+    /// INVARIANT (maintained at every mutation of the class's `slots`/`counts`
+    /// (below: `count`) — `HeapCore::alloc`'s magazine-hit pop,
     /// `refill_magazine_slow`'s refill, `dealloc_own_thread_with_base`'s
     /// push/overflow-flush/compact, `alloc_batch`'s drain, `dealloc_batch`'s
     /// push, `flush_all_tcache`'s teardown): bits `>= count` are always 0,
@@ -373,53 +332,23 @@ pub(crate) struct PerClass {
     /// not one extra instruction on the magazine hot path (`alloc`'s own
     /// pop/push bodies are `cfg`-gated to skip every mask read/write below
     /// when the feature is off — see `HeapCore::alloc`'s magazine-hit arm).
-    /// F4: declared SECOND (before `slots`) so `#[repr(C)]` keeps it, too,
-    /// inside the same leading 8-byte region as `count`, ahead of the
-    /// pointer array.
     #[cfg(feature = "virgin-zero-skip")]
     pub(crate) virgin_mask: crate::alloc_core::VirginMask,
     /// G1-K7: `parked` bound the free path checks inline before the cold
     /// depot call — the floor `DEPOT_CAP[c]`, or above it while the class's
     /// overflow ring accepts; latched back to the floor when the overflow
     /// refuses (budget, OS) or its ring fills, until the overflow shrinks.
-    /// In the padding before `slots` (no size change).
     pub(crate) limit: u16,
-    /// This class's pointer stack. `slots[0..count as usize]` are valid.
-    /// F4: declared LAST so `#[repr(C)]` places it after the small fields —
-    /// `#[repr(C)]` still pads `slots` up to its own 8-byte alignment (no
-    /// change from before: the struct's overall alignment is `align_of::<
-    /// *mut u8>() == 8` either way), it just no longer reorders it to the
-    /// front.
-    pub(crate) slots: [*mut u8; TCACHE_CAP],
 }
 
-// F4 (task #496): pin the `#[repr(C)]` layout claim made in this struct's
-// doc comment with the same `const _: () = assert!(...)` pattern this file
-// already uses for `TCACHE_CAP <= 16` above. A field reorder or removal of
-// `#[repr(C)]` that changes these offsets fails the build. The assertions
-// pin field offsets, not one-line access or a measured performance benefit.
-//
-// R2-17 (docs/reviews/2026-09-22-120730-src-review-xa-round-2.md §R2-17): the `slots`-at-offset-8 premise is a 64-bit truth by virtue of the
-// crate-root R2-17 target gate in `src/lib.rs`, which rejects any
-// `alloc-core`-built (and therefore any allocator-feature) build on a
-// `target_pointer_width != 64` target outright — so `#[repr(C)]`'s padding of
-// the pointer array up to its own 8-byte alignment is only ever evaluated
-// where `*mut u8` really is 8 bytes wide (on a 32-bit ABI `slots` starts at
-// offset 4). The assert itself stays UNCONDITIONAL on purpose: if the
-// crate-root gate is ever removed or weakened, this pin must keep failing
-// loudly instead of silently admitting a 32-bit magazine layout that the
-// pinned 64-bit field-offset contract never covered.
+// F4 (task #496): the layout the doc comment above states.
 const _: () = assert!(
-    ::core::mem::offset_of!(PerClass, count) == 0,
-    "PerClass::count must sit at offset 0 (repr(C), declared first) for the documented magazine cache-line locality"
+    ::core::mem::offset_of!(PerClass, parked) == 0,
+    "PerClass::parked first"
 );
 const _: () = assert!(
-    ::core::mem::offset_of!(PerClass, parked) == 1,
-    "PerClass::parked must use the pad byte after count (offset 1)"
-);
-const _: () = assert!(
-    ::core::mem::offset_of!(PerClass, ovf) == 2 && ::core::mem::offset_of!(PerClass, marks) == 3,
-    "PerClass::ovf must follow parked (offset 2) for the refill gate's one load; marks at 3"
+    ::core::mem::offset_of!(PerClass, ovf) == 1 && ::core::mem::offset_of!(PerClass, marks) == 2,
+    "PerClass::ovf follows parked for the refill gate's one load; marks next"
 );
 #[cfg(all(
     feature = "virgin-zero-skip",
@@ -428,26 +357,12 @@ const _: () = assert!(
 const _: () = assert!(
     ::core::mem::offset_of!(PerClass, virgin_mask) == 4
         && ::core::mem::offset_of!(PerClass, limit) == 6,
-    "PerClass::virgin_mask at offset 4 and limit at 6 (repr(C), after the four u8 fields)"
+    "PerClass::virgin_mask at 4, limit at 6"
 );
 #[cfg(not(feature = "virgin-zero-skip"))]
 const _: () = assert!(
     ::core::mem::offset_of!(PerClass, limit) == 4,
-    "PerClass::limit (u16) must sit in the padding before slots (offset 4)"
-);
-// R2-17: this is the concrete pin the crate-root gate in `src/lib.rs` exists
-// to host — `slots` reaches offset 8 only on a 64-bit `repr(C)` ABI, and the
-// R2-17 target gate already rejects every 32-bit allocator build, so this
-// assert does not depend on the pointer width (see the F4 note above for the
-// full rationale,
-// docs/reviews/2026-09-22-120730-src-review-xa-round-2.md §R2-17).
-#[cfg(not(all(
-    feature = "virgin-zero-skip",
-    all(feature = "small-lane-batch", not(feature = "hardened"))
-)))]
-const _: () = assert!(
-    ::core::mem::offset_of!(PerClass, slots) == 8,
-    "PerClass::slots must start at offset 8 (repr(C), 8-byte-aligned pointer array placed after the small fields) for the documented magazine cache-line locality"
+    "PerClass::limit at 4"
 );
 #[cfg(all(
     feature = "virgin-zero-skip",
@@ -455,9 +370,8 @@ const _: () = assert!(
 ))]
 const _: () = assert!(
     ::core::mem::offset_of!(PerClass, virgin_mask) == 8
-        && ::core::mem::offset_of!(PerClass, limit) == 16
-        && ::core::mem::offset_of!(PerClass, slots) == 24,
-    "PerClass with a u64 virgin mask: mask at 8, limit at 16, slots at 24"
+        && ::core::mem::offset_of!(PerClass, limit) == 16,
+    "PerClass with a u64 virgin mask: mask at 8, limit at 16"
 );
 
 /// G1-K7: `PerClass::marks` bit — the class parked into its floor this epoch.
@@ -468,66 +382,76 @@ pub(crate) const MARK_FLOOR: u8 = 1;
 pub(crate) const MARK_TICK: u8 = 2;
 
 impl PerClass {
-    /// Construct an empty per-class magazine (count zero, all slots null).
+    /// The state of an empty class.
     const fn new() -> Self {
         Self {
-            count: 0,
             parked: 0,
             ovf: 0,
             marks: 0,
-            slots: [::core::ptr::null_mut(); TCACHE_CAP],
             #[cfg(feature = "virgin-zero-skip")]
             virgin_mask: 0,
             limit: 0,
-        }
-    }
-
-    /// Put a freed block into slot `at` as the new top of the magazine.
-    ///
-    /// A freed block was issued before, so it is not virgin, whatever bit the
-    /// slot's last block left: `alloc_zeroed` skips the zeroing of virgin blocks.
-    #[inline(always)]
-    pub(crate) fn push_at(&mut self, at: usize, block: *mut u8) {
-        // `at < TCACHE_CAP`: the mask changes nothing and drops the bounds check.
-        let at = at & (TCACHE_CAP - 1);
-        self.slots[at] = block;
-        self.count = (at + 1) as u8;
-        #[cfg(feature = "virgin-zero-skip")]
-        {
-            self.virgin_mask &= !virgin_bit(at);
         }
     }
 }
 
 /// Per-thread, per-class magazine cache.
 ///
-/// `classes[c].slots[0..classes[c].count as usize]` are valid free-block
-/// pointers of class `c`. The magazine is owner-private (single thread
+/// `slots[c][0..counts[c] as usize]` are valid free-block pointers of class
+/// `c`. The magazine is owner-private (single thread
 /// reads/writes it). No atomics, no locks.
+#[repr(C)]
 pub(crate) struct Tcache {
-    /// Per-class magazines: each entry bundles that class's depth counter
-    /// with its pointer stack (see [`PerClass`] for the cache-locality
-    /// rationale). (P3: the former `alloc_streak` companion array was
-    /// removed with the P7 bulk-mode bypass — see the module-level note.)
+    /// Magazine depth of every class (0..=`TCACHE_CAP`): one cache line for all.
+    pub(crate) counts: [u8; SMALL_CLASS_COUNT],
+    /// The colder per-class state.
     pub(crate) classes: [PerClass; SMALL_CLASS_COUNT],
+    /// `slots[c][0..counts[c]]` are the free blocks of class `c`. The stride is a
+    /// power of two, so the index is a shift.
+    pub(crate) slots: [[*mut u8; TCACHE_CAP]; SMALL_CLASS_COUNT],
 }
 
-// `small-lane-batch`: the per-class sizes `HeapCore`'s budget is built on.
-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-const _: () = assert!(
-    ::core::mem::size_of::<PerClass>()
-        == if cfg!(feature = "virgin-zero-skip") {
-            1048
-        } else {
-            1032
-        }
-);
+const _: () = assert!(::core::mem::offset_of!(Tcache, counts) == 0);
+const _: () = assert!(::core::mem::size_of::<[*mut u8; TCACHE_CAP]>().is_power_of_two());
 
 // A field added to `Tcache` must be written by `init_in`.
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-const _: fn(&Tcache) = |Tcache { classes: _ }| {};
+const _: fn(&Tcache) = |Tcache {
+                            counts: _,
+                            classes: _,
+                            slots: _,
+                        }| {};
 
 impl Tcache {
+    /// Class `c`'s cold state, depth and slots, borrowed apart.
+    #[inline(always)]
+    pub(crate) fn parts(
+        &mut self,
+        c: usize,
+    ) -> (&mut PerClass, &mut u8, &mut [*mut u8; TCACHE_CAP]) {
+        (
+            &mut self.classes[c],
+            &mut self.counts[c],
+            &mut self.slots[c],
+        )
+    }
+
+    /// Put a freed block of class `c` into slot `at` as the new top of the magazine.
+    ///
+    /// A freed block was issued before, so it is not virgin, whatever bit the
+    /// slot's last block left: `alloc_zeroed` skips the zeroing of virgin blocks.
+    #[inline(always)]
+    pub(crate) fn push_at(&mut self, c: usize, at: usize, block: *mut u8) {
+        // `at < TCACHE_CAP`: the mask changes nothing and drops the bounds check.
+        let at = at & (TCACHE_CAP - 1);
+        self.slots[c][at] = block;
+        self.counts[c] = (at + 1) as u8;
+        #[cfg(feature = "virgin-zero-skip")]
+        {
+            self.classes[c].virgin_mask &= !virgin_bit(at);
+        }
+    }
+
     /// Write an empty magazine at `dst` one class at a time: `Self` is too
     /// large to build on the stack here.
     ///
@@ -537,6 +461,12 @@ impl Tcache {
     #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
     #[allow(unsafe_code)]
     pub(crate) unsafe fn init_in(dst: *mut Self) {
+        // SAFETY: the caller gives writable storage; zero is a valid depth and a
+        // null slot.
+        unsafe {
+            ::core::ptr::addr_of_mut!((*dst).counts).write_bytes(0, 1);
+            ::core::ptr::addr_of_mut!((*dst).slots).write_bytes(0, 1);
+        }
         // SAFETY: the caller gives writable storage for `Self`; this only
         // computes the address of its `classes` array.
         let classes = unsafe { ::core::ptr::addr_of_mut!((*dst).classes) }.cast::<PerClass>();
@@ -584,6 +514,10 @@ impl Tcache {
             classes[c].limit = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as u16;
             c += 1;
         }
-        Self { classes }
+        Self {
+            counts: [0; SMALL_CLASS_COUNT],
+            classes,
+            slots: [[::core::ptr::null_mut(); TCACHE_CAP]; SMALL_CLASS_COUNT],
+        }
     }
 }

@@ -26,7 +26,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use sefer_alloc::alloc_core::{AllocCore, SegmentHashHarness};
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapLease, HeapRegistry};
-use sefer_alloc::CachedPayloadDecommit;
+use sefer_alloc::{CachedPayloadDecommit, SegmentLayout};
 
 const SEGMENT: usize = 4 * 1024 * 1024;
 
@@ -360,4 +360,76 @@ fn released_segments_leave_no_bank_entry() {
         assert_eq!(heap.alloc(layout(SIZE)), p);
     }
     release(heap, again.into_values().flatten(), SIZE);
+}
+
+const SMALL_END: usize = SegmentLayout::SMALL_META_END;
+const FIRST_END: usize = SegmentLayout::PRIMORDIAL_META_END;
+
+/// The lookup accepts exactly the payload of a banked Small segment. Red if the
+/// window starts in the metadata, ends early or late, matches an empty slot or a
+/// segment 1024 apart, or survives removal.
+#[test]
+fn small_payload_edges() {
+    let _guard = serial();
+    let mut table = SegmentHashHarness::new();
+    let segment = Layout::from_size_align(SEGMENT, SEGMENT).unwrap();
+    // SAFETY: nonzero size.
+    let a = unsafe { std::alloc::alloc(segment) };
+    assert!(!a.is_null());
+    let base = a.addr();
+    let first = base + SMALL_END;
+
+    for addr in [0, base, first, base + SEGMENT - 1] {
+        assert_eq!(table.lane_payload(addr), None, "empty slot, {addr:#x}");
+    }
+    table.bank_fill_for_test(a);
+    let payload = Some(a.wrapping_add(SMALL_END));
+    assert_eq!(table.lane_payload(first - 1), None, "last metadata byte");
+    assert_eq!(table.lane_payload(base), None);
+    assert_eq!(table.lane_payload(first), payload);
+    assert_eq!(table.lane_payload(base + SEGMENT - 1), payload);
+    assert_eq!(table.lane_payload(base + SEGMENT), None, "next segment");
+    assert_eq!(table.lane_payload(first + SEGMENT), None);
+    assert_eq!(table.lane_payload(first + 1024 * SEGMENT), None);
+    assert_eq!(table.lane_payload(0), None);
+    table.remove(a);
+    for addr in [first, base + SEGMENT - 1] {
+        assert_eq!(table.lane_payload(addr), None, "left the table");
+    }
+    // SAFETY: allocated above with this layout.
+    unsafe { std::alloc::dealloc(a, segment) };
+}
+
+/// The primordial slot is written by the bootstrap with its own, longer metadata
+/// area. Red if it holds the Small payload start.
+#[test]
+fn primordial_payload_edges() {
+    const { assert!(SMALL_END < FIRST_END) };
+    let _guard = serial();
+    let mut held = Vec::new();
+    let mut lease = loop {
+        let mut candidate = lease();
+        if candidate.core().dbg_table_count() == 1 {
+            break candidate;
+        }
+        held.push(candidate);
+        assert!(held.len() < 64, "no heap with only its primordial segment");
+    };
+    let heap = lease.core();
+    let p = heap.alloc(layout(64));
+    assert!(!p.is_null());
+    assert_eq!(heap.dbg_kind_at_tag(p), 0, "must exercise Primordial");
+    let base = base_of(p);
+    let first = base + FIRST_END;
+    assert_eq!(heap.dbg_own_bank_payload(base + SMALL_END), None);
+    assert_eq!(heap.dbg_own_bank_payload(first - 1), None);
+    assert_eq!(heap.dbg_own_bank_payload(first), Some(first));
+    assert_eq!(
+        heap.dbg_own_bank_payload(base + SEGMENT - 1),
+        Some(first),
+        "last payload byte"
+    );
+    assert_eq!(heap.dbg_own_bank_payload(base + SEGMENT), None);
+    assert_eq!(heap.dbg_own_bank_payload(0), None);
+    release(heap, [p], 64);
 }

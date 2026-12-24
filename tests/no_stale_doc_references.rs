@@ -604,24 +604,10 @@ fn parse_perclass_prose_offset(region: &str, field: &str, all_fields: &[&str]) -
 /// offsets and its compile-time `offset_of!` const-asserts.
 /// (R34-22/task #541, bench-review finding P3 item 6.)
 ///
-/// `PerClass`'s struct doc comment spells out the `#[repr(C)]` field layout
-/// in prose ("`count` at offset 0, `virgin_mask` (when present) at offset 2,
-/// `slots` ... starting at offset 8"). Those prose numbers are load-bearing
-/// documentation of the magazine cache-line locality claim, but they are
-/// hand-typed and silently disagree with the const-asserts that actually pin
-/// the layout if someone edits one without the other. This was the exact
-/// R34-22 finding: the prose said `virgin_mask` "at offset 1" while the
-/// `offset_of!(PerClass, virgin_mask) == 2` const-assert (with its "1 pad
-/// byte after u8 count" rationale) said 2 — the assert is the source of
-/// truth (compile-time checked) and the prose was stale. This test parses
-/// each `offset_of!(PerClass, <field>) == N` const-assert and asserts the
-/// struct's doc prose mentions the SAME N for that field, so a future
-/// prose/assert drift fails CI at the source rather than being discovered by
-/// a human reviewer.
-///
-/// `virgin_mask` (the field that actually drifted) is the motivating case;
-/// `count`/`slots` are the sibling claims in the same prose sentence and
-/// fall under the same drift class, so they are pinned too at no extra cost.
+/// `PerClass`'s struct doc comment spells out the `#[repr(C)]` field layout in
+/// prose; hand-typed numbers can silently disagree with the const-asserts
+/// (the R34-22 finding). This test checks that the prose states the SAME offset
+/// as each `offset_of!(PerClass, <field>) == N` assert.
 ///
 /// Doc-only guard: reads source text, never links the crate, so it runs in
 /// every feature configuration (the `#[cfg(feature = "virgin-zero-skip")]` on
@@ -637,14 +623,14 @@ fn perclass_doc_offsets_match_const_asserts() {
 
     // The three fields whose offsets are both prose-documented AND pinned by a
     // const-assert in the same file.
-    let fields: &[&str] = &["count", "virgin_mask", "slots"];
+    let fields: &[&str] = &["parked", "virgin_mask", "limit"];
 
     // Extract the F4 prose region that lists the offsets as one sentence,
     // bounded by the anchors that introduce and close it. If either anchor
     // moved, the layout paragraph was rewritten and this test's anchors need
     // updating — fail loudly rather than silently passing on an empty region.
-    let start_anchor = "fixes the field order to declaration order";
-    let end_anchor = "see the `offset_of!` const-asserts";
+    let start_anchor = "`#[repr(C)]` keeps declaration order";
+    let end_anchor = "See the `offset_of!` const-asserts";
     let region = text.find(start_anchor).and_then(|s| {
         let after_s = s + start_anchor.len();
         text[after_s..]

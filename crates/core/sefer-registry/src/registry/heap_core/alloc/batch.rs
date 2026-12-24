@@ -97,12 +97,12 @@ impl HeapCore {
         // Keep residency bits set through the guarded refill; clear the
         // drained blocks after it completes, before issuing pointers.
         while filled < want {
-            let cnt = self.tcache.classes[c].count as usize;
+            let cnt = self.tcache.counts[c] as usize;
             if cnt == 0 {
                 break;
             }
             let new_cnt = cnt - 1;
-            self.tcache.classes[c].count = new_cnt as u8;
+            self.tcache.counts[c] = new_cnt as u8;
             // R13-3 (task #273): clear the popped slot's virgin bit — same
             // "bits >= count are 0" invariant the scalar `alloc` magazine-hit
             // arm maintains, and load-bearing here: this drained block is
@@ -123,7 +123,7 @@ impl HeapCore {
                     Ordering::Relaxed,
                 );
             }
-            let issued = self.tcache.classes[c].slots[new_cnt];
+            let issued = self.tcache.slots[c][new_cnt];
             out[filled] = issued;
             filled += 1;
         }
@@ -289,7 +289,7 @@ impl HeapCore {
         // Pop the top, leave n-1 in the magazine. (Task #2002: the refill
         // tail is state-byte / count bookkeeping only — no stamp pass.)
         let new_cnt = n - 1;
-        self.tcache.classes[c].count = new_cnt as u8;
+        self.tcache.counts[c] = new_cnt as u8;
         // S1 (B4-M): the n-1 blocks REMAINING in the magazine were committed
         // MAG directly by the substrate refill (`refill_class_bump_state_internal`
         // → drain/carve `issue_state`), so this tail no longer scans
@@ -298,7 +298,7 @@ impl HeapCore {
         // `set_state`, class bits already correct per И1). Reclaim rejects MAG
         // blocks (same deferred-clear discipline as `alloc_batch`), so the
         // parked blocks are safe in flight between drain and park.
-        let issued = self.tcache.classes[c].slots[new_cnt];
+        let issued = self.tcache.slots[c][new_cnt];
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
         self.prefetch_next_issue(c, new_cnt);
         let base = os::segment_base_of_ptr(issued);
@@ -329,7 +329,7 @@ impl HeapCore {
     #[cfg(feature = "fastbin")]
     #[inline(always)]
     pub(super) fn refill_magazine_slots(&mut self, c: usize, want: usize) -> usize {
-        let cur = &mut self.tcache.classes[c];
+        let cur = &mut self.tcache.slots[c];
         // SAFETY (P2.2): the MAG arm of
         // `refill_class_bump_state_internal`'s contract is upheld exactly:
         // `issue_state` is `StateByte::MAG`; every filled slot stays
@@ -344,7 +344,7 @@ impl HeapCore {
         unsafe {
             self.core.refill_class_bump_state_internal(
                 c,
-                &mut cur.slots[0..want],
+                &mut cur[0..want],
                 crate::alloc_core::state_byte::StateByte::MAG,
             )
         }

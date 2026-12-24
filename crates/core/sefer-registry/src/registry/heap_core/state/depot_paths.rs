@@ -111,11 +111,11 @@ impl HeapCore {
         let Some(depot) = self.depot.as_deref_mut() else {
             return false;
         };
-        let class = &mut self.tcache.classes[c];
-        if class.count as usize != full_depth(c) {
+        let (class, count, slots) = self.tcache.parts(c);
+        if *count as usize != full_depth(c) {
             return false;
         }
-        if !depot.depot_park(c, &mut class.parked, xfer(&class.slots)) {
+        if !depot.depot_park(c, &mut class.parked, xfer(slots)) {
             #[cfg(feature = "alloc-decommit")]
             return self.park_overflow(c);
             #[cfg(not(feature = "alloc-decommit"))]
@@ -131,7 +131,7 @@ impl HeapCore {
         }
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
         {
-            class.count = keep_newest(&mut class.slots, c) as u8;
+            *count = keep_newest(slots, c) as u8;
         }
         true
     }
@@ -150,11 +150,10 @@ impl HeapCore {
         let Some(depot) = self.depot.as_deref_mut() else {
             return false;
         };
-        let class = &mut self.tcache.classes[c];
-        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
-        {
+        let (class, count, slots) = self.tcache.parts(c);
+        if *count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(slots)) {
             #[cfg(feature = "alloc-decommit")]
-            if class.count == 0 {
+            if *count == 0 {
                 return self.reload_overflow(c);
             }
             return false;
@@ -163,7 +162,7 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
-        class.count = XFER_CAP as u8;
+        *count = XFER_CAP as u8;
         true
     }
 
@@ -179,11 +178,10 @@ impl HeapCore {
         let Some(depot) = self.depot.as_deref_mut() else {
             return false;
         };
-        let class = &mut self.tcache.classes[c];
-        if class.count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
-        {
+        let (class, count, slots) = self.tcache.parts(c);
+        if *count != 0 || !depot.depot_reload(c, &mut class.parked, xfer_mut(slots)) {
             #[cfg(feature = "alloc-decommit")]
-            if class.count == 0 {
+            if *count == 0 {
                 return self.reload_overflow_tick(c);
             }
             return false;
@@ -192,7 +190,7 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
-        class.count = XFER_CAP as u8;
+        *count = XFER_CAP as u8;
         true
     }
 
@@ -212,11 +210,11 @@ impl HeapCore {
             return false;
         };
         let ovf = &mut depot.ovf;
-        let class = &mut self.tcache.classes[c];
+        let (class, count, slots) = self.tcache.parts(c);
         debug_assert_eq!(class.parked, DEPOT_K[c], "the floor fills first");
-        debug_assert_eq!(class.count as usize, full_depth(c));
+        debug_assert_eq!(*count as usize, full_depth(c));
         let n = ovf.len(c);
-        if budget == 0 || !ovf.park(c, n, xfer(&class.slots), budget) {
+        if budget == 0 || !ovf.park(c, n, xfer(slots), budget) {
             class.limit = class.parked as u16;
             ovf.starve(c);
             return false;
@@ -226,7 +224,7 @@ impl HeapCore {
             class.limit = class.parked as u16;
             ovf.starve(c);
         }
-        class.count = keep_newest(&mut class.slots, c) as u8;
+        *count = keep_newest(slots, c) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
             class.virgin_mask = 0;
@@ -260,23 +258,20 @@ impl HeapCore {
             return false;
         };
         let ovf = &mut depot.ovf;
-        let class = &mut self.tcache.classes[c];
+        let (class, count, slots) = self.tcache.parts(c);
         let n = ovf.len(c);
         if n == 0 {
             class.ovf = 0;
             return false;
         }
-        debug_assert!(
-            class.parked == 0 && class.count == 0,
-            "the floor empties first"
-        );
-        ovf.reload(c, n, xfer_mut(&mut class.slots));
+        debug_assert!(class.parked == 0 && *count == 0, "the floor empties first");
+        ovf.reload(c, n, xfer_mut(slots));
         class.ovf = (n > 1) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
             class.virgin_mask = 0;
         }
-        class.count = XFER_CAP as u8;
+        *count = XFER_CAP as u8;
         let ingress = ovf.ingress_due();
         let ready = ovf.take_unstarved(budget);
         if ready != 0 {

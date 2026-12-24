@@ -169,13 +169,13 @@ impl HeapCore {
             // ownership BEFORE reaching `dealloc_own_thread`/the magazine).
             {
                 if let Some(c) = class {
-                    let cnt = self.tcache.classes[c].count as usize;
+                    let cnt = self.tcache.counts[c] as usize;
                     if cnt > 0 {
                         // Magazine hit: pop from the top of the stack.
                         // No owner bookkeeping: routing goes through terminal
                         // descriptors, not the header `owner_state`.
                         let new_cnt = cnt - 1;
-                        self.tcache.classes[c].count = new_cnt as u8;
+                        self.tcache.counts[c] = new_cnt as u8;
                         // Э5 (task #145): load+store instead of `fetch_add` — no
                         // `lock xadd` on the churn hot path. SOUND because this
                         // thread is the SOLE WRITER of ITS OWN counter: it is a
@@ -217,7 +217,7 @@ impl HeapCore {
                             );
                         }
                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
-                        let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+                        let issued = self.tcache.slots[c][new_cnt & (TCACHE_CAP - 1)];
                         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
                         self.prefetch_next_issue(c, new_cnt);
                         // R13-3 (task #273): clear this slot's virgin bit on
@@ -370,10 +370,10 @@ impl HeapCore {
     #[cfg(all(feature = "fastbin", feature = "virgin-zero-skip"))]
     #[inline]
     fn alloc_small_zeroed_via_magazine(&mut self, c: usize) -> (*mut u8, bool) {
-        let cnt = self.tcache.classes[c].count as usize;
+        let cnt = self.tcache.counts[c] as usize;
         if cnt > 0 {
             let new_cnt = cnt - 1;
-            self.tcache.classes[c].count = new_cnt as u8;
+            self.tcache.counts[c] = new_cnt as u8;
             #[cfg(feature = "alloc-stats")]
             if let Some(hits) = self.tcache_hits {
                 hits.store(
@@ -382,7 +382,7 @@ impl HeapCore {
                 );
             }
             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
-            let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
+            let issued = self.tcache.slots[c][new_cnt & (TCACHE_CAP - 1)];
             #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
             self.prefetch_next_issue(c, new_cnt);
             // Read the slot's virgin bit BEFORE clearing it (this pop is the
@@ -459,7 +459,7 @@ impl HeapCore {
         let want = refill_want(c);
         let mut virgin_mask: crate::alloc_core::VirginMask = 0;
         let n = self.refill_with_large_rescue(|heap| {
-            let cur = &mut heap.tcache.classes[c];
+            let cur = &mut heap.tcache.slots[c];
             // SAFETY (P2.2): the MAG arm of
             // `refill_class_bump_virgin_state_internal`'s contract is upheld
             // exactly: `issue_state` is `StateByte::MAG`; every filled slot
@@ -474,7 +474,7 @@ impl HeapCore {
             unsafe {
                 heap.core.refill_class_bump_virgin_state_internal(
                     c,
-                    &mut cur.slots[0..want],
+                    &mut cur[0..want],
                     &mut virgin_mask,
                     crate::alloc_core::state_byte::StateByte::MAG,
                 )
@@ -690,17 +690,17 @@ impl HeapCore {
         use crate::registry::heap_core::state::tcache::xfer_mut;
         if parks_magazines(c) {
             if let Some(depot) = self.depot.as_deref_mut() {
-                let class = &mut self.tcache.classes[c];
-                debug_assert_eq!(class.count, 0, "a miss finds the magazine empty");
+                let (class, count, slots) = self.tcache.parts(c);
+                debug_assert_eq!(*count, 0, "a miss finds the magazine empty");
                 let reloaded = if class.parked != 0 {
-                    depot.depot_reload(c, &mut class.parked, xfer_mut(&mut class.slots))
+                    depot.depot_reload(c, &mut class.parked, xfer_mut(slots))
                 } else {
                     // `depot_may_reload`'s overflow hint, then the ring's
                     // steady case.
                     #[cfg(feature = "alloc-decommit")]
                     {
                         class.ovf != 0
-                            && match depot.ovf.reload_simple(c, xfer_mut(&mut class.slots)) {
+                            && match depot.ovf.reload_simple(c, xfer_mut(slots)) {
                                 Some(more) => {
                                     class.ovf = more as u8;
                                     true

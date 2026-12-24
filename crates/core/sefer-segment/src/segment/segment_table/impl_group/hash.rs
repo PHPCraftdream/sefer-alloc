@@ -2,7 +2,7 @@
 // (cross-crate re-exports), so the in-crate dead-code lint is a false positive.
 #![allow(dead_code)]
 #[cfg(feature = "free-lane-own-bank")]
-use super::OWN_BANK_TAG;
+use super::OWN_BANK_BIAS;
 // A child of this module, so it sees the table's private fields.
 #[cfg(feature = "large-region")]
 #[path = "routing/register_run.rs"]
@@ -191,19 +191,34 @@ impl SegmentTable {
     }
 
     /// `free-lane-own-bank`: the root of the Small/Primordial segment at segment
-    /// base address `key`, or `None`. A slot is that root advanced to the last
-    /// byte of its segment, so one compare decides, an empty (null) slot matches
-    /// nothing, and the root keeps the provenance it was registered with.
+    /// base address `key`, or `None`. The root keeps the provenance it was
+    /// registered with.
     #[cfg(feature = "free-lane-own-bank")]
     #[inline(always)]
     pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
-        let last = crate::alloc_core::node::Node::read_struct::<*mut u8>(
+        let first = crate::alloc_core::node::Node::read_struct::<*mut u8>(
             self.bank_slot_ptr(Self::bank_index_of(key)),
+        )
+        .wrapping_sub(OWN_BANK_BIAS);
+        let root = first.wrapping_sub(first.addr() & (OWN_BANK_BIAS - 1));
+        (root.addr() == key).then_some(root)
+    }
+
+    /// `free-lane-own-bank`: the first payload byte of the own Small/Primordial
+    /// segment that holds `addr`, or `None` when `addr` is not in the payload of one.
+    ///
+    /// The segment after a banked one has another slot, so the one compare also
+    /// excludes it. An empty (zero) slot matches no user address.
+    #[cfg(feature = "free-lane-own-bank")]
+    #[inline(always)]
+    pub fn own_bank_payload(&self, addr: usize) -> Option<*mut u8> {
+        let stored = crate::alloc_core::node::Node::read_struct::<*mut u8>(
+            self.bank_slot_ptr(Self::bank_index_of(addr)),
         );
-        if last.addr() != key | OWN_BANK_TAG {
+        if addr.wrapping_sub(stored.addr()) < OWN_BANK_BIAS.wrapping_neg() {
             return None;
         }
-        Some(last.wrapping_sub(OWN_BANK_TAG))
+        Some(stored.wrapping_sub(OWN_BANK_BIAS))
     }
 
     /// Exact-base lookup: `own_bank_root`, refusing a key that is not a base.
@@ -240,7 +255,7 @@ impl SegmentTable {
         debug_assert_eq!(root.addr(), key);
         crate::alloc_core::node::Node::write_struct::<*mut u8>(
             self.bank_slot_ptr(Self::bank_index_of(key)),
-            root.wrapping_add(OWN_BANK_TAG),
+            root.wrapping_add(crate::segment_header::Layout::small_meta_end() + OWN_BANK_BIAS),
         );
     }
 
@@ -250,9 +265,7 @@ impl SegmentTable {
     #[inline]
     pub(super) fn bank_clear(&mut self, base: *mut u8) {
         let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
-        if crate::alloc_core::node::Node::read_struct::<*mut u8>(slot)
-            == base.wrapping_add(OWN_BANK_TAG)
-        {
+        if self.own_bank_root(base.addr()).is_some() {
             crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, core::ptr::null_mut());
         }
     }
