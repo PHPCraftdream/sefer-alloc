@@ -2021,7 +2021,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **616 integration test files**
+needs its acceptance run. The present tree contains **617 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **114 example binaries**, **35 benches**, and **30 root Loom models**
