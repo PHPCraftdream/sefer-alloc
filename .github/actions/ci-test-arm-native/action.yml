@@ -12,5 +12,5 @@ runs:
       shell: bash
     - name: allocator and cross-thread tests (production-fast)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --features "production-fast internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_installed --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl3_xthread_remote_free_reuse_small_classes --test nl7_safe_large_realloc_integrity --test race_repro --test race_norecycle --test remote_fanin --test small_lane_batch --test heap_core_depot
+      run: cargo test --locked --features "production-fast internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_installed --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl3_xthread_remote_free_reuse_small_classes --test nl7_safe_large_realloc_integrity --test race_repro --test race_norecycle --test remote_fanin --test small_lane_batch --test heap_core_depot --test tcache_heads
       shell: bash

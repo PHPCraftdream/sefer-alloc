@@ -29,9 +29,9 @@
 //! ## Why sizes are computed, not hardcoded (lesson from task #277)
 //!
 //! Hardcoding "260 KiB" would silently stop being Large under
-//! `--all-features` (`medium-classes-wide` raises `SMALL_MAX` to ~1.75 MiB
+//! `--all-features` (`medium-classes` raises `SMALL_MAX` to ~1 MiB
 //! -- confirmed by direct run: `dbg_small_class_count()`/`dbg_block_size()`
-//! give small_max ≈ 252.69 KiB under `production` alone, ≈ 1792.00 KiB
+//! give small_max ≈ 252.69 KiB under `production` alone, ≈ 1024.00 KiB
 //! under `--all-features`). This harness reads the CURRENT build's
 //! `small_max` at runtime and picks its size ladder strictly above it, so
 //! "these are Large objects" is true in whichever feature combination the

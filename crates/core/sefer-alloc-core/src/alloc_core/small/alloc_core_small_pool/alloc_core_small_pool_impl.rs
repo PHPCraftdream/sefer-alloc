@@ -163,7 +163,7 @@ impl AllocCore {
     /// takes a genuinely fresh OS segment — the pool is a free-list reserve, not
     /// a carve reserve.)
     ///
-    /// This holds identically under `alloc-lazy-commit` (R8-10, task #223):
+    /// This holds identically under lazy commit (R8-10, task #223):
     /// pool admission NEVER decommits or resets metadata, on either the eager
     /// or the lazy-commit path. A prior design (B3, R7 Workstream B) had the
     /// lazy-commit leg decommit the payload above the initial lazy chunk and
@@ -238,7 +238,7 @@ impl AllocCore {
         #[cfg(not(feature = "small-pool-adaptive"))]
         if self.pooled_count < self.pool_cap {
             // R8-10 (task #223): pool admission never decommits or resets
-            // metadata, identically on the eager and `alloc-lazy-commit`
+            // metadata, identically on the eager and lazy-commit
             // paths. The segment stays fully committed (or, under lazy-commit,
             // as committed as it was the instant it emptied) with free lists
             // intact, and reuse happens via `find_segment_with_free`'s
@@ -256,7 +256,7 @@ impl AllocCore {
         #[cfg(feature = "small-pool-adaptive")]
         if self.pooled_count < adaptive_admission_cap {
             // R8-10 (task #223): pool admission never decommits or resets
-            // metadata, identically on the eager and `alloc-lazy-commit`
+            // metadata, identically on the eager and lazy-commit
             // paths. The segment stays fully committed (or, under lazy-commit,
             // as committed as it was the instant it emptied) with free lists
             // intact, and reuse happens via `find_segment_with_free`'s

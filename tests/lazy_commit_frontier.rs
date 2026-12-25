@@ -1,7 +1,7 @@
 //! B1 (R7 Workstream B): tests for the `committed_payload_end` frontier and
 //! the lazy fresh-segment reservation path.
 //!
-//! Feature-gated: `alloc-lazy-commit` (which implies `alloc-core`).
+//! Feature-gated: both lazy-commit features (which implies `alloc-core`).
 //! All tests verify:
 //!   - The frontier is set correctly at segment creation (lazy vs eager).
 //!   - The header layout / size asserts hold (feature-OFF unchanged;
@@ -10,7 +10,7 @@
 //!     is committed and writable) and does NOT fault.
 //!   - Feature-OFF: `committed_payload_end == SEGMENT` (the entire payload).
 //!   - `numa-aware` (any platform): `SEGMENT` (NUMA reservations stay eager).
-//!   - R8-5 (task #218): `alloc-lazy-commit` AND NOT `numa-aware`:
+//!   - R8-5 (task #218): both lazy-commit features AND NOT `numa-aware`:
 //!     - real Windows (not miri): `meta_end + LAZY_FIRST_CHUNK` (genuine
 //!       partial commit — the only platform where `reserve_aligned_lazy`
 //!       does a real 2-phase reserve+commit-prefix);
@@ -24,12 +24,16 @@
 //!       removed (every carve past the artificial frontier used to run a
 //!       no-op `commit_pages` + bump an atomic counter for zero benefit).
 
-#![cfg(all(feature = "alloc-lazy-commit", feature = "internals"))]
+#![cfg(all(
+    feature = "primordial-lazy-commit",
+    feature = "small-segment-lazy-commit",
+    feature = "internals"
+))]
 // Under `numa-aware`, OR on Unix/miri (where R8-5 made the frontier eager —
 // `SEGMENT`), the lazy-arm cfg branches in the tests below compile out and
 // leave their bindings (`prim_payload_start`, `payload_start`, etc.) unused.
 // The only leg that actually exercises those bindings is real Windows (not
-// miri) with `alloc-lazy-commit` ON and `numa-aware` OFF — i.e. the negation
+// miri) with both lazy-commit features ON and `numa-aware` OFF — i.e. the negation
 // of this predicate. Silence the lint family on every other leg.
 #![cfg_attr(
     any(not(windows), miri, feature = "numa-aware"),
@@ -274,7 +278,7 @@ fn header_layout_asserts_hold() {
 }
 
 // ── numa-aware equivalence ─────────────────────────────────────────────────
-// (This test runs ONLY when `alloc-lazy-commit` is ON. R7-B6: the primordial
+// (This test runs ONLY when both lazy-commit features are ON. R7-B6: the primordial
 // is no longer unconditionally eager — see `primordial_frontier_is_correct`
 // below for its general rule. This test isolates the ONE case that still IS
 // unconditionally eager: `numa-aware`, where every segment — primordial
@@ -298,7 +302,7 @@ fn eager_segment_has_full_span_frontier() {
 /// The primordial segment's `committed_payload_end` frontier follows the
 /// SAME 3-way lazy-vs-eager rule (R8-5, task #218) as an ordinary fresh
 /// small segment (see `fresh_small_segment_frontier_is_correct` above):
-///   - Genuine Windows-lazy (`alloc-lazy-commit` AND NOT `numa-aware` AND
+///   - Genuine Windows-lazy (both lazy-commit features AND NOT `numa-aware` AND
 ///     Windows-not-miri): `payload_start + LAZY_FIRST_CHUNK`, where
 ///     `payload_start` is the primordial's (larger) `primordial_meta_end()`,
 ///     not the ordinary small segment's `small_meta_end()`.

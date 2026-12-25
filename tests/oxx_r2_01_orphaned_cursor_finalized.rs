@@ -68,7 +68,7 @@
 //! below see identical per-call segment-base transitions on both paths).
 //! `OTHER_BYTES` (250 000 B) is a strictly larger, strictly distinct small
 //! size class under every size-class table this crate ships (default,
-//! `medium-classes`, `medium-classes-wide` all place `SMALL_MAX` well above
+//! `medium-classes` both place `SMALL_MAX` well above
 //! it), so it never reclassifies as Large and never shares a free list with
 //! `FILL_BYTES`.
 //!

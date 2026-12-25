@@ -209,11 +209,11 @@ pub struct HeapCore {
 // silently red. Enumerating "which features are experimental" by name is
 // inherently fragile — the fix missed exactly one shipping feature and broke
 // CI. Fixed structurally instead: raised the budget to cover the measured
-// maximum of every composition this crate can currently build
+// maximum of every composition this crate could build then
 // (`--all-features`, the union of every feature this crate has, 8840 B,
 // confirmed the largest of every composition tried: plain `production`=7576
 // B, `production medium-classes`=8408 B, `production medium-classes
-// numa-aware`=8416 B, `production medium-classes-wide numa-aware`=8832 B,
+// numa-aware`=8416 B,
 // `--all-features`=8840 B) plus real headroom, and REMOVED the exclusion
 // `#[cfg]` entirely — the assert below is now unconditional. Precision note
 // (F6 of `docs/reviews/2026-08-05-hs-new-waves-release-readonly-review.md`):
@@ -268,7 +268,7 @@ const DENSE_GATE_BYTES: usize = if cfg!(feature = "dense-large-huge") {
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 // `small-lane-batch`: the budget above plus exactly the magazine's growth over
-// its 16-slot form (136 B per class). Never build one on the stack here: see
+// its 16-slot form without `heads` (136 B per class). Never build one on the stack here: see
 // `init_in_place`.
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: () = assert!(

@@ -57,7 +57,7 @@ function markdown(result, label) {
 
 function selfTest() {
   const observed = [
-    '##[group]running `cargo check --no-default-features --features lazy-commit-fault-injection,medium-classes-wide` on sefer-alloc (204/390)',
+    '##[group]running `cargo check --no-default-features --features lazy-commit-fault-injection,medium-classes` on sefer-alloc (204/390)',
     '    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.59s',
     '##[group]running `cargo check --no-default-features --features numa-aware` on sefer-alloc (205/390)',
     'error[E0433]: cannot find type `SegmentMeta` in this scope',

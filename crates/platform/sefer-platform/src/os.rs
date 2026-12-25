@@ -448,7 +448,7 @@ impl Segment {
     /// reservations must not be disturbed by the lazy path) — see that call
     /// site's doc for the full rationale. Gating the definition here too
     /// (rather than leaving it reachable-but-uncalled) keeps `--all-features`
-    /// (which enables `numa-aware` alongside `alloc-lazy-commit`) free of a
+    /// (which enables `numa-aware` alongside the lazy-commit features) free of a
     /// dead-code warning.
     ///
     /// R12-9 (task #260): gated on `primordial-lazy-commit` specifically —

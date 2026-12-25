@@ -411,7 +411,7 @@ pub struct SegmentHeader {
     pub pool_prev: *mut u8,
     /// B1 (R7 Workstream B): the owner-only, page-aligned frontier recording
     /// how far the payload has been committed. On the lazy-commit path
-    /// (feature `alloc-lazy-commit`, Windows, not `numa-aware`) a fresh small
+    /// (features `*-lazy-commit`, Windows, not `numa-aware`) a fresh small
     /// segment starts with only a small initial chunk committed; the rest is
     /// reserved-but-uncommitted. `committed_payload_end` records the byte
     /// offset (from the segment base) up to which pages are committed. B2
@@ -426,9 +426,8 @@ pub struct SegmentHeader {
     /// `SegmentHeader` is identical regardless of feature config (same
     /// discipline as `live_count`/`node_id`). The field is
     /// READ and WRITTEN only under `#[cfg(any(feature = "primordial-lazy-commit",
-    /// feature = "small-segment-lazy-commit"))]` (R12-9, task #260: the split
-    /// sibling features of the former single `alloc-lazy-commit`, which is now
-    /// a pure alias for "both together" — see the `Cargo.toml` doc); without
+    /// feature = "small-segment-lazy-commit"))]` (R12-9, task #260 — see the
+    /// `Cargo.toml` doc); without
     /// either sub-feature it is inert dead data (lint silenced below). Adding
     /// this 8-byte field grows `size_of::<SegmentHeader>()` from 120 to 128,
     /// but `Layout::page_map_off()` (`align_up(128, 4096)`) remains 4096, so

@@ -849,7 +849,7 @@ split the same day.)
     - **Next trigger:** obtain fresh HS confirmation of the final remediation, and explicitly dispatch `tis-weak-memory-wallclock-gate` on native arm64 for item 61 `store_elided` and item 62 link-ordering timing. These are the only remaining HS-confirmation and hardware gates; natural-workload output remains a path/counter oracle, never timing evidence.
     - **Evidence:** the run-25 report and `6ed4a40`; first-wave closure commits `21fc146`, `9215cba`, `1b5ce46`; second-wave closure commits `b67c550`, `3509ee6`, `77fafc3`; third-wave closure commits `0a33c7c`, `71182f8`, `4a41001`, and `1cc7291`; final P4 documentation commits `3d044ed` and `5549e8d`; current codegen artifact `1fff43a`; `docs/perf/TIS_LINK_ORDERING_WEAK_CAS_GATE.md`; and `docs/perf/OPEN_ITEMS.md` items 61-63. The current receipts contain no ARM wall-clock evidence.
 
-234. **[T] Additive features (`exact-object-proto`, `virgin-zero-skip`, `hardened`, `bench-internals`) can be enabled by any dependency and change the global allocator.** (Filed 2026-10-15, round-6 src review.)
+234. **[T] Additive features (`virgin-zero-skip`, `hardened`, `bench-internals`) can be enabled by any dependency and change the global allocator.** (Filed 2026-10-15, round-6 src review.)
 
     > **Current state**
     > - **Status:** OPEN — tracked; queued as round-6 task R6-T56 (docs/agent_reviews_round6/SUMMARY.md).

@@ -571,7 +571,7 @@ impl AllocCore {
     /// that was only ever measured safe under one feature combination — a
     /// class whose per-segment block density varies sharply across the
     /// feature matrix (e.g. `SegmentLayout::SMALL_MAX`, which is one block
-    /// per segment under `medium-classes-wide` vs. ~16 under `production`)
+    /// per segment under `medium-classes` vs. ~16 under `production`)
     /// can silently overflow this cap when the same literal count is reused
     /// under a denser feature combination it was never tuned for.
     #[doc(hidden)]

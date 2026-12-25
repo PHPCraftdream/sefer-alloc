@@ -33,7 +33,8 @@ const CORE: [usize; 28] = [
     1324, 1428, 1430, 1432, 1296, 672, 1304, 784, 1436, 728, 1488,
 ];
 // Pinned again for P674: the magazine depths moved into one array.
-const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 52032, 52052, 52040, 52048, 52056];
+// P682: the magazine heads array, 400 bytes.
+const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 52432, 52452, 52440, 52448, 52456];
 
 const fn same(a: &[usize], b: &[usize]) -> bool {
     let mut i = 0;

@@ -9,15 +9,13 @@
 //! the memo), so a free that leaves such a triple unchanged and returns the
 //! block to the next allocation was accepted by the bank lane.
 //!
-//! `hardened` compiles the lane out; `exact-object-proto` aborts on the foreign
-//! free below.
+//! `hardened` compiles the lane out.
 
 #![cfg(all(
     feature = "free-lane-own-bank",
     feature = "internals",
     feature = "bench-internals",
-    not(feature = "hardened"),
-    not(feature = "exact-object-proto")
+    not(feature = "hardened")
 ))]
 
 use std::alloc::{GlobalAlloc, Layout, System};

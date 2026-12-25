@@ -60,9 +60,10 @@ fn owner_reconciliation_overlaps_remote_large_and_small_free() {
         .expect("owner lease");
     const REMOTE_PER_KIND: usize = 2;
     const SNAPSHOTS: usize = 8;
-    // Alignment above SMALL_MAX forces Large even for a tiny payload.
+    // Alignment strictly above SMALL_MAX (itself a power of two under
+    // `medium-classes`) forces Large even for a tiny payload.
     let large_layout =
-        Layout::from_size_align(16, SegmentLayout::SMALL_MAX.next_power_of_two()).unwrap();
+        Layout::from_size_align(16, (SegmentLayout::SMALL_MAX + 1).next_power_of_two()).unwrap();
     let small_layout = Layout::from_size_align(16, 16).unwrap();
 
     // Each record carries the original allocation address, matching Layout,

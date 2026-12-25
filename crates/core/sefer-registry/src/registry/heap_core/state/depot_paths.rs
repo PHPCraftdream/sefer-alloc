@@ -132,6 +132,7 @@ impl HeapCore {
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
         {
             *count = keep_newest(slots, c) as u8;
+            self.tcache.sync_head(c);
         }
         true
     }
@@ -163,6 +164,7 @@ impl HeapCore {
             class.virgin_mask = 0;
         }
         *count = XFER_CAP as u8;
+        self.tcache.sync_head(c);
         true
     }
 
@@ -191,6 +193,7 @@ impl HeapCore {
             class.virgin_mask = 0;
         }
         *count = XFER_CAP as u8;
+        self.tcache.sync_head(c);
         true
     }
 
@@ -229,6 +232,7 @@ impl HeapCore {
         {
             class.virgin_mask = 0;
         }
+        self.tcache.sync_head(c);
         // A non-empty ring meant bytes > 0 before this park, so every class
         // is armed already; only a class's first record can arm.
         debug_assert!(n == 0 || ovf.armed() == ALL_SMALL);
@@ -272,6 +276,7 @@ impl HeapCore {
             class.virgin_mask = 0;
         }
         *count = XFER_CAP as u8;
+        self.tcache.sync_head(c);
         let ingress = ovf.ingress_due();
         let ready = ovf.take_unstarved(budget);
         if ready != 0 {

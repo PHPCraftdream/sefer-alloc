@@ -127,12 +127,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Status:** OPEN — the Windows speed gap is active work by owner decision of 2026-12-23. Status before 2026-12-23, verbatim: open. The Large-span part is resolved: J14 `large-cache-adaptive` is in `production` since task #217 (2026-11-25, owner decision, `docs/perf/P217_ADAPTIVE_PROMOTION.md`). The growth and scattered small-free part stays open.
    > - **Current:** P221 (2026-11-27, `bench`; `docs/perf/P221_SEGMENT_META_COLOR_NULL.md`, `docs/perf/p221/`): NULL — coloring the hot per-segment metadata of 4 MiB-aligned segments (64 line colors) changes no process-CPU cell on the real host (x/base intervals contain 1 in 24 of 24 cells; `growmix` user base/mi 1.465, x/mi 1.469). The P220 LL-miss excess is a conflict effect of the simulator geometry (96-way: Sefer DLmr 1.61 M → 0.41 M), not a measurable cost on the i7-11800H (hashed L3). Base/mi by CPU time is unchanged: `growmix` 1.216, `wild` 1.264, `regrow` 1.191 (kernel 1.449).
    > - **Update (2026-12-25, tasks #590 and #634, P682 to P685; Status stays OPEN):** an array of the top blocks of all magazines brings `wild` on the EPYC 7763 to 1.0454 [1.0402; 1.0506] of mimalloc on Windows and gains 3.5 % on Linux; it costs 1.2 to 1.3 % in `grow64`, above the bound of its rule, so it waits for the owner. `docs/perf/P683_P684_SPLIT.md`, `docs/perf/P685_HEADS_PRICE.md`. `production` does not get it (P686, `docs/perf/P686_HEADS_PRODUCTION.md`).
+   > - **Update (2026-12-25, task #634; Status stays OPEN):** the array is accepted into `production-fast` on 2026-12-25 as an exception to the preregistered `grow64` bound of 1.010 (decision delegated by the owner). The bound is not moved and the rule was not passed. `production` does not get it (P686).
    > - **Update (2026-12-25, task #590, P681 results; Status stays OPEN):** with the P674 changes `wild` of `production-fast` on 20 Windows machines is at 1.0571 [1.0440; 1.0702] of mimalloc, inside 1.10 on Xeon 8573C, EPYC 9V45 and 9V74, outside on EPYC 7763: 1.1153 [1.1022; 1.1285], 3 machines. `docs/perf/P681_WILD_WINDOWS.md`.
    > - **Update (2026-12-24, task #594, P668 results; Status stays OPEN):** the whole `production-fast` on thirty Windows hosts: seven of eight scenarios are inside 1.10 of mimalloc in every judged CPU class. `wild` is not: 1.0941 [1.0824; 1.1060] over all hosts, 1.1285 [1.1227; 1.1343] on EPYC 7763, 1.0917 [1.0803; 1.1033] on EPYC 9V74. `docs/perf/P668_RESULTS.md`.
    > - **Update (2026-12-23, task #590, P648 results; Status stays OPEN):** `alloc` and `free` without saved registers are rejected: `wild` head/base 1.0825 [1.0590; 1.1065] on six Windows hosts; both changes are out of the tree. The new branch on the segment kind in `free` is the suspected, unproven cause; `alloc` alone is not judged yet. `docs/perf/P648_HOT_PATH_RESULTS.md`.
    > - **Update (2026-12-23, task #590, P645 results — measurement-only, no runtime/default change; Status stays OPEN):** on Windows `production-fast` meets 30 of 35 time cells (class x scenario, upper bound at most 1.10 of mimalloc in all of the first three jobs) and 35 of 35 memory cells; it misses `wild` on EPYC 7763, 9V74, 9V45 and `grow64` on EPYC 9V74, 9V45. `production` meets 22 of 35 and 35 of 35. `docs/perf/P645_WINDOWS_G1_STANDING_RESULTS.md`.
-   > - **Next trigger:** the owner's answer on the array of top blocks (P685): accept its price in `production-fast`, or record the EPYC 7763 as an exception.
-   > - **Earlier trigger:** a probe that changes the access pattern of the free side (per-segment header page touches — TLB reach — or fresh-block first writes), or hardware counters on another host; `regrow` kernel time is task #222.
+   > - **Next trigger:** a probe that changes the access pattern of the free side (per-segment header page touches — TLB reach — or fresh-block first writes), or hardware counters on another host; `regrow` kernel time is task #222.
    > - **Update (2026-12-23, task #590, P645 — preregistration only, nothing dispatched or measured; Status unchanged):** a Windows series of `production` and `production-fast` against mimalloc is designed (`docs/perf/P645_WINDOWS_G1_STANDING_DESIGN.md`, `docs/perf/p645/`, `p645_slot.yml`); next: ten census jobs and one trial.
    > - **Current (P220, history):** P220 (2026-11-26, `bench`; `docs/perf/P220_TEARDOWN_MISS_ATTRIBUTION.md`, `docs/perf/p220/`): by process CPU time (wall time under the 10 % cap is ~85 % throttle) base/mi is `growmix` 1.215 (user 1.378, kernel within noise), `wild` 1.273 (user 1.255), `regrow` 1.290 (kernel 1.453, user within noise). The allocator code itself is cheaper than mimalloc in the xperf profile; callgrind cache simulation of `growmix` gives Sefer 5.54x the LL read misses of mimalloc (1,613,864 / 291,185), concentrated in per-segment metadata reads on the free side (`flush_class_internal` 617 K, `find_segment_with_free_impl` 269 K, `lane_miss` 263 K) plus fresh-block first writes (557 K vs 237 K) and leaf promotion (254 K); mimalloc page metadata stays cached (`mi_free` ~2 K LL misses).
    > - **Next trigger (P220, history):** task #221 — a probe that spreads the hot per-segment metadata of 4 MiB-aligned segments across cache sets (aliasing hypothesis), judged by the cache simulation and by wild-judge CPU time; `regrow` separately needs the kernel side (segment release and re-touch).
@@ -264,15 +264,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Evidence:** `R14_7_EXPANDABLE_SEGMENT_TABLE_DESIGN.md` §5 (lines 374–391).
    > - **Round 6 (2026-10-15):** R6-CR-11 — past ~4094 simultaneously-live Large objects `alloc` returns null with free memory available, and the SAFETY comment on `unsafe impl GlobalAlloc` (`src/global/sefer_alloc/global_alloc.rs`) wrongly asserts "only null is true OOM"; R6-SEC-5 — externally reachable abort: 4095 joins with buffers > SMALL_MAX exhaust the slots → `handle_alloc_error`. Evidence: `docs/agent_reviews_round6/correctness_review.md` R6-CR-11 (R6-T17); `docs/agent_reviews_round6/api_security_review.md` R6-SEC-5 (R6-T08).
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D4`.
-
-5. **R10-4 run-origin oracle (class-align carve).**
-
-   > **Current state**
-   > - **Status:** design-only, CONDITIONAL GO.
-   > - **Current number/verdict:** CONDITIONAL GO — sound with a real density gain (wide classes 2/1/1 → 3/2/2), but only worth it if `medium-classes-wide` is pursued (itself NO-GO'd for `production` on a large-realloc regression).
-   > - **Next trigger:** `medium-classes-wide` re-opened.
-   > - **Evidence:** `R10_4_RUN_ORIGIN_ORACLE_DESIGN.md` §0/§7/§8.
-   Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D5`.
 
 6. **R22-16 — remap-instead-of-copy for the medium→Large promotion memcpy
    (MediumExtent sub-path).**
@@ -449,7 +440,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    >   `_raw_r32_0_cost_probe_ab.log` / `_raw_r32_0_cost_probe_ab_same_vs_same.log`.
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D25`.
 
-26. **R12-9 — `small-segment-lazy-commit` (and the `alloc-lazy-commit` alias)
+26. **R12-9 — `small-segment-lazy-commit` (and the since-removed `alloc-lazy-commit` alias)
     deliberately left opt-in; deferral recorded only in R12-9 + a
     `Cargo.toml` comment, indexed nowhere until now.**
 
@@ -1384,15 +1375,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** none (closed).
     > - **Evidence:** `R10_7_BATCH_WARM_ARM.md` (closure); `R9_9_BATCH_BENCH_FOLLOWUP.md` (original ask).
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `L10`.
-
-11. **R11-3 — joint threshold×pad-target sweep.**
-
-   > **Current state**
-   > - **Status:** low-priority, conditional.
-   > - **Current number/verdict:** only relevant if `medium-classes-wide` promotion is re-opened.
-   > - **Next trigger:** `medium-classes-wide` promotion re-opened.
-   > - **Evidence:** `R11_3_REALLOC_SMALL_TO_LARGE_PROMOTION_DESIGN.md` (lines 483–485).
-   Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `L11`.
 
 12. **R22-6 — sub-16 KiB geometric-ladder OPT-H probe (optional, ~1 hour).**
 
@@ -3314,6 +3296,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Items 5 and 11 (task #636) — R10-4 run-origin oracle and R11-3 joint sweep: CLOSED 2026-12-25:** both waited only for `medium-classes-wide`, which was removed. Full cards: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "Items 5 and 11 — closed 2026-12-25 (task #636)".
 - **P671 (task #624) — size classes 96, 128, 1280, 1536, 3072: NOT ADOPTED 2026-12-25:** `grow64` on Linux 1.0166 [1.0007; 1.0328] against the bound 1.015; never had a card. `docs/perf/P671_SIZE_CLASSES.md`.
 - **Item 171 (task #623) — `free-lane-own-bank`: CLOSED 2026-12-25:** joined `production` (`P676_OWN_BANK_PRODUCTION.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A171 — closed 2026-12-25 (task #623)".
 - **Item 162 (task #589) — dense Large-block gap: CLOSED 2026-12-24:** closed with the opt-in bundle `production-fast`: P668, thirty hosts per system, `large_dense` 1.0110 [1.0044; 1.0176] of mimalloc on Linux and 0.7924 [0.7739; 0.8113] on Windows, inside 1.10 in every judged CPU class, no memory breach (`P668_RESULTS.md`). Plain `production` keeps the gap: the levers cost memory and stay behind the flag by owner decision. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A162c — closed 2026-12-24 (task #589)".

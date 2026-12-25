@@ -46,15 +46,14 @@
 // range, without needing the full 40-slot ceiling). Sizes are computed at
 // runtime relative to the CURRENT build's actual Small/Large boundary
 // (`AllocCore::dbg_small_class_count`/`dbg_block_size`), density-agnostic
-// under `medium-classes-wide` per the R12-14/R13-7 established convention —
+// under `medium-classes` per the R12-14/R13-7 established convention —
 // see `examples/r13_8_medium_working_set_judge.rs`'s `large_size_ladder` for
 // the identical derivation this file's `turnover_size_ladder` mirrors.
 //
 // `WARMUP_ROUNDS` untimed batch cycles populate the cache to steady state,
 // then ONE `Instant` pair times `ROUNDS` batch alloc-all/dealloc-all cycles
-// — the SAME single-Instant-pair-around-many-rounds structure
-// `paired_ab_large_cache_workload.rs` uses, so timing overhead stays
-// negligible against the timed region.
+// — a single-Instant-pair-around-many-rounds structure, so timing overhead
+// stays negligible against the timed region.
 
 use std::alloc::Layout;
 use std::hint::black_box;

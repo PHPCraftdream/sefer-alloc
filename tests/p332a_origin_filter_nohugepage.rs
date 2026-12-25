@@ -20,8 +20,7 @@
 // `medium-classes` adds an EXACT 1 MiB size class: the (1) step below
 // allocates 1 MiB and observes its Large mapping, which requires the
 // request to be Large-classified, so this file must be compiled out
-// under `medium-classes` (which transitively excludes the 1.25/1.5/1.75
-// MiB `medium-classes-wide` extras too — they imply `medium-classes`).
+// under `medium-classes`.
 #![cfg(all(
     target_os = "linux",
     not(miri),

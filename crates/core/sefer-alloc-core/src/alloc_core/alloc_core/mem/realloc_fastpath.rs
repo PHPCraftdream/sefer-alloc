@@ -495,7 +495,7 @@ impl AllocCore {
     /// `required_end`; the extra bytes up to the boundary are committed but
     /// not yet claimed by any allocation — exactly the same "commit whole
     /// pages, track the logical frontier separately" pattern
-    /// `alloc-lazy-commit`'s `committed_payload_end` uses for small segments.
+    /// lazy commit's `committed_payload_end` uses for small segments.
     ///
     /// Task #1077 (the fifth escape of the compile-time-page-constant bug
     /// class): this used to round to the compile-time `os::PAGE` (4 KiB),

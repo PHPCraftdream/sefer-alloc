@@ -455,7 +455,7 @@ export const PER_PR_ROWS = [
       'not(numa-aware))`, plus the `internals`/`bench-internals`-gated white-box ' +
       'tests. Deliberately minimal (no `exact-span-large`, no adaptive, no numa) ' +
       'so every cfg arm of the file that does not require exact spans runs here. ' +
-      '`lazy-commit-fault-injection` (implying `alloc-lazy-commit`) is required ' +
+      '`lazy-commit-fault-injection` (implying both lazy-commit features) is required ' +
       'IDENTICALLY on both rows of this target: the Linux THP charge-retention ' +
       'arms (`aligned_vmem::fault_injection`) are cfg-gated on it, and the ' +
       'companion success-once charge-return case lives in the same arm.',

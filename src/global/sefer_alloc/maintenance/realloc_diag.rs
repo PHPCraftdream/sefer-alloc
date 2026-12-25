@@ -19,7 +19,7 @@ impl SeferAlloc {
     ///
     /// - `[0]` `REALLOC_CALLS` — realloc API calls with a non-null `ptr`,
     ///   counted at the non-overlapping entry points (`HeapCore::realloc`,
-    ///   `AllocCore::realloc`, and the `exact-object-proto` root bypass) so
+    ///   `AllocCore::realloc`) so
     ///   each call counts exactly once (no double-count on the normal
     ///   `SeferAlloc` → `HeapCore` route);
     /// - `[1]` `REALLOC_INPLACE_OK` — successful in-place GROWTHS (strict
@@ -34,7 +34,7 @@ impl SeferAlloc {
     ///   (move legs + the Small→Large promotion);
     /// - `[4]` `REALLOC_MOVE_DEST_LARGE_ALLOC` — successful moves to a Large
     ///   destination born of the ordinary `alloc` route
-    ///   (`ReservationOrigin::Alloc`; `exact-object-proto` path only);
+    ///   (`ReservationOrigin::Alloc`); stays zero today;
     /// - `[5]` `REALLOC_MOVE_BYTES` — cumulative bytes copied by all
     ///   successful moves (`min(old, new)` on the move legs, the promotion's
     ///   actual copied size);
@@ -44,7 +44,7 @@ impl SeferAlloc {
     ///   (Small/ReallocMove = `[6]` − `[3]`);
     /// - `[7]` `REALLOC_MOVE_ORIGIN_ALLOC` — origin total (task #392):
     ///   successful moves whose destination came from the ordinary `alloc`
-    ///   route (`ReservationOrigin::Alloc`; `exact-object-proto` path only),
+    ///   route (`ReservationOrigin::Alloc`; stays zero today),
     ///   across BOTH destination classes (Small/Alloc = `[7]` − `[4]`).
     ///
     /// Diagnostic only (Relaxed); no heap binding or materialization.

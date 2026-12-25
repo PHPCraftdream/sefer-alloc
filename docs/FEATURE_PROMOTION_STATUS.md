@@ -16,7 +16,8 @@ purpose (lines 46–50) says its sibling indexes exist to prevent: *"a flag
 that lives only inside a single commit message body or code comment is
 exactly the failure mode this index exists to prevent."* This file is the
 one-time survey that surfaces the full picture; the three sharpest cases
-(`virgin-zero-skip`, `small-segment-lazy-commit`, `alloc-lazy-commit`) are
+(`virgin-zero-skip`, `small-segment-lazy-commit` and the since-removed
+`alloc-lazy-commit` alias) were
 additionally carried as live open items in `docs/perf/OPEN_ITEMS.md`
 (items 25–26) so the round-start ritual surfaces them.
 
@@ -61,12 +62,10 @@ and the already-in-`production` features are excluded by construction
 |---|---|---|---|---|
 | `virgin-zero-skip` | yes (`Cargo.toml:744`, `=["alloc-decommit"]`) | yes — R9-5 (design), R11-8 (re-verify), R13-3 (magazine-fix gate), R29-16 (iai isolation), R30-3 (activation-proven native gate) | **REOPENED, keep opt-in** (`OPEN_ITEMS.md` item 25: R30-3's NO-GO measured the bare `AllocCore`, not the `HeapCore` magazine; R31-0 and R32-0 found a win only for calloc'd buffers touched sparsely or late, no blanket promotion; a composition change needs the owner's sign-off) | `R30_3_VIRGIN_ZERO_SKIP_NATIVE_GATE.md` (operative verdict) + `_summary.csv`; `R29_16_VIRGIN_ZERO_SKIP_CALLOC_GATE.md` §3 (iai isolation, still valid: 3,067 vs 65,624 Ir, ~21.4×, NOT a wall-clock claim); `R9_5_VIRGIN_ZERO_SKIP_DESIGN.md` §11; `R11_8_SMALL_VIRGIN_ZERO_SKIP_DESIGN.md` §8; `R13_3_VIRGIN_ZERO_SKIP_MAGAZINE_GATE.md`; `Cargo.toml:737–744`. See `OPEN_ITEMS.md` item 25. |
 | `small-segment-lazy-commit` | yes (`Cargo.toml:700–704`) | yes — R12-9 (the split gate) | **CONDITIONAL-GO-not-promoted** (deliberately left opt-in; a reasoned decision EXISTS, unlike `virgin-zero-skip`) | `R12_9_PRIMORDIAL_LAZY_COMMIT.md` §6 (lines 231–238, explicit scope-out); `Cargo.toml:685–704`. See `OPEN_ITEMS.md` item 26. |
-| `alloc-lazy-commit` | yes (`Cargo.toml:656`) | n/a — pure combinator alias | **reduces to `small-segment-lazy-commit`** — alias `=["primordial-lazy-commit","small-segment-lazy-commit"]`; `primordial-lazy-commit` is already in `production`, so this feature's promotion status IS `small-segment-lazy-commit`'s | `Cargo.toml:635–656` (the PURE-COMBINATOR note + the alias); `R12_9_PRIMORDIAL_LAZY_COMMIT.md` §1. See `OPEN_ITEMS.md` item 26. |
 | `exact-span-large` | yes (`Cargo.toml:312`) | yes — R13-6 | **CONDITIONAL-GO-not-promoted** (R13-6 §7: "Promoting … unconditionally, is not recommended"; no unconditional GO or permanent NO-GO) | `R13_6_EXACT_SPAN_RESERVED_CAPACITY_PRODUCTION_GATE.md` §7 (lines 420–482). See `OPEN_ITEMS.md` item 28 (added R30-14, task #463 — previously only a passing reference inside item 3). |
 | `large-reserved-capacity` | yes (`Cargo.toml:357`) | yes — R14-6 (GO rec), R20-2 (NULL on the C4 combo) | **CONDITIONAL-GO-not-promoted** (R14-6 §5 GO recommendation never acted on; R20-2 §6.1 NULL verdict on the `production+medium-classes+exact-span-large+large-reserved-capacity` combo); promotion is contingent on `exact-span-large` | `R14_6_ADAPTIVE_RESERVED_CAPACITY_GATE.md` §5 (lines 316–340); `R20_2_C4_RESERVED_CAPACITY_HEADROOM_GATE.md` §6. See `OPEN_ITEMS.md` item 29 (added R30-14, task #463 — previously only a deferred sub-finding inside item 8). |
 | `large-cache-extended` | yes (`Cargo.toml:371`, `=["alloc-decommit"]`) | yes — R14-5 | **CONDITIONAL-GO-not-promoted** (R14-5 §9: "promotion to `production` should be considered ONLY [under its GO condition]") | `R14_5_LARGE_CACHE_EXTENDED_HARDENING_GATE.md` §9 (lines 414–446). See `OPEN_ITEMS.md` item 30 (added R30-14, task #463 — previously only a narrow deferred sub-finding inside item 7). |
 | `medium-classes` | yes (`Cargo.toml:524`) | yes — R8-9, R9-3, R10-2, R14-4, R22-18 | **DECIDED-opt-in** (R22-18 §0 "Recommend (b) — formally document as a named opt-in workload profile"; well-indexed, 10 `OPEN_ITEMS.md` refs) | `R22_18_MEDIUM_CLASSES_FATE_DECISION.md` §0/§3. |
-| `medium-classes-wide` | yes (`Cargo.toml:556`) | yes — R9-4 | **NO-GO** for `production` (large-realloc regression); indexed via `OPEN_ITEMS.md` items 5 & 11 | `R9_4_1_75MIB_CLASSES_PROTOTYPE.md` §4; `OPEN_ITEMS.md` item 5 (line 786) + item 11. |
 | `batch-api` | yes (`Cargo.toml:214`) | yes — R23-7 (consumer status) | **deliberately-opt-in** — explicitly EXPERIMENTAL, nested under `experimental`, "no semver guarantees"; R23-7's open question is consumer adoption, not promotion | `Cargo.toml:172–214`; `R23_7_BATCH_API_CONSUMER_STATUS.md`. |
 | `page-map-diag` | yes (`Cargo.toml:251`) | no (diagnostic-only by design) | **deliberately-opt-in** — promoting would ADD per-carve/per-page hot-path work (the feature gates PageMap WRITE sites ON); OFF is the perf-default | `Cargo.toml:216–251`. |
 | `alloc-stats` | yes (`Cargo.toml:435`) | no (diagnostic counters) | **deliberately-opt-in** — trades a hot-path instruction for the two hit-rate diagnostics; the feature's own doc names `production alloc-stats` as the way to opt IN, not a candidate for unconditional promotion | `Cargo.toml:414–435`. |
@@ -197,15 +196,12 @@ win/loss of this policy on a long-lived small-segment churn workload was
 never measured — R8-10 measured the pre-fix regression, not the post-fix
 net effect.
 
-### `alloc-lazy-commit` — pure alias; reduces to `small-segment-lazy-commit`
+### Removed features (2026-12-25, task #636)
 
-`alloc-lazy-commit = ["primordial-lazy-commit", "small-segment-lazy-commit"]`
-(`Cargo.toml:656`) is a PURE COMBINATOR — no `#[cfg]` in `src/` tests its
-own name (`Cargo.toml:638–648`). Since `primordial-lazy-commit` is already
-in `production`, "promoting `alloc-lazy-commit`" is exactly equivalent to
-"promoting `small-segment-lazy-commit`." It therefore has no independent
-promotion decision and no independent missing measurement; its status IS
-item 26's status.
+`medium-classes-wide` (NO-GO for `production`, R9-4) and the root
+`alloc-lazy-commit` alias (use `primordial-lazy-commit` +
+`small-segment-lazy-commit`) are no longer features. `exact-object-proto`
+was removed in the same change.
 
 ---
 

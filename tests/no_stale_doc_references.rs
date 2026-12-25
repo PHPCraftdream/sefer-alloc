@@ -852,8 +852,7 @@ fn parse_survey_rows(text: &str) -> Vec<SurveyRow> {
         let evidence = cols[4];
         // Only rows whose OWN verdict cell literally carries CONDITIONAL-GO or
         // NEVER-DECIDED are in scope. This deliberately excludes an alias row
-        // like `alloc-lazy-commit` ("**reduces to `small-segment-lazy-commit`**")
-        // — its verdict text names neither marker, so it never entered this
+        // whose cell reads "reduces to `<other feature>`" — its verdict text names neither marker, so it never entered this
         // scan in the first place; the alias intentionally shares its target
         // feature's owner rather than needing its own.
         if !(verdict.contains("CONDITIONAL-GO") || verdict.contains("NEVER-DECIDED")) {
@@ -981,13 +980,9 @@ fn open_items_has_numbered_entry_with_trigger(open_items_text: &str, item_no: u3
 ///    "rows silently drift into duplicates" class this rule targets, not a
 ///    literal prior instance of THIS exact check's failure mode, which is
 ///    reasoned from that general pattern rather than a second citable
-///    incident. The one legitimate multi-row share in the current table
-///    (`alloc-lazy-commit`, a pure alias whose own verdict text is "reduces
-///    to `small-segment-lazy-commit`", not CONDITIONAL-GO/NEVER-DECIDED
-///    itself) is excluded by construction — [`parse_survey_rows`] only
-///    collects rows whose OWN verdict cell carries one of the two markers, so
-///    the alias row never enters this scan and its shared item-26 citation
-///    with `small-segment-lazy-commit` is not flagged as a duplicate.
+///    incident. A pure alias row ("reduces to `<other feature>`") carries no
+///    marker, so [`parse_survey_rows`] never collects it and a shared item
+///    citation with its target feature is not flagged as a duplicate.
 ///
 /// Doc-only guard: reads doc text, never links the crate, so it runs in every
 /// feature configuration.

@@ -404,6 +404,10 @@ impl PerClass {
 pub(crate) struct Tcache {
     /// Magazine depth of every class (0..=`TCACHE_CAP`): one cache line for all.
     pub(crate) counts: [u8; SMALL_CLASS_COUNT],
+    /// The top block of every magazine: `heads[c] == slots[c][counts[c] - 1]`,
+    /// null when `counts[c] == 0`. A hit takes its block from here in one load.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    pub(crate) heads: [*mut u8; SMALL_CLASS_COUNT],
     /// The colder per-class state.
     pub(crate) classes: [PerClass; SMALL_CLASS_COUNT],
     /// `slots[c][0..counts[c]]` are the free blocks of class `c`. The stride is a
@@ -418,6 +422,7 @@ const _: () = assert!(::core::mem::size_of::<[*mut u8; TCACHE_CAP]>().is_power_o
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: fn(&Tcache) = |Tcache {
                             counts: _,
+                            heads: _,
                             classes: _,
                             slots: _,
                         }| {};
@@ -436,6 +441,56 @@ impl Tcache {
         )
     }
 
+    /// Whether `heads[c]` is the top block of class `c`'s magazine.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline]
+    pub(crate) fn head_in_step(&self, c: usize) -> bool {
+        match usize::from(self.counts[c]).checked_sub(1) {
+            Some(top) => self.heads[c] == self.slots[c][top],
+            None => self.heads[c].is_null(),
+        }
+    }
+
+    /// No `heads` in this build.
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+    #[inline(always)]
+    pub(crate) fn head_in_step(&self, _c: usize) -> bool {
+        true
+    }
+
+    /// Re-read `heads[c]` after `counts[c]` was written directly (cold paths).
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline]
+    pub(crate) fn sync_head(&mut self, c: usize) {
+        self.heads[c] = match usize::from(self.counts[c]).checked_sub(1) {
+            Some(top) => self.slots[c][top],
+            None => ::core::ptr::null_mut(),
+        };
+    }
+
+    /// No `heads` in this build.
+    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+    #[inline(always)]
+    pub(crate) fn sync_head(&mut self, _c: usize) {}
+
+    /// Drop the top block of class `c`'s non-empty magazine. Returns the new
+    /// depth and the slot below the old top, the next issue: stale when the
+    /// new depth is 0, so only good for a prefetch.
+    ///
+    /// The head is masked to null on the last pop: no branch, and no reserved
+    /// null slot, which would break the power-of-two stride of `slots`.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline(always)]
+    pub(crate) fn drop_top(&mut self, c: usize) -> (usize, *mut u8) {
+        let new_cnt = usize::from(self.counts[c]) - 1;
+        self.counts[c] = new_cnt as u8;
+        // The mask is an identity for `0 < new_cnt < TCACHE_CAP`.
+        let next = self.slots[c][new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
+        let keep = 0usize.wrapping_sub(usize::from(new_cnt != 0));
+        self.heads[c] = next.map_addr(|a| a & keep);
+        (new_cnt, next)
+    }
+
     /// Put a freed block of class `c` into slot `at` as the new top of the magazine.
     ///
     /// A freed block was issued before, so it is not virgin, whatever bit the
@@ -444,7 +499,12 @@ impl Tcache {
     pub(crate) fn push_at(&mut self, c: usize, at: usize, block: *mut u8) {
         // `at < TCACHE_CAP`: the mask changes nothing and drops the bounds check.
         let at = at & (TCACHE_CAP - 1);
+        debug_assert!(self.head_in_step(c), "stale magazine head before a push");
         self.slots[c][at] = block;
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        {
+            self.heads[c] = block;
+        }
         self.counts[c] = (at + 1) as u8;
         #[cfg(feature = "virgin-zero-skip")]
         {
@@ -465,6 +525,7 @@ impl Tcache {
         // null slot.
         unsafe {
             ::core::ptr::addr_of_mut!((*dst).counts).write_bytes(0, 1);
+            ::core::ptr::addr_of_mut!((*dst).heads).write_bytes(0, 1);
             ::core::ptr::addr_of_mut!((*dst).slots).write_bytes(0, 1);
         }
         // SAFETY: the caller gives writable storage for `Self`; this only

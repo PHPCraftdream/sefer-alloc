@@ -191,8 +191,8 @@ fn directory_returns_local_not_foreign_for_high_node_ids() {
 /// `SMALL_MAX` (~253 KiB) still packs several blocks per 4 MiB segment, so
 /// 2700 allocations consume well under `MAX_SEGMENTS` (1024) live segments.
 ///
-/// Under `--all-features` (`medium-classes-wide` raises `SMALL_MAX` to
-/// 1.75 MiB), the class this test deliberately picks FOR its low block
+/// Under a sparse class table (the former wide medium classes, 1.75 MiB
+/// `SMALL_MAX`), the class this test deliberately picks FOR its low block
 /// density (`small_max_layout`'s doc comment: "largest small block, fewest
 /// blocks per segment") degrades all the way to exactly ONE block per
 /// segment (4 MiB segment payload minus metadata fits only one ~1.75 MiB
@@ -211,7 +211,7 @@ fn directory_returns_local_not_foreign_for_high_node_ids() {
 /// [`AllocCore::dbg_max_segments`]. Capped at the original 300 so denser
 /// feature combinations (`production`, where the measured density is high)
 /// keep the EXACT allocation count this test was originally tuned with —
-/// only the sparse-density case (`medium-classes-wide`) actually shrinks the
+/// only the sparse-density case (a sparse class table) actually shrinks the
 /// count, preserving "several segments per node" + "comfortably crosses the
 /// 32-segment materialisation threshold" in every configuration.
 #[test]

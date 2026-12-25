@@ -15,9 +15,6 @@ use crate::global::tls_heap::CurrentHeap;
 
 use super::SeferAlloc;
 
-#[cfg(feature = "exact-object-proto")]
-use crate::global::exact_object::ExactNarrow;
-
 #[cold]
 #[inline(never)]
 fn exit_escape_alloc(layout: Layout, zeroed: bool) -> *mut u8 {
@@ -133,9 +130,7 @@ fn exit_escape_realloc(ptr: *mut u8, old_layout: Layout, new_size: usize) -> *mu
 // checked geometry, `MAX_SEGMENTS` capacity, route registration, reservation
 // or commit, `System` class-leaf/spill metadata, or fallback failure. Dealloc
 // uses `current_for_dealloc`: Own calls `HeapCore`, ForeignNoBind calls
-// `HeapCore::publish_foreign` without binding. `exact-object-proto` narrow
-// alloc returns directly before ordinary routing and process-exit escape,
-// including when that result is null. Otherwise alloc/zeroed alloc may use
+// `HeapCore::publish_foreign` without binding. Alloc/zeroed alloc may use
 // `exit_escape_alloc` on process-exit null; realloc uses `exit_escape_realloc`.
 // Both obtain System storage that intentionally leaks at exit. Exit realloc
 // copies `min(old, new)` bytes and retains/leaks the old block; ordinary
@@ -144,10 +139,6 @@ fn exit_escape_realloc(ptr: *mut u8, old_layout: Layout, new_size: usize) -> *mu
 unsafe impl GlobalAlloc for SeferAlloc {
     #[inline(always)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        #[cfg(feature = "exact-object-proto")]
-        if ExactNarrow::is_narrow(layout) {
-            return ExactNarrow::alloc(layout, false);
-        }
         match self.current_heap() {
             CurrentHeap::Fallback => alloc_via_fallback(self, layout),
             // SAFETY: `heap` is non-null and points to a live `HeapCore` in
@@ -171,12 +162,6 @@ unsafe impl GlobalAlloc for SeferAlloc {
         // matches a stored segment base or `LAST_EMPTY_KEY`, so null always
         // misses into `publish_foreign`, whose first line null-checks before
         // any counter or action (same observable no-op).
-        // Prototype: every pointer is looked up by exact address first.
-        // SAFETY: `ptr`/`layout` are this method's own contract pair.
-        #[cfg(feature = "exact-object-proto")]
-        if unsafe { ExactNarrow::try_dealloc(ptr, layout) } {
-            return;
-        }
         match current_for_dealloc() {
             CurrentHeapForDealloc::Own(heap) => {
                 // SAFETY: `heap` is non-null and points to a live `HeapCore`
@@ -204,10 +189,6 @@ unsafe impl GlobalAlloc for SeferAlloc {
     // deliberate.
     #[inline(always)]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        #[cfg(feature = "exact-object-proto")]
-        if ExactNarrow::is_narrow(layout) {
-            return ExactNarrow::alloc(layout, true);
-        }
         match self.current_heap() {
             CurrentHeap::Fallback => {
                 let mut ptr = self
@@ -243,48 +224,6 @@ unsafe impl GlobalAlloc for SeferAlloc {
     unsafe fn realloc(&self, ptr: *mut u8, old_layout: Layout, new_size: usize) -> *mut u8 {
         if ptr.is_null() {
             return core::ptr::null_mut();
-        }
-        // Prototype: a narrow old or new class always moves (no in-place promise).
-        // The destination comes from the ordinary `alloc` route, so a Large
-        // destination here carries `ReservationOrigin::Alloc`, not
-        // `ReallocMove`: this opt-in prototype is outside the `ThpOrigins`
-        // realloc-move contract (documented in the README).
-        #[cfg(feature = "exact-object-proto")]
-        if let Ok(new_layout) = Layout::from_size_align(new_size, old_layout.align()) {
-            if ExactNarrow::is_narrow(old_layout) || ExactNarrow::is_narrow(new_layout) {
-                // Task #366 (bench-internals only): this bypass reaches neither
-                // `HeapCore::realloc` nor `AllocCore::realloc` (which own the
-                // general bumps below), so the root counts the attempt here —
-                // each API call is still counted exactly once.
-                #[cfg(feature = "bench-internals")]
-                crate::alloc_core::note_realloc_call();
-                // SAFETY: this fn's GlobalAlloc contract; the new block is distinct.
-                unsafe {
-                    let new_ptr = self.alloc(new_layout);
-                    if !new_ptr.is_null() {
-                        core::ptr::copy_nonoverlapping(
-                            ptr,
-                            new_ptr,
-                            old_layout.size().min(new_size),
-                        );
-                        // Task #366/#392 (bench-internals only): this proto
-                        // move's destination came from the ordinary `alloc`
-                        // route (`ReservationOrigin::Alloc` — see the comment
-                        // above), so a destination classifying Large under
-                        // the allocator's normal size-class predicate counts
-                        // in the Alloc-origin slot; otherwise Small —
-                        // regardless of the raw `new_size` magnitude.
-                        #[cfg(feature = "bench-internals")]
-                        crate::alloc_core::note_realloc_move_alloc_dest(
-                            new_size,
-                            old_layout.align(),
-                            old_layout.size().min(new_size) as u64,
-                        );
-                        self.dealloc(ptr, old_layout);
-                    }
-                    return new_ptr;
-                }
-            }
         }
         let attempt = || match self.current_heap() {
             // SAFETY: `ptr`/`old_layout` are the caller-bound GlobalAlloc

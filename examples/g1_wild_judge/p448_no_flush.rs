@@ -71,8 +71,7 @@
 //! `mi`/`sys`, `oracle_overhead_subtracted_ns` is null and `full_round_ns`
 //! equals `full_round_outer_ns`. No marker/free time or unrelated work is
 //! subtracted; the record also carries `exact_object_proto:false` as the
-//! route identity, and the build rejects `exact-object-proto` (which would
-//! send the 16 B class through `System`).
+//! route identity.
 
 use core::cell::Cell;
 use std::ffi::OsStr;
@@ -140,16 +139,13 @@ fn fail(msg: &str) -> ! {
     std::process::exit(2);
 }
 
-const EXACT_OBJECT_PROTO: bool = cfg!(feature = "exact-object-proto");
-
 const fn build_supported() -> bool {
     super::phase_diag::PHASE_DIAG
         && cfg!(all(
             feature = "alloc-global",
             feature = "fastbin",
             feature = "bench-internals",
-            feature = "internals",
-            not(feature = "exact-object-proto")
+            feature = "internals"
         ))
 }
 
@@ -190,7 +186,7 @@ pub(super) fn begin(scenario: &str, arm: Arm, scale: f64) {
         fail("WJ_SEGMODEL must be absent (any value biases the measured round) — fail closed");
     }
     if !build_supported() {
-        fail("requires build-time WJ_PHASE_DIAG + internals + bench-internals + alloc-global + fastbin and not exact-object-proto — fail closed");
+        fail("requires build-time WJ_PHASE_DIAG + internals + bench-internals + alloc-global + fastbin — fail closed");
     }
     if !matches!(scenario, "grow64" | "growmix") {
         fail("targets only grow64/growmix — fail closed");
@@ -538,9 +534,6 @@ pub(super) fn json_suffix(scenario: &str, wall_ns: u128) -> String {
     }
     if s.free_window_ns == 0 {
         fail("free_window_ns missing at JSON emission — fail closed");
-    }
-    if EXACT_OBJECT_PROTO {
-        fail("exact-object-proto route identity is true at JSON emission — fail closed");
     }
     let outer_wall_ns = match u64::try_from(wall_ns) {
         Ok(v) if v > 0 => v,

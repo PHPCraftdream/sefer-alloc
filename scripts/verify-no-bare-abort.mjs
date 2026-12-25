@@ -83,7 +83,6 @@ const PANIC_SCAN_FILES = [
   'crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs',
   'crates/core/sefer-registry/src/registry/bootstrap/registry.rs',
   'crates/core/sefer-alloc-core/src/alloc_core/platform/numa.rs',
-  'src/global/exact_object/exact_shard.rs',
 ];
 
 // (file, needle, reason) with the same print-ALLOWED semantics as Rule 1.

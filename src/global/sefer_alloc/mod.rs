@@ -119,10 +119,6 @@
 //!   by 16. Arbitrary oversized direct substrate calls are a different surface.
 //! - `platform/numa.rs::reserve_aligned_on_node` checks `NodeId::new(node)`
 //!   only in the non-sentinel branch (`numa-aware`, opt-in).
-//! - `global/exact_object/exact_shard.rs::array_layout` checks the descriptor
-//!   layout (`exact-object-proto`, opt-in). Initial capacity is 64 and rehash
-//!   grows dynamically; the exact-object-proto capacity growth now terminates
-//!   via `fatal` instead of panicking. No behavior is changed here.
 //!
 //! Each of these now calls `platform::fatal::fatal` with a static one-line
 //! message rather than panicking. The lexical regression guard still reviews
@@ -174,8 +170,7 @@
 //! examples include route-slot issue/registration and route-directory
 //! pin/reference-count consistency; Small sidecar/reclaim class/kind/offset
 //! geometry and pointer reconstruction; Large terminal-state transitions;
-//! live-count and registry lease ownership checks. The opt-in
-//! `exact-object-proto` path aborts on duplicate live descriptors. Already-free
+//! live-count and registry lease ownership checks. Already-free
 //! or magazine-resident Small records return `false` without reclaiming them.
 //! These are not ordinary allocation OOM. Invariant violations terminate via
 //! `fatal(b"...")` with a module-prefixed static diagnostic — no unwinding,

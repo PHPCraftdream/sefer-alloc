@@ -1,7 +1,7 @@
 //! R8-10 (task #223): tests for the pool-admission-never-decommits invariant
-//! on the small-segment hysteresis pool, under `alloc-lazy-commit`.
+//! on the small-segment hysteresis pool, under both lazy-commit features.
 //!
-//! Feature-gated: `alloc-lazy-commit` (which implies `alloc-core`).
+//! Feature-gated: both lazy-commit features (which implies `alloc-core`).
 //!
 //! ## Background — why this file was rewritten
 //!
@@ -40,7 +40,11 @@
 //!   - The eager path (feature-OFF, Unix, miri) is unchanged: it already paid
 //!     zero syscalls on this cycle and still does.
 
-#![cfg(all(feature = "alloc-lazy-commit", feature = "internals"))]
+#![cfg(all(
+    feature = "primordial-lazy-commit",
+    feature = "small-segment-lazy-commit",
+    feature = "internals"
+))]
 // R8-5 (task #218): on every leg EXCEPT genuine Windows-lazy, the lazy-arm
 // cfg branches in the tests below compile out and leave their bindings
 // unused. Silence the lint family on the eager legs.
@@ -135,7 +139,7 @@ fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*m
 
 // ── Test: frontier is UNCHANGED across pool admission ──────────────────────
 
-/// After a segment empties and is pooled, under `alloc-lazy-commit` the
+/// After a segment empties and is pooled, under both lazy-commit features the
 /// `committed_payload_end` (frontier) is EXACTLY what it was the instant the
 /// segment emptied — pool admission does not reset or decommit it. Since the
 /// segment was fully carved before emptying, its frontier had already grown
@@ -387,7 +391,7 @@ fn metadata_survives_pool_cycle() {
 /// primordial segment's initial frontier matches an ordinary small
 /// segment's own initial frontier under a 3-way split mirroring
 /// `bootstrap::primordial`'s stamping and `reserve_small_segment`'s:
-///   - Genuine Windows-lazy (`alloc-lazy-commit` AND NOT `numa-aware` AND
+///   - Genuine Windows-lazy (both lazy-commit features AND NOT `numa-aware` AND
 ///     real-Windows-not-miri): `meta_end + LAZY_FIRST_CHUNK`.
 ///   - `numa-aware` (any platform), OR Unix/miri (where R8-5 made the
 ///     lazy reservation itself commit the whole segment): `SEGMENT`.
