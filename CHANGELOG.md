@@ -35,6 +35,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   Linux and 1.0115 [1.0044; 1.0188] on Windows, above the preregistered bound of
   1.010; the array is accepted as an exception, the rule was not passed. Peak
   memory is the same in every scenario; a heap slot grows by 400 B.
+
 ### Breaking: three Cargo features removed, task #636 (2026-12-25)
 
 - `exact-object-proto` is gone (a prototype that sent requests up to 16 B to
