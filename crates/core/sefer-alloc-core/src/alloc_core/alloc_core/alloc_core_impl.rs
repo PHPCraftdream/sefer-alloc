@@ -861,8 +861,8 @@ impl AllocCore {
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use counters::{
-    note_realloc_call, note_realloc_inplace_ok, note_realloc_move, note_realloc_move_alloc_dest,
-    note_realloc_move_classified, REALLOC_CALLS, REALLOC_INPLACE_OK, REALLOC_MOVE_BYTES,
-    REALLOC_MOVE_DEST_LARGE_ALLOC, REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_DEST_SMALL,
-    REALLOC_MOVE_ORIGIN_ALLOC, REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
+    note_realloc_call, note_realloc_inplace_ok, note_realloc_move, note_realloc_move_classified,
+    REALLOC_CALLS, REALLOC_INPLACE_OK, REALLOC_MOVE_BYTES, REALLOC_MOVE_DEST_LARGE_ALLOC,
+    REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE, REALLOC_MOVE_DEST_SMALL, REALLOC_MOVE_ORIGIN_ALLOC,
+    REALLOC_MOVE_ORIGIN_REALLOC_MOVE,
 };

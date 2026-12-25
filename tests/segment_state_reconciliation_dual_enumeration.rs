@@ -188,7 +188,7 @@ fn small_frontier_bytes(ac: &AllocCore, ptr: *mut u8) -> u64 {
 
 /// A layout that classifies as Large under EVERY Small/Large boundary this
 /// crate ships: 8 MiB is past `SMALL_MAX` both without the medium classes
-/// (~253 KiB) and under `medium-classes-wide` (1.75 MiB), so the arm does not
+/// (~253 KiB) and under `medium-classes` (1 MiB), so the arm does not
 /// silently degrade into a Small allocation under `--all-features`.
 fn large_layout() -> Layout {
     Layout::from_size_align(8 * 1024 * 1024, 8).expect("8 MiB / 8 is a valid layout")
@@ -447,8 +447,8 @@ fn cached_large_is_enumerated_with_usable_and_reservation_bytes() {
 
 /// Nine same-sized Large allocations fill the base 8 cache slots and one
 /// extension slot. Compute the size AT RUNTIME from this build's actual
-/// Small/Large boundary: under `medium-classes-wide` the maximum Small class
-/// is 1.75 MiB, so a fixed 4 MiB request could silently become Small.
+/// Small/Large boundary: under `medium-classes` the maximum Small class
+/// is 1 MiB, so a fixed 4 MiB request could silently become Small.
 /// All allocations are live before any are freed, so no cache hit can consume
 /// a slot during the deposit loop; distinct sizes are unnecessary.
 #[cfg(feature = "large-cache-extended")]

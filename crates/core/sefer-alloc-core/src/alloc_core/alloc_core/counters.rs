@@ -707,8 +707,8 @@ pub static XNULL_NULL_TAIL_GUARD: core::sync::atomic::AtomicU64 =
 /// DIAGNOSTIC (task #366): process-wide count of realloc API calls with a
 /// non-null `ptr` (null-`ptr` realloc is an alloc request, not a resize).
 /// Counted at the two non-overlapping entry points — `HeapCore::realloc` and
-/// `AllocCore::realloc` (the latter never delegates from the former) — plus
-/// the `exact-object-proto` root bypass, so each API call counts exactly once.
+/// `AllocCore::realloc` (the latter never delegates from the former), so each
+/// API call counts exactly once.
 /// Read via `SeferAlloc::dbg_realloc_counters`. Relaxed.
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
@@ -742,11 +742,9 @@ pub static REALLOC_MOVE_DEST_SMALL: core::sync::atomic::AtomicU64 =
 pub static REALLOC_MOVE_DEST_LARGE_REALLOC_MOVE: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
-/// DIAGNOSTIC (task #366): successful moves whose fresh destination came
-/// from the ordinary `alloc` route and therefore carries
-/// `ReservationOrigin::Alloc` — exactly the `exact-object-proto` narrow
-/// realloc path, which is outside the `ThpOrigins` realloc-move contract
-/// (see `global_alloc.rs`'s proto comment). Relaxed.
+/// DIAGNOSTIC (task #366): moves to a Large destination born of the ordinary
+/// `alloc` route (`ReservationOrigin::Alloc`). No route does that today, so
+/// this stays zero; the slot is kept for the positional accessor. Relaxed.
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub static REALLOC_MOVE_DEST_LARGE_ALLOC: core::sync::atomic::AtomicU64 =
@@ -764,10 +762,7 @@ pub static REALLOC_MOVE_ORIGIN_REALLOC_MOVE: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
 /// DIAGNOSTIC (task #392): successful-move ORIGIN total for
-/// `ReservationOrigin::Alloc` destinations — every successful move whose
-/// fresh destination came from the ordinary `alloc` route (the
-/// `exact-object-proto` narrow path only), counted across BOTH destination
-/// classes. Small/Alloc is derivable as this value minus
+/// `ReservationOrigin::Alloc` destinations; stays zero, see
 /// [`REALLOC_MOVE_DEST_LARGE_ALLOC`]. Relaxed.
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
@@ -827,37 +822,17 @@ fn realloc_move_dest_is_large(new_size: usize, align: usize) -> bool {
 /// construction, so the classification routes it to the ReallocMove-origin
 /// slot, Small to the Small slot. This move helper itself never bumps
 /// [`REALLOC_CALLS`]; call-count ownership sits at the non-overlapping
-/// `HeapCore::realloc` / `AllocCore::realloc` entry points plus the
-/// `exact-object-proto` root bypass, so a `SeferAlloc` realloc flowing
-/// through this leg is never double-counted.
+/// `HeapCore::realloc` / `AllocCore::realloc` entry points, so a `SeferAlloc`
+/// realloc flowing through this leg is never double-counted.
 #[cfg(feature = "bench-internals")]
 #[inline]
 pub fn note_realloc_move_classified(new_size: usize, align: usize, copied: u64) {
     note_realloc_move(realloc_move_dest_is_large(new_size, align), copied);
 }
 
-/// Increment helper (task #392): one successful move whose fresh destination
-/// came from the ordinary `alloc` route (`ReservationOrigin::Alloc` — the
-/// `exact-object-proto` narrow path only): a destination classifying Large
-/// under the allocator's normal size-class predicate counts in the
-/// Alloc-origin Large slot, otherwise in the Small slot — regardless of the
-/// raw `new_size` magnitude.
-#[cfg(feature = "bench-internals")]
-#[inline]
-pub fn note_realloc_move_alloc_dest(new_size: usize, align: usize, copied: u64) {
-    use core::sync::atomic::Ordering;
-    if realloc_move_dest_is_large(new_size, align) {
-        REALLOC_MOVE_DEST_LARGE_ALLOC.fetch_add(1, Ordering::Relaxed);
-    } else {
-        REALLOC_MOVE_DEST_SMALL.fetch_add(1, Ordering::Relaxed);
-    }
-    REALLOC_MOVE_ORIGIN_ALLOC.fetch_add(1, Ordering::Relaxed);
-    REALLOC_MOVE_BYTES.fetch_add(copied, Ordering::Relaxed);
-}
-
 /// Increment helper (task #366): one realloc API call attempt (non-null
 /// `ptr`), counted at the non-overlapping entry points (`HeapCore::realloc`,
-/// `AllocCore::realloc`, and the `exact-object-proto` root bypass) so each
+/// `AllocCore::realloc`) so each
 /// API call counts exactly once without double-counting the normal
 /// `SeferAlloc` → `HeapCore` route.
 #[cfg(feature = "bench-internals")]

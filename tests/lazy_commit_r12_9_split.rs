@@ -4,7 +4,7 @@
 //!
 //! The two split features share ONE frontier mechanism (the
 //! `committed_payload_end` field + B2 grow-on-carve + B3 decommit-aware
-//! reuse — see `Cargo.toml`'s `alloc-lazy-commit` doc), but each one gates a
+//! reuse — see `Cargo.toml`'s lazy-commit docs), but each one gates a
 //! DIFFERENT reservation call site: `primordial-lazy-commit` gates
 //! `bootstrap::primordial`'s `Segment::reserve_lazy` call;
 //! `small-segment-lazy-commit` gates `reserve_small_segment`'s
@@ -13,7 +13,7 @@
 //!   - `primordial-lazy-commit` ON, `small-segment-lazy-commit` OFF: the
 //!     primordial segment is committed lazily, but a SECOND (ordinary small)
 //!     segment is committed EAGERLY (full `SEGMENT` span) — exactly the
-//!     pre-R12-9 `alloc-lazy-commit`-OFF behaviour for that segment.
+//!     pre-R12-9 lazy-commit-OFF behaviour for that segment.
 //!   - `small-segment-lazy-commit` ON, `primordial-lazy-commit` OFF: the
 //!     primordial segment is committed EAGERLY, but the second segment is
 //!     committed lazily.
@@ -24,7 +24,7 @@
 //! primordial-lazy-commit"` (without `small-segment-lazy-commit`) exercises
 //! the first half; `--features "production small-segment-lazy-commit"`
 //! (without `primordial-lazy-commit`) exercises the second half. Under the
-//! combined `alloc-lazy-commit` alias (which enables both), this file is
+//! combination of both features, this file is
 //! entirely compiled out — `lazy_commit_frontier.rs` already covers the
 //! "both together" case.
 //!
@@ -135,7 +135,7 @@ fn primordial_only_isolates_from_small_segment() {
     }
 
     // The SECOND segment must be EAGERLY committed (SEGMENT), matching
-    // pre-R12-9 `alloc-lazy-commit`-OFF behaviour for ordinary small
+    // pre-R12-9 lazy-commit-OFF behaviour for ordinary small
     // segments — small-segment-lazy-commit is OFF, so
     // `reserve_small_segment` must take the plain `Segment::reserve` path
     // regardless of platform.

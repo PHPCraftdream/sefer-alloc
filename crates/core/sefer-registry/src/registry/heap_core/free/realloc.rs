@@ -143,7 +143,7 @@ impl HeapCore {
         // Task #366 (bench-internals only): count this API-level attempt here —
         // `HeapCore::realloc` does NOT delegate to `AllocCore::realloc` (its move
         // legs route through `alloc_large_move_leg`/`alloc_with_class`) so entries
-        // never overlap; the `exact-object-proto` root bypass bumps its own.
+        // never overlap.
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::note_realloc_call();
         {

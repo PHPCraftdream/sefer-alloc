@@ -49,9 +49,6 @@ live_tags! {
     #[cfg(feature = "medium-classes")] T53 = 53,
     #[cfg(feature = "medium-classes")] T54 = 54,
     #[cfg(feature = "medium-classes")] T55 = 55,
-    #[cfg(feature = "medium-classes-wide")] T56 = 56,
-    #[cfg(feature = "medium-classes-wide")] T57 = 57,
-    #[cfg(feature = "medium-classes-wide")] T58 = 58,
 }
 
 // The variants are exactly `1..=SMALL_CLASS_COUNT`: no class is missing

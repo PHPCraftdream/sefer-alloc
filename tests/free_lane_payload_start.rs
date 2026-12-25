@@ -9,8 +9,7 @@
 //! limit for the first segment (the refinement assertion of the lane fires in
 //! debug builds; in release the address is served by the next allocation).
 //!
-//! `hardened` compiles the lane out; `exact-object-proto` aborts on the
-//! deliberately invalid frees below.
+//! `hardened` compiles the lane out.
 
 #![cfg(all(
     feature = "alloc-global",
@@ -18,8 +17,7 @@
     feature = "internals",
     feature = "bench-internals",
     feature = "misuse-checks",
-    not(feature = "hardened"),
-    not(feature = "exact-object-proto")
+    not(feature = "hardened")
 ))]
 
 use std::alloc::Layout;

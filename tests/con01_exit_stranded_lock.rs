@@ -28,15 +28,10 @@ static HELD: AtomicBool = AtomicBool::new(false);
 static RELEASE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
-#[allow(dead_code)] // `ExactShard` is a reserved scenario (pre-existing clippy -D failure surfaced by this chunk's verification sweep)
 enum Scenario {
     Shard(usize),
     ShardRealloc(usize),
     OwnOom,
-    // Constructed only under `exact-object-proto` (see the match arm below);
-    // dead under the narrower feature sets clippy runs with.
-    #[cfg_attr(not(feature = "exact-object-proto"), allow(dead_code))]
-    ExactShard(usize),
     Fallback,
     Init,
     Remove,
@@ -111,20 +106,6 @@ impl Drop for Late {
                     eprintln!("CON01_OWN_OOM_ESCAPE_OK");
                 }
             }
-            Scenario::ExactShard(address) => {
-                // A dead-holder shard lock must refuse during exit: the free
-                // degrades to a counted unroutable no-op instead of spinning.
-                #[cfg(feature = "exact-object-proto")]
-                {
-                    // SAFETY: sole free of the narrow allocation prepared above.
-                    unsafe { ALLOC.dealloc(address as *mut u8, Layout::new::<u64>()) };
-                }
-                #[cfg(not(feature = "exact-object-proto"))]
-                {
-                    let _ = address;
-                }
-                eprintln!("CON01_EXACT_SHARD_DEALLOC_OK");
-            }
             Scenario::Remove => {
                 let (registration, pin) = REMOVE
                     .with(|cell| cell.borrow_mut().take())
@@ -193,18 +174,7 @@ impl Drop for Late {
         eprintln!("CON01_COUNTERS fallback_delta={lock_delta} unroutable_delta={free_delta}");
         let windows_exit = cfg!(windows)
             && std::env::var_os("SEFER_CON01_LIVE").as_deref() == Some(std::ffi::OsStr::new("0"));
-        // `exact-object-proto` serves the narrow u64 alloc and its free without the
-        // fallback lock; the 32-byte, 64-aligned zeroed/realloc/free still take it.
-        let narrow_without_lock = if cfg!(feature = "exact-object-proto") {
-            2
-        } else {
-            0
-        };
-        let expected_locks = if windows_exit {
-            0
-        } else {
-            5 - narrow_without_lock
-        };
+        let expected_locks = if windows_exit { 0 } else { 5 };
         if matches!(scenario, Scenario::Fallback) && lock_delta != expected_locks {
             fail("fallback lock acquisition delta violated live/exit contract");
         }
@@ -273,28 +243,6 @@ fn prepare(mode: &str) -> Scenario {
             Scenario::ShardRealloc(address)
         }
         "own_oom" => Scenario::OwnOom,
-        "exact_shard" => {
-            #[cfg(feature = "exact-object-proto")]
-            {
-                // SAFETY: valid nonzero layout; narrow requests are served by
-                // ExactNarrow from System and registered in the exact table.
-                let p = unsafe { ALLOC.alloc(Layout::new::<u64>()) };
-                if p.is_null() {
-                    fail("exact_shard narrow alloc failed");
-                }
-                let address = p.addr();
-                std::thread::spawn(move || {
-                    sefer_alloc::global::exact_object::ExactNarrow
-                        ::dbg_with_exact_shard_locked_for_test(address, hold);
-                });
-                wait_for(|| HELD.load(Ordering::Acquire));
-                Scenario::ExactShard(address)
-            }
-            #[cfg(not(feature = "exact-object-proto"))]
-            {
-                fail("exact_shard requires exact-object-proto");
-            }
-        }
         "fallback" => {
             std::thread::spawn(|| {
                 if HeapCore::dbg_with_fallback_for_test(|_| hold()).is_none() {
@@ -358,10 +306,7 @@ fn arm(scenario: Scenario, mode: &str) {
     }
     LATE.with(|cell| cell.set(Some(scenario)));
     DTOR.with(|_| ());
-    if !matches!(
-        scenario,
-        Scenario::Shard(_) | Scenario::ExactShard(_) | Scenario::Remove
-    ) {
+    if !matches!(scenario, Scenario::Shard(_) | Scenario::Remove) {
         if !matches!(tls_heap::current_for_alloc(), tls_heap::CurrentHeap::Own(_)) {
             fail("E could not bind its empty registry heap");
         }
@@ -383,7 +328,6 @@ fn child(mode: &str, live: bool) -> ! {
             Scenario::Shard(_) => "shard",
             Scenario::ShardRealloc(_) => "shard_realloc",
             Scenario::OwnOom => "own_oom",
-            Scenario::ExactShard(_) => "exact_shard",
             Scenario::Fallback => "fallback",
             Scenario::Init => "init",
             Scenario::Remove => "remove",
@@ -585,12 +529,6 @@ pub(crate) fn run_scenario(mode: &str, test: Option<&str>, live: bool) -> bool {
                     && stderr.lines().any(|line| line == "CON01_GIVEUPS delta=1")
             }
             "own_oom" => stderr.lines().any(|line| line == "CON01_OWN_OOM_ESCAPE_OK"),
-            "exact_shard" => {
-                stderr
-                    .lines()
-                    .any(|line| line == "CON01_EXACT_SHARD_DEALLOC_OK")
-                    && stderr.lines().any(|line| line == "CON01_GIVEUPS delta=1")
-            }
             "init" => stderr.lines().any(|line| line == "CON01_ALLOC_SUCCESS"),
             _ => false,
         };
@@ -694,19 +632,6 @@ fn exit_own_oom_escape() {
         child(&mode, false);
     }
     assert!(run_scenario("own_oom", Some("exit_own_oom_escape"), false));
-}
-
-#[cfg(all(test, feature = "exact-object-proto"))]
-#[test]
-fn exit_exact_shard_refusal() {
-    if let Ok(mode) = std::env::var(CHILD) {
-        child(&mode, false);
-    }
-    assert!(run_scenario(
-        "exact_shard",
-        Some("exit_exact_shard_refusal"),
-        false
-    ));
 }
 
 #[cfg(test)]

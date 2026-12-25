@@ -22,9 +22,6 @@
 //! [`tls_heap`]: self::tls_heap
 
 mod alloc_stats;
-#[cfg(feature = "exact-object-proto")]
-#[doc(hidden)]
-pub mod exact_object;
 pub(crate) use sefer_registry::fallback;
 mod heap_slot;
 mod maintenance_service;
@@ -44,7 +41,7 @@ mod sefer_alloc;
     feature = "bench-internals",
     feature = "internals"
 ))]
-#[path = "exact_object/flush_ablate_diag.rs"]
+#[path = "sefer_alloc/maintenance/flush_ablate_diag.rs"]
 mod flush_ablate_diag;
 // `pub` (not private) so the task #129 teardown-ordering test can reach the
 // `#[doc(hidden)]` test hook `tls_heap::dbg_teardown_then_resolve_is_fallback`

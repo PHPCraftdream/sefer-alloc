@@ -66,13 +66,13 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // through `numa::reserve_aligned_on_node` (it predates NUMA awareness —
     // see `AllocCore::new_inner`'s comment), so there is no P2-gate conflict
     // in the same sense `reserve_small_segment` has. This exclusion is kept
-    // anyway for two reasons: (1) it matches the `alloc-lazy-commit` feature
+    // anyway for two reasons: (1) it matches the lazy-commit feature
     // doc's own blanket statement in `Cargo.toml` ("Under `numa-aware`, the
     // lazy path is disabled ... to preserve NUMA placement"), so the
     // primordial does not silently become the one exception to a documented,
     // crate-wide policy; (2) it keeps `Segment::reserve` (the plain eager
     // path) reachable under `--all-features` (which enables BOTH
-    // `alloc-lazy-commit` and `numa-aware` together) — without this
+    // both lazy-commit features and `numa-aware`) — without this
     // exclusion `Segment::reserve` would have no remaining caller in that
     // configuration once the small-segment AND primordial paths both moved to
     // their NUMA-gated lazy/eager arms, tripping `-D warnings`' dead-code lint.
@@ -80,8 +80,8 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // On the eager path (feature-OFF, `small-segment-lazy-commit`-only, or
     // `numa-aware`), `Segment::reserve` is unchanged — byte-identical to
     // pre-R7-B6 behaviour. R12-9 (task #260): the gate below is
-    // `primordial-lazy-commit` specifically (NOT the `alloc-lazy-commit`
-    // umbrella) — this is the ONE call site that decides whether the
+    // `primordial-lazy-commit` specifically (not either
+    // lazy-commit feature) — this is the ONE call site that decides whether the
     // primordial segment itself is reserved lazily; enabling ONLY
     // `small-segment-lazy-commit` (without `primordial-lazy-commit`) leaves
     // this arm on the eager `Segment::reserve` path.

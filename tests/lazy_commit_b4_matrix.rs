@@ -1,6 +1,6 @@
 //! B4 (R7 Workstream B): correctness-gate matrix + fault-injection tests.
 //!
-//! Feature-gated: `alloc-lazy-commit` + `alloc-decommit` (both required for the
+//! Feature-gated: both lazy-commit features + `alloc-decommit` (both required for the
 //! full lifecycle: lazy reserve, grow-on-carve, decommit/pool/reuse).
 //! The seven fault-injection scenarios additionally require the TEST-ONLY
 //! `lazy-commit-fault-injection` fixture feature (R2-19: the ordinary
@@ -35,7 +35,8 @@
 //! to B2's `dbg_arm_commit_fail`; B2/B3 tests remain green.
 
 #![cfg(all(
-    feature = "alloc-lazy-commit",
+    feature = "primordial-lazy-commit",
+    feature = "small-segment-lazy-commit",
     feature = "alloc-decommit",
     feature = "internals"
 ))]
@@ -1058,7 +1059,7 @@ fn allocator_drop_partial_commit_no_fault() {
 // SCENARIO 15: Primordial metadata committed up front (R7-B6 lazy primordial)
 // ============================================================================
 
-/// R7-B6 (primordial lazy commit): under `alloc-lazy-commit` AND NOT
+/// R7-B6 (primordial lazy commit): under both lazy-commit features AND NOT
 /// `numa-aware`, the primordial segment's metadata region (header, page map,
 /// bin table, remote ring, registry array, hash table, free-list array + top
 /// — everything `bootstrap::primordial` writes) plus one initial payload
@@ -1184,11 +1185,10 @@ fn alloc_zeroed_on_fresh_commit() {
 /// distinction there), so the frontier is ALSO SEGMENT there. This test
 /// asserts the compile-time gate.
 ///
-/// Since `numa-aware` and `alloc-lazy-commit` are independent features, we
-/// verify at compile time (via the cfg gate in the reserve path) that the
-/// lazy arm is never taken when `numa-aware` is on. At runtime, we verify
-/// the primordial's frontier matches this same gate (covered by
-/// `primordial_metadata_committed_up_front`, R7-B6).
+/// `numa-aware` and lazy commit are independent features: the reserve path cfg
+/// keeps the lazy arm off under `numa-aware`, and the primordial frontier is
+/// checked against that gate by `primordial_metadata_committed_up_front`
+/// (R7-B6).
 ///
 /// The cfg gate in alloc_core_small.rs (R8-5):
 ///   `#[cfg(all(not(numa-aware), windows, not(miri)))]` → lazy frontier
@@ -1209,7 +1209,7 @@ fn numa_lazy_commit_gate() {
     {
         assert!(
             frontier < SEGMENT,
-            "with alloc-lazy-commit ON and numa-aware OFF on real Windows, \
+            "with both lazy-commit features ON and numa-aware OFF on real Windows, \
              the segment should be lazily committed (frontier < SEGMENT)"
         );
     }

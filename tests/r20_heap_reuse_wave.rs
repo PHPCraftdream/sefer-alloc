@@ -19,7 +19,7 @@ fn wave() {
         let ready_tx = ready_tx.clone();
         let barrier = Arc::clone(&barrier);
         workers.push(std::thread::spawn(move || {
-            // >32-byte object size avoids the exact-object-prototype class.
+            // Small-class object size.
             let value = vec![0xabu8; 128];
             std::hint::black_box(&value);
             ready_tx.send(()).expect("coordinator remains connected");

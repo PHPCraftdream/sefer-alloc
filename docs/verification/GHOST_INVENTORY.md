@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-954 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 121 files of `src/**` and
-`crates/**/src/**`; each is claimed by exactly one of 80 scopes.
+935 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 118 files of `src/**` and
+`crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/954 |
-| cache | 17 | 17/954 |
-| counter | 343 | 343/954 |
-| ghost | 24 | 24/954 |
-| id | 9 | 9/954 |
-| kani | 1 | 1/954 |
-| lock-local | 40 | 40/954 |
-| non-atomic | 3 | 3/954 |
-| protocol | 261 | 261/954 |
-| test-hook | 236 | 236/954 |
-| twin | 7 | 7/954 |
-| **claimed** | **954** | 954/954 |
-| unclaimed | 0 | 0/954 |
-| claimed twice | 0 | 0/954 |
+| S | 13 | 13/935 |
+| cache | 17 | 17/935 |
+| counter | 336 | 336/935 |
+| ghost | 24 | 24/935 |
+| id | 8 | 8/935 |
+| kani | 1 | 1/935 |
+| lock-local | 40 | 40/935 |
+| non-atomic | 3 | 3/935 |
+| protocol | 254 | 254/935 |
+| test-hook | 232 | 232/935 |
+| twin | 7 | 7/935 |
+| **claimed** | **935** | 935/935 |
+| unclaimed | 0 | 0/935 |
+| claimed twice | 0 | 0/935 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -62,7 +62,6 @@ harness; `non-atomic` — named scanner false positives.
 | P18 | cfg(loom) twins in crates and leaf init | T | 20 | 2 | 0 | — | crate tests run the real crate under loom | R7 | G7 |
 | P19 | fallback heap one-time init + fallback lock (crates/core/sefer-registry/src/fallback.rs) | A | 11 | 1 | 0 | — | yes: tests/loom_fallback_actual.rs compiles fallback.rs onto per-execution loom stand-ins for its statics (sync names through super) | ghost | G6 |
 | P20 | maintenance service start/worker state | none | 6 | 0 | 0 | — | no: process-wide static STATE plus std Mutex/Condvar wait_timeout_while and a detached std::thread worker in an infinite periodic loop | rules + integration tests | G6 |
-| P21 | exact-object shard lock + live hint | A | 7 | 1 | 0 | — | yes: tests/loom_exact_shard_actual.rs compiles exact_shard.rs onto loom primitives (sync names through super) | ghost | G6 |
 | P22 | route ShardLock (spin lock over the directory shard) | S | 5 | 1 | 0 | — | yes: one AtomicBool | translate (with P5) | G2 |
 | P23 | remote-free ingress: producer notify \|\| owner take/arm/full drain (SC-6 A-exact) | A | 13 | 1 | 0 | — | yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs | ghost | SC-6 |
 | P24 | large-THP tuple cell (write-once publication) | none | 15 | 1 | 0 | — | yes: tests/loom_thp_tuple_cell.rs compiles the production thp_tuple_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never sees a torn tuple (result is exactly one candidate or the default), exactly one distinct-tuple publisher wins, a same-tuple race follows the over-count contract, and the model terminates under every interleaving (no spin) | rules + actual-source model + integration tests | J13b |
@@ -71,8 +70,8 @@ harness; `non-atomic` — named scanner false positives.
 | P343 | Stage B v1 runtime huge-page policy (two-bank seqlock, versioned snapshot) | none | 29 | 1 | 0 | — | yes: tests/loom_thp_policy_bank.rs compiles the production thp_policy_cell.rs (#[path]) onto the concurrency atomics; oracles: a reader never observes a hybrid (Words always matches its own version's words), a stale reader over a reused bank recovers a coherent older snapshot or reports Contended, versions are consecutive and never wrap, and the model terminates under every interleaving | rules + actual-source model + integration tests | StageB |
 | P395 | P371 small slow-path callsite-event diagnostics (P395 §5.1 L2 cursor event-rate measurement) | none | 11 | 0 | 0 | — | no Loom model: independent wrapping Relaxed diagnostics with no cross-word protocol; the scalar event matrix is exercised by tests/p371_slow_path_counters.rs, not by a whole-runtime model | rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed | P371 |
 
-Shadow-model protocols (class contains S): 14 of 32, each with a decision.
-Protocols with neither a loom nor a shadow model: P332, P28, P20, P26, P395 (5 of 32).
+Shadow-model protocols (class contains S): 14 of 31, each with a decision.
+Protocols with neither a loom nor a shadow model: P332, P28, P20, P26, P395 (5 of 31).
 
 ## 3. Invariants and prod places
 
@@ -335,16 +334,6 @@ Prod: `src/global/maintenance_service.rs::start`, `src/global/maintenance_servic
 
 Decision: **rules + integration tests** — G6d: an actual-source loom model needs the worker loop and the std thread/condvar seams restructured in production, out of scope for an imports-only phase; every STATE site is pinned by R1 (start CAS, starter wait load, rollback, RUNNING store, running()), and R3 keeps RUNNING stored under CONTROL (before the notify in the same block); behaviour stays covered by r6_t35_start_confirmation_bound and r8_autonomous_maintenance.
 
-### P21 — exact-object shard lock + live hint
-
-Prod: `src/global/exact_object/exact_shard.rs`.
-
-- I1 lock: CAS-weak Acquire/Relaxed, release store Release
-- I2 live_hint is a hint: stored Release under the lock, read Acquire; a stale hint only costs a lock round
-- loom: `tests/loom_exact_shard_actual.rs`
-
-Decision: **ghost** — G6d: new actual-source loom model; the UnsafeCell stand-in records a loom access per get(), so an unordered critical section is a causality violation; ghost event exact-shard/held (+1 acquire, -1 release) ledger; R1 on the lock CAS/store and hint loads, R4 inner access after the lock, R3 hint stored before release, R6 on the events.
-
 ### P22 — route ShardLock (spin lock over the directory shard)
 
 Prod: `crates/core/sefer-segment/src/segment/segment_route/route_state/shard_lock.rs`.
@@ -485,17 +474,16 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P18/tagged-index-stack` | protocol | P18 | 11 | Treiber stack with tagged head |
 | `P19/fallback` | protocol | P19 | 11 | fallback init + lock |
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
-| `P21/exact-shard` | protocol | P21 | 7 | shard lock + live hint |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 206 | dbg_*/for_test/internals-only hooks |
-| `hook/inject-flags` | test-hook | — | 19 | fault-injection / test-control flags |
+| `hook/test-fns` | test-hook | — | 203 | dbg_*/for_test/internals-only hooks |
+| `hook/inject-flags` | test-hook | — | 18 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 4 | resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data |
 | `cache/tls-slot-offset` | cache | — | 3 | offset of the process TLS slot, set once; Relaxed: the value is the whole message, it publishes no data |
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
-| `id/generators` | id | — | 7 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
+| `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 261 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 254 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

@@ -5,8 +5,7 @@
 //! same block to the next allocation of its layout and a rejected one must not.
 //! `dbg_lane_second_chance_hits` proves which exit ran, and the cases replay the
 //! lane's reject boundaries through the second-chance exit.
-//! `exact-object-proto` aborts on the deliberately invalid frees below, so it
-//! is excluded; `hardened` compiles the lane out.
+//! `hardened` compiles the lane out.
 //! `free-lane-own-bank` replaces the second and third chances by one bank
 //! lookup: the same cases run, and the second-chance counter must stay put.
 #![cfg_attr(not(feature = "misuse-checks"), allow(unused_imports, dead_code))]
@@ -16,7 +15,6 @@
     feature = "internals",
     feature = "bench-internals",
     not(feature = "hardened"),
-    not(feature = "exact-object-proto"),
     not(miri)
 ))]
 

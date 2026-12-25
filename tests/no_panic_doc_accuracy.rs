@@ -204,8 +204,6 @@ const RELEASE_SCAN_FILES: &[&str] = &[
     "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_magazine.rs",
     // Small/Large reservation branches (opt-in numa-aware).
     "crates/core/sefer-alloc-core/src/alloc_core/platform/numa.rs",
-    // Global narrow alloc -> register -> shard rehash (exact-object-proto).
-    "global/exact_object/exact_shard.rs",
 ];
 
 // (file, function + structural expression, count, reviewed reason).

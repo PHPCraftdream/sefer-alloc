@@ -2,7 +2,7 @@
 //! judge and the integration tests to the `bench-internals` + `fastbin`
 //! gated per-thread flush-ablation window
 //! (`sefer_registry::registry::heap_core::flush_ablate`, re-exported hidden
-//! at the registry facade). A sibling module of `sefer_alloc` so the
+//! at the registry facade). A separate module of the `sefer_alloc` facade so the
 //! inherent `SeferAlloc` impl stays within the crate without touching
 //! `sefer_alloc/mod.rs`; the root facade's `diag.rs` was already at the
 //! 1000-line source cap (R1-11 tripwire), so these hooks live here.

@@ -85,7 +85,7 @@ fn layout(bytes: usize) -> Layout {
 /// The smallest control size: `SMALL_MAX` plus a small headroom margin —
 /// mirrors `exact_span_large.rs`'s `just_above_small_max` so every control
 /// size classifies as Large regardless of which small-class feature
-/// (`medium-classes`/`medium-classes-wide`) is active in the build.
+/// (`medium-classes`) is active in the build.
 fn just_above_small_max() -> usize {
     SegmentLayout::SMALL_MAX + SegmentLayout::PAGE
 }
@@ -386,8 +386,8 @@ fn single_growth_commit_boundary_is_real_page_safe() {
 /// step and would legitimately — not incorrectly — relocate).
 ///
 /// Starting size is derived from `just_above_small_max()` (NOT a fixed
-/// literal like `256 * KIB`) — under `medium-classes-wide` (R9-4/task #226)
-/// `SMALL_MAX` rises to 1.75 MiB, so a fixed 256 KiB literal would silently
+/// literal like `256 * KIB`) — under `medium-classes`
+/// `SMALL_MAX` rises to 1 MiB, so a fixed 256 KiB literal would silently
 /// stop classifying as Large in that build, invalidating the whole test's
 /// premise without ever failing loudly (same pitfall documented in
 /// `exact_span_large.rs`'s `just_above_small_max` doc).
