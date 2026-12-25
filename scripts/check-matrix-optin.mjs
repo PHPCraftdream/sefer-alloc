@@ -184,6 +184,16 @@ export const OPTIN_ROWS = [
       'Without bench-internals the flush lookup reads the pair-encoded bank; ' +
       'with it (the rows above) it is hash-only.',
   },
+  // `--all-targets` rows also turn `internals` on, which uses items that a
+  // plain build of these sets does not.
+  {
+    id: 'check-lib-stats-virgin-warnings',
+    kind: 'check',
+    features: 'production alloc-stats virgin-zero-skip',
+    extraArgs: ['--lib'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note: 'The library alone has no unused code with `alloc-stats` and `virgin-zero-skip`.',
+  },
   // `small-lane-batch` (grouped free-list links, magazine of up to 128 slots, issue
   // prefetch on top of `free-lane-own-bank`). `--all-features` turns
   // `hardened` on, which compiles the bundle out, so only these rows run it.

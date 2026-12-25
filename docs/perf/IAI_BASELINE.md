@@ -29,7 +29,7 @@ separate measurement surface.
   determinism is what makes this a judge on this Windows dev host (wall-clock
   is noise; `Ir` is not).
 
-**Current reference for new work:** the "Current reference at be2d854e (#224, 2026-11-29)"
+**Current reference for new work:** the "Current reference at b61c862da (task #623, 2026-12-25)"
 section near the end of this file. The paragraph below is historical: the "Post-PERF-PASS-5 reference
 (2026-07-10)" section near the end of this file is the last fully-tabulated
 reference and captures all 12 current bench fns — this is the FINAL
@@ -1591,6 +1591,54 @@ not apply to a single `dealloc` call site in ordinary code) and moves with any c
 frees inside the real allocator workloads fall (larson/mstress T=4 -6.8 % and -8.8 % Ir in `NL9_DEFAULT_FLIP.md`), so no library change
 is warranted; the rise stays in the table as measured.
 
+
+## Current reference at b61c862da (task #623, 2026-12-25): `free-lane-own-bank` in `production`
+
+Paired: base `a643e939566765d04578c1405930dcb2388e1a67` (run 51686357967), head
+`b61c862da` (run 51684944798), which differs in the product only by the feature; jobs of
+`perf-gate.yml`, features `production bench-internals internals`. Rows and the full table
+[P676_IAI_summary.csv](P676_IAI_summary.csv) come from `p676/iai/iai_table.py` over the four job
+logs beside it. Percent: of the base Ir.
+
+| profile | benchmark | base Ir | head Ir | delta | percent |
+|---|---|---:|---:|---:|---:|
+| LTO | small_churn_16b | 14,777 | 14,496 | -281 | -1.90% |
+| LTO | churn_256b | 14,777 | 14,496 | -281 | -1.90% |
+| LTO | dealloc_free_only_16b | 16,341 | 16,053 | -288 | -1.76% |
+| LTO | dealloc_own_thread_body_only_16b | 16,718 | 16,715 | -3 | -0.02% |
+| LTO | cold_alloc_free_256x16b | 35,402 | 34,576 | -826 | -2.33% |
+| LTO | cold_alloc_only_256x16b | 25,800 | 25,793 | -7 | -0.03% |
+| LTO | recycle_alloc_free_256x16b | 49,150 | 47,586 | -1,564 | -3.18% |
+| LTO | recycle_alloc_free_256x64b | 49,450 | 47,886 | -1,564 | -3.16% |
+| LTO | multiseg_cold_256k | 54,361 | 56,979 | +2,618 | 4.82% |
+| LTO | growth16_n | 4,172,240 | 4,043,137 | -129,103 | -3.09% |
+| LTO | large_alloc_free_cycle | 13,978 | 13,972 | -6 | -0.04% |
+| LTO | mimalloc_small_churn_16b | 15,169 | 15,169 | +0 | 0.00% |
+| LTO | mimalloc_cold_alloc_free_256x16b | 30,289 | 30,289 | +0 | 0.00% |
+| LTO | mimalloc_recycle_alloc_free_256x16b | 50,245 | 50,245 | +0 | 0.00% |
+| no-LTO | small_churn_16b | 15,589 | 15,307 | -282 | -1.81% |
+| no-LTO | churn_256b | 15,589 | 15,307 | -282 | -1.81% |
+| no-LTO | dealloc_free_only_16b | 16,959 | 16,666 | -293 | -1.73% |
+| no-LTO | dealloc_own_thread_body_only_16b | 17,331 | 17,328 | -3 | -0.02% |
+| no-LTO | cold_alloc_free_256x16b | 36,787 | 35,960 | -827 | -2.25% |
+| no-LTO | cold_alloc_only_256x16b | 27,102 | 27,099 | -3 | -0.01% |
+| no-LTO | recycle_alloc_free_256x16b | 50,560 | 48,995 | -1,565 | -3.10% |
+| no-LTO | recycle_alloc_free_256x64b | 50,842 | 49,277 | -1,565 | -3.08% |
+| no-LTO | multiseg_cold_256k | 57,167 | 62,890 | +5,723 | 10.01% |
+| no-LTO | growth16_n | 4,208,682 | 4,079,578 | -129,104 | -3.07% |
+| no-LTO | large_alloc_free_cycle | 14,957 | 14,956 | -1 | -0.01% |
+| no-LTO | mimalloc_small_churn_16b | 15,169 | 15,169 | +0 | 0.00% |
+| no-LTO | mimalloc_cold_alloc_free_256x16b | 30,289 | 30,289 | +0 | 0.00% |
+| no-LTO | mimalloc_recycle_alloc_free_256x16b | 50,238 | 50,238 | +0 | 0.00% |
+| LTO | seg_cycle_decommit_256k | 119,516 | 127,582 | +8,066 | 6.75% |
+| LTO | r19_prf01_publication | 121,675 | 124,227 | +2,552 | 2.10% |
+| no-LTO | seg_cycle_decommit_256k | 125,646 | 142,997 | +17,351 | 13.81% |
+| no-LTO | r19_prf01_publication | 519,532 | 525,183 | +5,651 | 1.09% |
+
+LTO: 106 benches, 58 lower, 17 higher, 31 equal; no-LTO: 106 benches, 62 lower, 14 higher, 30 equal.
+
+The rises above 1 % are the three benches `multiseg_cold_256k`, `seg_cycle_decommit_256k` and `r19_prf01_publication`.
+The cause was not examined; the timed series P676 has no slower scenario above 1.0039.
 
 <!-- P224-CURRENT-REFERENCE-BEGIN -->
 

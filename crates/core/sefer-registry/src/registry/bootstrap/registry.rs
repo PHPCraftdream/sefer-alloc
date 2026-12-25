@@ -110,12 +110,8 @@ impl Registry {
         }
     }
 
-    // R6-T16: lib-build readers are the alloc-stats walk and the internals
-    // probes only.
-    #[cfg_attr(
-        not(any(feature = "internals", feature = "alloc-stats")),
-        allow(dead_code)
-    )]
+    // R6-T16: lib-build readers are the internals probes only.
+    #[cfg_attr(not(feature = "internals"), allow(dead_code))]
     /// Resolve a slot index to a `&'static HeapSlot`, materialising the
     /// owning chunk first if it has not been touched yet.
     ///
@@ -227,12 +223,8 @@ impl Registry {
         Some(unsafe { chunk.slots.get_unchecked(slot_in_chunk) })
     }
 
-    // R6-T16: lib-build readers are the alloc-stats walk and the internals
-    // probes only.
-    #[cfg_attr(
-        not(any(feature = "internals", feature = "alloc-stats")),
-        allow(dead_code)
-    )]
+    // R6-T16: lib-build readers are the internals probes only.
+    #[cfg_attr(not(feature = "internals"), allow(dead_code))]
     /// Ensure chunk `chunk_idx` is materialised, then return a `&'static
     /// RegistryChunk` reference to it. Fast path: [`OncePtrCell::get`] (one
     /// `Acquire` load + non-null/non-sentinel check, inside the cell). Slow

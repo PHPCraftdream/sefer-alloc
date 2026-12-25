@@ -93,11 +93,8 @@ medium_promotion_reachable! {
 /// regardless of the rest of the feature set. Relaxed ordering — a
 /// diagnostic count, not a synchronization primitive.
 // R6-T16: bumped only at the hardened/promotion-gated alloc-stats sites and
-// read by the internals probe, so both axes gate the suppression.
-#[cfg_attr(
-    not(any(feature = "alloc-stats", feature = "internals")),
-    allow(dead_code)
-)]
+// read by the internals probe only.
+#[cfg_attr(not(feature = "internals"), allow(dead_code))]
 pub(crate) static HARDENED_LARGE_NOOP_COUNT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
