@@ -190,7 +190,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "b52ac1d32a10baf3af2e650fbfc6379a91c4f7d0159de96f7cf9af489e156aa2"
+      "steps": "33b62276252f254c7bab7aace0af1d1c8eba96574cca71bd07a33101b8ec2807"
     },
     {
       "id": "test-macos",
@@ -310,12 +310,12 @@
     {
       "id": "test-musl",
       "metadata": "a6060bc8b4dbac2ed0d720dbf1c443b82ff15848e3ea5878f31b270e4610acf6",
-      "steps": "4b096361ae1252d6129d53767f7c6f4da8aa2fa2a1c9468cb394ecc1324b9ba1"
+      "steps": "a61e9d91b2ba12b3eb6593d787fb2681ec5976b6558b82bfe37d60660d2f462d"
     },
     {
       "id": "test-arm-native",
       "metadata": "dd308d6549374a2e4c5590cc9bc3d308267a4334431256a0c4bb1b43fe5a6b14",
-      "steps": "8e4457a96862fd404442741aab8d8ae60be031f77bd703e08cf7146247ff1835"
+      "steps": "766d33d6aed597c40cfebb84a3b091e948e9f2b41fc07dc8f57ad357afdd7765"
     },
     {
       "id": "tis-weak-memory-wallclock-gate",
