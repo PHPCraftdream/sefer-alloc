@@ -1,0 +1,1 @@
+{"note": "p683 heads alone, windows", "os": "windows", "kind": "opt-in", "target": ["wild"], "target_ratio": "head/base", "target_bound": 1.0, "memory": "reported", "max_runs": 4}
