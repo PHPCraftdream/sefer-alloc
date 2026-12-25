@@ -35,6 +35,16 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   Linux and 1.0115 [1.0044; 1.0188] on Windows, above the preregistered bound of
   1.010; the array is accepted as an exception, the rule was not passed. Peak
   memory is the same in every scenario; a heap slot grows by 400 B.
+### Breaking: three Cargo features removed, task #636 (2026-12-25)
+
+- `exact-object-proto` is gone (a prototype that sent requests up to 16 B to
+  the system allocator). No replacement: the ordinary small path serves them.
+- `medium-classes-wide` is gone (1.25 / 1.5 / 1.75 MiB classes, rejected for
+  `production` on a large-`realloc` regression). Use `medium-classes`; requests
+  above 1 MiB take the Large path.
+- `alloc-lazy-commit` is gone from `sefer-alloc` and `sefer-alloc-core`. Enable
+  `primordial-lazy-commit` and `small-segment-lazy-commit` instead.
+  `aligned-vmem` keeps its own `alloc-lazy-commit` name.
 
 ### free-lane-own-bank joins production, task #623 (2026-12-25)
 

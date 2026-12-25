@@ -112,15 +112,14 @@ The following are **not** considered security vulnerabilities:
 
 Feature status: the `internals` and `bench-internals` features are
 test/diagnostic surfaces and are outside the security scope, except where a
-hole is reachable from safe code without those features. The `experimental`,
-`batch-api`, and `exact-object-proto` features are prototype features:
+hole is reachable from safe code without those features. The `experimental`
+and `batch-api` features are prototype features:
 soundness issues in them are accepted as reports at reduced severity, and no
 security guarantees are made for them.
 
 Related supply-chain note: Cargo features are additive and unified across
-the dependency graph, so any dependency can enable `exact-object-proto`,
-`virgin-zero-skip`, `hardened`, or `bench-internals` and silently change the
-global allocator's behavior for the whole binary (prototype paths, skipped
+the dependency graph, so any dependency can enable `virgin-zero-skip`, `hardened`, or `bench-internals` and silently change the
+global allocator's behavior for the whole binary (skipped
 zero fills, new abort paths, extra measurement hooks). Verify the feature
 set that actually ships (`cargo tree -e features -i sefer-alloc`) before
 relying on allocator-level guarantees; the README's Security section

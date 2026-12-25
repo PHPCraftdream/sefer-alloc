@@ -1,5 +1,9 @@
 # User-facing flags audit (task #355, 2026-12-09)
 
+`exact-object-proto`, `medium-classes-wide` and the root `alloc-lazy-commit`
+alias were removed on 2026-12-25 (task #636); their rows are gone below, and
+the key counts quoted here are historical.
+
 Docs-only audit of every user-facing configuration surface: what it is,
 where it is defined in code, how well `README.md` and rustdoc cover it, what
 gap remains, and what was done here or proposed next. **No executable code
@@ -123,7 +127,6 @@ matrix; **note** = named in the README Feature-inventory note;
 | `alloc-core` | yes | row | none |
 | `alloc-xthread` | yes | row | none |
 | `alloc-global` | yes | row | none |
-| `exact-object-proto` | yes | row (opt-in prototype, not production; not application API) | none |
 | `batch-api` | yes | row | none |
 | `page-map-diag` | yes | row (diagnostic-only PageMap write gating; test oracle, not application API) | none |
 | `alloc-decommit` | yes | row | none |
@@ -140,12 +143,10 @@ matrix; **note** = named in the README Feature-inventory note;
 | `alloc-stats` | yes | row | none |
 | `bench-internals` | yes | row | none |
 | `medium-classes` | yes | row (experimental exact medium size classes) | none |
-| `medium-classes-wide` | yes | row (same experimental pair) | none |
 | `alloc-segment-directory` | yes | row (consumer-relevant: production member since R8-3; bundle inclusion caveated in the row) | none |
 | `hardened` | yes | row | none |
 | `numa-aware` | yes | row | none |
 | `numa-aware-mock` | yes | row (test-only marker; not application API) | none |
-| `alloc-lazy-commit` | yes | row (pure alias for `primordial-lazy-commit` + `small-segment-lazy-commit`) | none |
 | `primordial-lazy-commit` | yes | row (in `production` since R12-9; bundle inclusion stated in the row) | none |
 | `small-segment-lazy-commit` | yes | row (opt-in only, R8-10 NO-GO as default; measured 50–75x syscall cost stated) | none |
 | `lazy-commit-fault-injection` | yes | row (test fixture; not application API) | none |
@@ -155,10 +156,10 @@ Counting: the matrix had **33 dedicated rows, one per manifest key,
 including `default`** — **0 row-less keys** at the time of this audit
 (**now 36 rows against 36 keys**, still 0 row-less; see §3.3). The 15 rows added by this
 docs-only update (18 pre-existing rows kept unchanged) are `default`,
-`exact-object-proto`, `page-map-diag`, `exact-span-large`,
+`page-map-diag`, `exact-span-large`,
 `large-reserved-capacity`, `large-cache-extended`, `medium-classes`,
-`medium-classes-wide`, `alloc-segment-directory`, `numa-aware-mock`,
-`alloc-lazy-commit`, `primordial-lazy-commit`,
+`alloc-segment-directory`, `numa-aware-mock`,
+`primordial-lazy-commit`,
 `small-segment-lazy-commit`, `lazy-commit-fault-injection` and
 `virgin-zero-skip`. [Code-derived]
 
@@ -184,10 +185,10 @@ small-pool-adaptive + compact-segment-prefix + free-lane-own-bank` (ten features
 - **Consumer-relevant opt-in, with a dedicated README matrix row:**
   `alloc-core`, `alloc-xthread`, `alloc-global`, `alloc-decommit`,
   `alloc-segment-directory`, `fastbin`, `primordial-lazy-commit`,
-  `small-segment-lazy-commit`, `alloc-lazy-commit` (alias),
+  `small-segment-lazy-commit`,
   `large-cache-extended`, `large-cache-adaptive`, `small-pool-adaptive`,
   `exact-span-large`, `large-reserved-capacity`, `medium-classes`,
-  `medium-classes-wide`, `virgin-zero-skip`, `numa-aware`, `hardened`,
+  `virgin-zero-skip`, `numa-aware`, `hardened`,
   `misuse-checks`, `alloc-stats`, `experimental`, `pinning`, `batch-api`
   (plus the `production` row and the `std` / `default` rows).
 - **Internal/diagnostic, with a row** (`internals`, `bench-internals`,

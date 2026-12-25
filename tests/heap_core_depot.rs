@@ -271,8 +271,6 @@ fn parked_double_free_is_rejected_by_magazine_oracle() {
     drop(lease);
 }
 
-// `exact-object-proto` serves narrow layouts from System, bypassing the heap.
-#[cfg(not(feature = "exact-object-proto"))]
 #[test]
 fn explicit_current_thread_trim_drains_depot() {
     let _s = Serial::lock();

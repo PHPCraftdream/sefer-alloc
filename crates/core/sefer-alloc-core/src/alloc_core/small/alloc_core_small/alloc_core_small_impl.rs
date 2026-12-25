@@ -26,8 +26,7 @@ use crate::alloc_core::state_byte::StateByte;
 /// B2 (R7 Workstream B): process-wide count of successful `commit_pages` calls
 /// on the grow-on-carve path. Diagnostic-only (relaxed), gated on
 /// `any(primordial-lazy-commit, small-segment-lazy-commit)` (R12-9, task
-/// #260: the split siblings of the former single `alloc-lazy-commit`, which
-/// is now a pure alias for "both together"). Tests observe this to verify
+/// #260). Tests observe this to verify
 /// that `carve_batch` does ONE commit per batch (not per block) and that
 /// chunk boundary crossings trigger the expected number of commits.
 #[cfg(any(

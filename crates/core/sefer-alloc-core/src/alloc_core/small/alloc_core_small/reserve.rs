@@ -206,7 +206,7 @@ impl AllocCore {
         // (the hysteresis win: the emptied segment's blocks are re-served with
         // no OS work), NOT popped as `small_cur` here.
         //
-        // R8-10 (task #223): this holds identically under `alloc-lazy-commit`.
+        // R8-10 (task #223): this holds identically under lazy commit.
         // A prior design (B3, R7 Workstream B) popped a pooled segment here as
         // a "clean carve target", relying on pool admission having decommit-
         // reset it (bump at payload_start, free lists cleared,

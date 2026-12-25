@@ -11,7 +11,7 @@ use std::thread;
 
 #[test]
 fn strict_trim_reclaims_and_visits_exact_payload_word_sum() {
-    // 32-byte requests classify Small; <=16-byte exact-object-proto bypasses HeapCore.
+    // 32-byte requests classify Small.
     let layout = Layout::from_size_align(32, 8).unwrap();
     let (addresses_tx, addresses_rx) = mpsc::channel::<Vec<usize>>();
     let (trim_tx, trim_rx) = mpsc::channel::<(u64, u64, u64, u64)>();

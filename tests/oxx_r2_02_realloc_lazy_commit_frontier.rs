@@ -37,7 +37,7 @@
 //! parent test only asserts on the child's exit status, so a pre-fix crash
 //! shows up as a failed child exit instead of killing the whole test binary.
 //!
-//! Gated on `primordial-lazy-commit` specifically (not `alloc-lazy-commit`'s
+//! Gated on `primordial-lazy-commit` specifically (not its
 //! `small-segment-lazy-commit` sibling): the scenario targets the PRIMORDIAL
 //! segment, matching the review's own dynamic reproduction (§1.2 point 1,
 //! standalone `AllocCore`). `numa-aware` forces the eager reservation path

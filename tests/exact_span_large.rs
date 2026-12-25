@@ -44,8 +44,8 @@ fn layout(bytes: usize) -> Layout {
 /// The smallest control size: `SMALL_MAX` plus a small headroom margin.
 /// R6-OPT-P0-3a note (mirrored from `regression_inplace_large_realloc.rs`'s
 /// `shrink_large_does_not_pin`): `SMALL_MAX` is NOT a fixed ~253 KiB — it
-/// varies by feature (`medium-classes` -> 1 MiB, `medium-classes-wide` ->
-/// 1.75 MiB, both included in `--all-features`). A hardcoded literal like
+/// varies by feature (`medium-classes` -> 1 MiB, included in
+/// `--all-features`). A hardcoded literal like
 /// `260 * KIB` silently stops classifying as Large once `SMALL_MAX` grows
 /// past it, invalidating the whole test's premise without ever failing
 /// loudly. Deriving from the constant keeps every control size genuinely
@@ -139,7 +139,7 @@ fn segment_base_of_ptr_resolves_correctly_for_exact_span() {
 
 /// (c) The physical `span_usable` genuinely shrank below one whole `SEGMENT`
 /// for a request just above `SMALL_MAX` (well under 4 MiB in every feature
-/// combination, since even `medium-classes-wide`'s 1.75 MiB `SMALL_MAX` is
+/// combination, since even `medium-classes`'s 1 MiB `SMALL_MAX` is
 /// less than half a `SEGMENT`) — the assertion that catches a vacuous "fix"
 /// (i.e. code that compiles and passes (a)/(b) but still silently rounds up
 /// to 4 MiB internally). Physically this should cost only single-digit-KiB
@@ -307,7 +307,7 @@ fn realloc_shrink_preserves_data_with_exact_span() {
     let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
     // Headroom above SMALL_MAX large enough that shrinking by 4 KiB still
     // stays comfortably Large (see `just_above_small_max`'s doc for why a
-    // fixed literal like `512 * KIB` is unsafe under `medium-classes-wide`).
+    // fixed literal like `512 * KIB` is unsafe under `medium-classes`).
     let old_size = just_above_small_max() + 256 * KIB;
     let old_layout = layout(old_size);
     let p = ac.alloc(old_layout);

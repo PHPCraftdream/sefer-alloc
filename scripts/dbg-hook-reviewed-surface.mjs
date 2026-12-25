@@ -5,16 +5,16 @@
 export const PURE_OBSERVERS = [
   // P461/task #410: process-once WJ_FLUSH_ABLATE decision readback (0 off / 1 on /
   // 2 invalid fail-closed); TLS-free, no pointer, no mutation.
-  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_env_decision",
+  "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_env_decision",
   // P461/task #410: pure classifier of one raw WJ_FLUSH_ABLATE value; no env, no state.
-  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_env_parse",
+  "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_env_parse",
   // P461/task #410: cumulative per-thread TLS Cell snapshot [diverted, replayed,
   // overflow, replay_failed]; no pointer, no mutation.
-  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_take_state",
+  "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_take_state",
   // P428/task #413: safe read-only byte-size readback of the calling thread's
   // arm-time flush-ablation buffer (capacity * entry size via a RefCell borrow of
   // the thread's own TLS state); no pointer, no mutation, no env, no allocation.
-  "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_buffer_bytes",
+  "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_buffer_bytes",
   // P422/task #391: process-wide Relaxed load of the IdleRelease attempted-release
   // counter; internals+bench-internals+alloc-decommit+idle-feature gated, no
   // pointer, no mutation.
@@ -238,19 +238,19 @@ export const PURE_OBSERVERS = [
 // Safe mutators: each retained reviewed invariant justification is authoritative.
 export const SAFE_MUTATORS = [
   [
-    "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_arm",
+    "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_arm",
     "env-gated arming of the flush-ablation window: resolves the process-once WJ_FLUSH_ABLATE decision OUTSIDE any window, allocates and page-touches the arm-time diagnostic buffer (heap Vec, CALLER-PASSED capacity) before the window opens, sets one TLS Cell; repeated arm is a safe no-op; no allocator-state mutation, no pointer"
   ],
   [
-    "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_arm_for_test",
+    "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_arm_for_test",
     "env-independent test arming route to the same per-thread window (identical caller-capacity allocation/touch and repeated-arm no-op semantics); TLS Cell writes only, no allocator-state mutation, no pointer"
   ],
   [
-    "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_end_and_replay",
+    "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_end_and_replay",
     "disarms the calling thread's window and replays its diverted owner-magazine flushes through current_for_trim's exclusive current-thread own heap (same exclusive-owner mutation class as dbg_background_maintenance_current_thread); buffered blocks are the thread's own magazine-resident blocks; overflow/failed replay is counted and fails closed, never silently dropped"
   ],
   [
-    "src/global/exact_object/flush_ablate_diag.rs::dbg_flush_ablation_diag_window_end",
+    "src/global/sefer_alloc/maintenance/flush_ablate_diag.rs::dbg_flush_ablation_diag_window_end",
     "clears one per-thread TLS Cell (diag_active) to close the marker-window diagnostic; no pointer, no allocator-state mutation, no atomics",
   ],
   // P2.2: canonical resolution uses checked table-held provenance only —

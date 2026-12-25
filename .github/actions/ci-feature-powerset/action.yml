@@ -91,7 +91,7 @@ runs:
       shell: bash
       run: |
         set -o pipefail
-        cargo hack check --offline --feature-powerset --depth 3 --no-dev-deps --keep-going --include-features fastbin,medium-classes,medium-classes-wide,exact-span-large,large-reserved-capacity,numa-aware,hardened,alloc-decommit,alloc-segment-directory,virgin-zero-skip 2>&1 | tee powerset-policy.log
+        cargo hack check --offline --feature-powerset --depth 3 --no-dev-deps --keep-going --include-features fastbin,medium-classes,exact-span-large,large-reserved-capacity,numa-aware,hardened,alloc-decommit,alloc-segment-directory,virgin-zero-skip 2>&1 | tee powerset-policy.log
     - name: Summarize powerset (policy)
       if: ${{ !cancelled() }}
       # ci-default-shell: preserve original implicit runner shell

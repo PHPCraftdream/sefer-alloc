@@ -154,8 +154,8 @@ fn assert_directory_equals_rebuild(core: &mut AllocCore) {
 /// left `small_cur` pointing at still has several residual free blocks from
 /// its own refill batch by the time `p` is carved and freed.
 ///
-/// Under `--all-features` (`medium-classes-wide` raises `SMALL_MAX` to
-/// 1.75 MiB), a segment's PAYLOAD minus metadata overhead fits only ONE
+/// At a sparse class density (the former wide medium classes, 1.75 MiB
+/// `SMALL_MAX`), a segment's PAYLOAD minus metadata overhead fits only ONE
 /// `SMALL_MAX` block — every such segment is a class-`SMALL_MAX` singleton.
 /// Freeing `p` (the sole occupant) sets the bit, but the immediately-following
 /// `core.alloc(layout)` for `p2` pops that exact freed block right back
@@ -170,7 +170,7 @@ fn assert_directory_equals_rebuild(core: &mut AllocCore) {
 /// Fix: use the smallest small class (a 1-byte request, resolved via
 /// `dbg_layout_class_for` rather than a hardcoded class index) for `p`/`p2`
 /// instead. A `MIN_BLOCK`-sized block packs thousands-per-segment
-/// under EVERY feature combination (including `medium-classes-wide`), so `p`
+/// under EVERY feature combination (including `--all-features`), so `p`
 /// and `p2` reliably land in the same segment as two genuinely DISTINCT live
 /// pointers, exactly matching the scenario's intent: `p` is freed (sets the
 /// bit), `p2` stays live and is pushed to the ring (simulating a pending
@@ -190,7 +190,7 @@ fn directory_hit_triggers_mutation_during_scan_stays_consistent() {
     let large_layout = Layout::from_size_align(small_max, 1).unwrap();
 
     // R12-14: the smallest small class — packs many blocks per segment
-    // regardless of `medium-classes-wide` (see the doc comment above).
+    // regardless of the medium classes (see the doc comment above).
     let tiny_layout = Layout::from_size_align(1, 1).unwrap();
     let class_idx = core
         .dbg_layout_class_for(tiny_layout)

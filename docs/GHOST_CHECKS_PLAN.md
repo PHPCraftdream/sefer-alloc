@@ -100,7 +100,7 @@ miri/kani). Если краснеет только один из двух, пр�
 | P18 | `cfg(loom)`-двойники в крейтах | `crates/once-ptr-cell/src/imp.rs`, `crates/tagged-index-stack/src/imp.rs`, `crates/aligned-vmem/src/mock.rs`, `leaf_classes.rs` (инициализация листа), `route_pin_cache.rs` (`loom::thread_local!`) | собственные loom-тесты крейтов; эквивалентность двойников не проверяется | T | — |
 | P19 | fallback-куча: однократная инициализация и замок | `src/global/fallback.rs` | только интеграционные тесты (`r6_*`, `con01_*`) | — | — |
 | P20 | служба обслуживания: старт и состояние воркера | `src/global/maintenance_service.rs` | только интеграционные тесты (`r6_t35_*`, `r8_autonomous_maintenance`) | — | — |
-| P21 | exact-object: замок шарда и `live_hint` | `src/global/exact_object/exact_shard.rs` | нет | — | — |
+| P21 | (удалён вместе с `exact-object-proto`, task #636) exact-object: замок шарда и `live_hint` | — | нет | — | — |
 | P22 | `ShardLock` каталога маршрутов | `src/registry/segment_route/shard_lock.rs` | `loom_route_pin_unlink.rs` (как `loom::sync::Mutex`) | S | — |
 
 P19–P22 найдены в G0 сканером всех мест с ordering. Актуальный инвентарь (классы мест, решения, инварианты) — генерируемый `docs/verification/GHOST_INVENTORY.md` (`node scripts/ghost_inventory.mjs --check --report docs/verification/GHOST_INVENTORY.md`); таблица выше — исходная версия плана с этим дополнением.

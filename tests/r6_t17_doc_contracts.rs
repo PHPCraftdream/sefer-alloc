@@ -82,7 +82,6 @@ fn r6_t17_scoped_doc_contracts() {
         "CurrentHeap::Fallback",
         "current_for_dealloc",
         "publish_foreign",
-        "exact-object",
         "exit_escape_alloc",
         "M4",
         "docs/INVARIANTS.md",

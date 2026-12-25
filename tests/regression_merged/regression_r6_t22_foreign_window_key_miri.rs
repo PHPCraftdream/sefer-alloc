@@ -58,8 +58,7 @@ const PAGE: usize = SegmentLayout::PAGE;
 
 /// A size that classifies as Large under EVERY feature combination: the
 /// small-class table's `SMALL_MAX` varies by feature (`medium-classes` ->
-/// 1 MiB, `medium-classes-wide` -> 1.75 MiB, both included in
-/// `--all-features`), so a hardcoded KiB literal silently stops being Large
+/// 1 MiB, included in `--all-features`), so a hardcoded KiB literal silently stops being Large
 /// once it grows past it (see the `just_above_small_max` precedent in
 /// `tests/exact_span_large.rs:39-50`). `SMALL_MAX + PAGE` is always above the
 /// last small class, hence `class_for(..) == None` -> a genuine Large request.
@@ -96,7 +95,7 @@ fn foreign_window_key_rejects_without_pointer_arithmetic_ub() {
     // resolves the SAME base), but
     // `SEGMENT - PAGE` past the base — far beyond the exact-span reservation
     // (`span = round_up(hdr + SMALL_MAX + PAGE, PAGE) ≈ SMALL_MAX + 2*PAGE`,
-    // at most ~1.8 MiB under `medium-classes-wide`, well below ~4 MiB - PAGE)
+    // about 1 MiB at most under `medium-classes`, well below ~4 MiB - PAGE)
     // and therefore unmapped territory. Miri allows
     // `wrapping_add` under `-Zmiri-strict-provenance` (it is the sanctioned
     // witness-address construction, unlike `add` on an allocation's pointer).

@@ -52,7 +52,7 @@
 //! experimental, can silently evade either one again. Measured sizes across
 //! every composition tried at the correction: plain `production` = 7576 B,
 //! `production medium-classes` = 8408 B, `production medium-classes
-//! numa-aware` = 8416 B, `production medium-classes-wide numa-aware` = 8832 B,
+//! numa-aware` = 8416 B, the since-removed wide medium classes = 8832 B,
 //! `--all-features` = 8840 B then — but the confirmed maximum has since GROWN:
 //! re-measured 2026-10-21 (B4-30 fix7 round, this tree) `--all-features` =
 //! 9208 B, leaving only 8 B of headroom under the 9216 budget. The budget is

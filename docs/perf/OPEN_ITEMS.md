@@ -265,15 +265,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Round 6 (2026-10-15):** R6-CR-11 — past ~4094 simultaneously-live Large objects `alloc` returns null with free memory available, and the SAFETY comment on `unsafe impl GlobalAlloc` (`src/global/sefer_alloc/global_alloc.rs`) wrongly asserts "only null is true OOM"; R6-SEC-5 — externally reachable abort: 4095 joins with buffers > SMALL_MAX exhaust the slots → `handle_alloc_error`. Evidence: `docs/agent_reviews_round6/correctness_review.md` R6-CR-11 (R6-T17); `docs/agent_reviews_round6/api_security_review.md` R6-SEC-5 (R6-T08).
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D4`.
 
-5. **R10-4 run-origin oracle (class-align carve).**
-
-   > **Current state**
-   > - **Status:** design-only, CONDITIONAL GO.
-   > - **Current number/verdict:** CONDITIONAL GO — sound with a real density gain (wide classes 2/1/1 → 3/2/2), but only worth it if `medium-classes-wide` is pursued (itself NO-GO'd for `production` on a large-realloc regression).
-   > - **Next trigger:** `medium-classes-wide` re-opened.
-   > - **Evidence:** `R10_4_RUN_ORIGIN_ORACLE_DESIGN.md` §0/§7/§8.
-   Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D5`.
-
 6. **R22-16 — remap-instead-of-copy for the medium→Large promotion memcpy
    (MediumExtent sub-path).**
 
@@ -449,7 +440,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    >   `_raw_r32_0_cost_probe_ab.log` / `_raw_r32_0_cost_probe_ab_same_vs_same.log`.
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `D25`.
 
-26. **R12-9 — `small-segment-lazy-commit` (and the `alloc-lazy-commit` alias)
+26. **R12-9 — `small-segment-lazy-commit` (and the since-removed `alloc-lazy-commit` alias)
     deliberately left opt-in; deferral recorded only in R12-9 + a
     `Cargo.toml` comment, indexed nowhere until now.**
 
@@ -1384,15 +1375,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** none (closed).
     > - **Evidence:** `R10_7_BATCH_WARM_ARM.md` (closure); `R9_9_BATCH_BENCH_FOLLOWUP.md` (original ask).
    Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `L10`.
-
-11. **R11-3 — joint threshold×pad-target sweep.**
-
-   > **Current state**
-   > - **Status:** low-priority, conditional.
-   > - **Current number/verdict:** only relevant if `medium-classes-wide` promotion is re-opened.
-   > - **Next trigger:** `medium-classes-wide` promotion re-opened.
-   > - **Evidence:** `R11_3_REALLOC_SMALL_TO_LARGE_PROMOTION_DESIGN.md` (lines 483–485).
-   Full history: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § `L11`.
 
 12. **R22-6 — sub-16 KiB geometric-ladder OPT-H probe (optional, ~1 hour).**
 
@@ -3314,6 +3296,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Items 5 and 11 (task #636) — R10-4 run-origin oracle and R11-3 joint sweep: CLOSED 2026-12-25:** both waited only for `medium-classes-wide`, which was removed. Full cards: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "Items 5 and 11 — closed 2026-12-25 (task #636)".
 - **P671 (task #624) — size classes 96, 128, 1280, 1536, 3072: NOT ADOPTED 2026-12-25:** `grow64` on Linux 1.0166 [1.0007; 1.0328] against the bound 1.015; never had a card. `docs/perf/P671_SIZE_CLASSES.md`.
 - **Item 171 (task #623) — `free-lane-own-bank`: CLOSED 2026-12-25:** joined `production` (`P676_OWN_BANK_PRODUCTION.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A171 — closed 2026-12-25 (task #623)".
 - **Item 162 (task #589) — dense Large-block gap: CLOSED 2026-12-24:** closed with the opt-in bundle `production-fast`: P668, thirty hosts per system, `large_dense` 1.0110 [1.0044; 1.0176] of mimalloc on Linux and 0.7924 [0.7739; 0.8113] on Windows, inside 1.10 in every judged CPU class, no memory breach (`P668_RESULTS.md`). Plain `production` keeps the gap: the levers cost memory and stay behind the flag by owner decision. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A162c — closed 2026-12-24 (task #589)".

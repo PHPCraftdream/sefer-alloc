@@ -77,18 +77,14 @@ large-region = ["dense-large-huge", "peak-retention", "sefer-policy/large-region
 peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy/peak-retention"]
 large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "sefer-segment/large-cache-extended"]
 large-reserved-capacity = ["exact-span-large", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-policy/large-reserved-capacity", "sefer-platform/large-reserved-capacity", "sefer-segment/large-reserved-capacity"]
-lazy-commit-fault-injection = ["alloc-lazy-commit", "aligned-vmem/fault-injection"]
+lazy-commit-fault-injection = ["primordial-lazy-commit", "small-segment-lazy-commit", "aligned-vmem/fault-injection"]
 medium-classes = ["alloc-core", "sefer-policy/medium-classes", "sefer-segment/medium-classes"]
-medium-classes-wide = ["medium-classes", "sefer-segment/medium-classes-wide"]
 misuse-checks = ["sefer-segment/misuse-checks"]
 numa-aware = ["alloc-core", "dep:numa-shim", "sefer-policy/numa-aware", "sefer-platform/numa-aware", "sefer-segment/numa-aware"]
 page-map-diag = ["alloc-core", "sefer-segment/page-map-diag"]
 primordial-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/primordial-lazy-commit", "sefer-segment/primordial-lazy-commit"]
 small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-platform/small-segment-lazy-commit", "sefer-segment/small-segment-lazy-commit"]
 virgin-zero-skip = ["alloc-decommit", "sefer-segment/virgin-zero-skip"]
-# Convenience alias over the two lazy-commit policies (mirrors the root
-# manifest's `alloc-lazy-commit`); not forwarded by any bundle.
-alloc-lazy-commit = ["primordial-lazy-commit", "small-segment-lazy-commit"]
 
 [dependencies]
 aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2", optional = true, default-features = false }

@@ -1,7 +1,7 @@
 //! B2 (R7 Workstream B): tests for the fallible incremental bump growth
 //! (grow-on-carve) logic in `carve_block` and `carve_batch`.
 //!
-//! Feature-gated: `alloc-lazy-commit` (which implies `alloc-core`).
+//! Feature-gated: both lazy-commit features (which implies `alloc-core`).
 //! The two fault-injection tests additionally require the TEST-ONLY
 //! `lazy-commit-fault-injection` fixture feature (R2-19: the ordinary
 //! lazy-commit edges no longer pull in `aligned-vmem/fault-injection`).
@@ -18,10 +18,14 @@
 //!     task #218: on Unix/miri the lazy reservation itself commits the WHOLE
 //!     segment up front, so the allocator's frontier starts at `SEGMENT` and
 //!     grow-on-carve never fires). Only genuine Windows-lazy (real Windows,
-//!     not miri, `alloc-lazy-commit` ON, `numa-aware` OFF) actually exercises
+//!     not miri, both lazy-commit features ON, `numa-aware` OFF) actually exercises
 //!     the grow path — every test below early-returns on every other leg.
 
-#![cfg(all(feature = "alloc-lazy-commit", feature = "internals"))]
+#![cfg(all(
+    feature = "primordial-lazy-commit",
+    feature = "small-segment-lazy-commit",
+    feature = "internals"
+))]
 // Every test in this file has an eager early-return leg
 // (`any(numa-aware, not(windows), miri)`) and a lazy-exercise leg
 // (`all(not(numa-aware), windows, not(miri))`). On the eager leg the
@@ -100,7 +104,7 @@ fn carve_at_frontier_commits_next_chunk() {
     // committed the whole segment), the reservation is eager and the
     // frontier starts at SEGMENT — so the grow check is always false and
     // this test has nothing to exercise. Only the real Windows-lazy leg
-    // (alloc-lazy-commit AND NOT numa-aware AND Windows-not-miri) actually
+    // (both lazy-commit features AND NOT numa-aware AND Windows-not-miri) actually
     // runs grow-on-carve.
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
     {
@@ -335,7 +339,7 @@ fn commit_failure_leaves_state_unchanged() {
     // reservation already committed the whole segment), carve never calls
     // commit_pages, so the fault hook has no effect in carve_block. We can
     // still test that arming it doesn't break anything. The genuine
-    // Windows-lazy leg (alloc-lazy-commit AND NOT numa-aware AND
+    // Windows-lazy leg (both lazy-commit features AND NOT numa-aware AND
     // Windows-not-miri) is covered by the second cfg branch below.
     let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
 
@@ -523,7 +527,7 @@ fn carve_batch_commit_failure_returns_zero() {
 /// primordial segment's initial `committed_payload_end` frontier must match
 /// EXACTLY what `bootstrap::primordial` stamps — a 3-way split:
 ///
-/// - Genuine Windows-lazy (`alloc-lazy-commit` AND NOT `numa-aware` AND
+/// - Genuine Windows-lazy (both lazy-commit features AND NOT `numa-aware` AND
 ///   real-Windows-not-miri): a REAL partial commit via
 ///   `Segment::reserve_lazy`, so the frontier is
 ///   `primordial_meta_end() + LAZY_FIRST_CHUNK` — the primordial is lazily
@@ -533,7 +537,7 @@ fn carve_batch_commit_failure_returns_zero() {
 /// - `numa-aware` (any platform): the primordial reservation still uses the
 ///   plain eager `Segment::reserve`, matching `reserve_small_segment`'s own
 ///   NUMA exclusion (P2 gate — see `bootstrap.rs`'s doc). Frontier = SEGMENT.
-/// - Unix/miri (`alloc-lazy-commit` AND NOT `numa-aware`): `reserve_aligned_lazy`
+/// - Unix/miri (both lazy-commit features AND NOT `numa-aware`): `reserve_aligned_lazy`
 ///   internally `mmap`s/`alloc`s the WHOLE segment up front, so R8-5 stamps
 ///   the frontier at SEGMENT to match that reality (instead of the pre-R8-5
 ///   wasteful understatement at `LAZY_FIRST_CHUNK`).
