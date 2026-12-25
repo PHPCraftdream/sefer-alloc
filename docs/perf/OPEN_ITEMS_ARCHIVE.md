@@ -3399,3 +3399,24 @@ Closed: closed with the opt-in bundle `production-fast`: P668, thirty hosts per 
    > - **Current number-or-verdict:** promoted on series P676, against `production` without it (Linux / Windows, four machines each): `wild` 0.8883 [0.8556; 0.9222] / 0.9101 [0.9043; 0.9159], `growmix` 0.9036 / 0.9678, `regrow` 0.9743 / 0.9918, `phase` 0.9868 / 0.9838, no scenario point above 1.0039, memory the same (`docs/perf/P676_OWN_BANK_PRODUCTION.md`). Earlier: measured in the tree as part of `production-fast` by P638 (`docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`); its own share is not separated. Prototype builds alone (GitHub run 50997173174, raw data not committed) against `production`: `wild` 0.910 [0.904; 0.917], `growmix` 0.910 [0.906; 0.914], `grow64` 1.009 [1.004; 1.014].
    > - **Next trigger:** none.
    > - **Evidence:** `tests/free_lane_own_bank.rs` (behaviour only); item 164 in the archive, section "A164 — closed 2026-12-23 (task #587)".
+
+### Items 5 and 11 — closed 2026-12-25 (task #636)
+
+Both cards waited for a re-opened `medium-classes-wide` promotion; the feature
+was removed, so the trigger cannot fire.
+
+5. **R10-4 run-origin oracle (class-align carve).**
+
+   > **Current state**
+   > - **Status:** CLOSED 2026-12-25 (task #636), was: design-only, CONDITIONAL GO.
+   > - **Current number/verdict:** CONDITIONAL GO — sound with a real density gain (wide classes 2/1/1 → 3/2/2), but only worth it if `medium-classes-wide` is pursued (itself NO-GO'd for `production` on a large-realloc regression).
+   > - **Next trigger:** `medium-classes-wide` re-opened.
+   > - **Evidence:** `R10_4_RUN_ORIGIN_ORACLE_DESIGN.md` §0/§7/§8.
+
+11. **R11-3 — joint threshold×pad-target sweep.**
+
+   > **Current state**
+   > - **Status:** CLOSED 2026-12-25 (task #636), was: low-priority, conditional.
+   > - **Current number/verdict:** only relevant if `medium-classes-wide` promotion is re-opened.
+   > - **Next trigger:** `medium-classes-wide` promotion re-opened.
+   > - **Evidence:** `R11_3_REALLOC_SMALL_TO_LARGE_PROMOTION_DESIGN.md` (lines 483–485).

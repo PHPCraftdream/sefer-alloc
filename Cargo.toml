@@ -249,9 +249,6 @@ alloc-xthread = ["alloc-core", "sefer-segment?/alloc-xthread", "sefer-alloc-core
 # `src/lib.rs` carries a `compile_error!` guard for a stale manifest;
 # `production` already enabled both.
 alloc-global = ["alloc-core", "alloc-xthread", "sefer-policy?/alloc-global", "sefer-platform?/alloc-global", "sefer-segment?/alloc-global", "sefer-alloc-core?/alloc-global", "dep:sefer-registry", "sefer-registry?/alloc-global"]
-# Opt-in prototype (Ph1b): exact System object + out-of-object descriptor for
-# narrow requests. NOT part of `production`.
-exact-object-proto = ["alloc-global", "std"]
 # R10-7 follow-up: the tcache-aware batch allocation API
 # (`SeferAlloc::alloc_batch` / `dealloc_batch` + the underlying
 # `HeapCore::alloc_batch`). EXPERIMENTAL — opt-in, NOT part of `production`
@@ -427,8 +424,8 @@ exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platf
 # exceeds `reserved_capacity` falls through to the existing slow path
 # (alloc + copy + free), unchanged.
 #
-# Portability (mirrors `alloc-lazy-commit`'s own convention — see that
-# feature's doc below): the mechanism is written as ONE portable code path
+# Portability (the lazy-commit features' own convention, see
+# their docs below): the mechanism is written as ONE portable code path
 # in `alloc_core` that calls `aligned_vmem`'s lazy-reserve/commit-range
 # primitives; there is NO `#[cfg(windows)]` in `alloc_core` itself. On Unix
 # and under miri, `aligned_vmem::reserve_aligned_lazy`/`commit_range` are
@@ -445,8 +442,8 @@ exact-span-large = ["alloc-core", "sefer-policy?/exact-span-large", "sefer-platf
 #
 # Requires `exact-span-large` (the mechanism exists to counteract exactly
 # that feature's OPT-G headroom loss) and pulls in `aligned-vmem/lazy-commit`
-# for the reserve/commit primitives (the same dependency `alloc-lazy-commit`
-# pulls in for its own, unrelated, small-segment lazy-commit path).
+# for the reserve/commit primitives (the same dependency the lazy-commit features
+# pull in for their own, unrelated, small-segment lazy-commit path).
 #
 # EXPERIMENTAL: opt-in, NOT part of `production` or any other default-on
 # bundle. `--all-features` pulls it in (as it does every other opt-in
@@ -737,7 +734,7 @@ alloc-stats = ["alloc-core", "sefer-segment?/alloc-stats", "sefer-alloc-core?/al
 # the split primitive available to call from a measurement hook. `aligned-vmem`
 # is only pulled in by `alloc-core`, so both forwards are no-ops (unresolved
 # optional dep) unless `alloc-core` is also enabled — matching every other
-# `aligned-vmem/*` forward in this file (e.g. `alloc-lazy-commit` below).
+# `aligned-vmem/*` forward in this file (e.g. the lazy-commit features below).
 # `sefer-platform` is optional too, so its forwards here use `?` (no dep activation).
 bench-internals = ["aligned-vmem?/bench-internals", "aligned-vmem?/lazy-commit", "sefer-concurrent?/bench-internals", "sefer-policy?/bench-internals", "sefer-platform?/bench-internals", "sefer-segment?/bench-internals", "sefer-alloc-core?/bench-internals", "sefer-registry?/bench-internals"]
 # R6-OPT-P0-3a: EXPERIMENTAL "medium" exact size classes — the cheap first
@@ -779,34 +776,6 @@ bench-internals = ["aligned-vmem?/bench-internals", "aligned-vmem?/lazy-commit",
 # `benches/medium_size_sweep.rs` for the before/after measurement this
 # feature is judged against. Requires `alloc-core`.
 medium-classes = ["alloc-core", "sefer-policy?/medium-classes", "sefer-segment?/medium-classes", "sefer-alloc-core?/medium-classes", "sefer-registry?/medium-classes"]
-# R9-4 (task #226): EXPERIMENTAL "wide medium" extension layered ON TOP of
-# `medium-classes` — three more exact size classes at 1.25 / 1.5 / 1.75 MiB
-# (1,310,720 / 1,572,864 / 1,835,008 B) that partially close the "1–2 MiB
-# cliff" R8-9 §5 K7 identified at the new `SMALL_MAX` = 1 MiB ceiling the
-# six-class `medium-classes` feature introduces. Those three sizes still fit
-# 2–3 to a single 4 MiB segment (vs the Large path's 1 object = 1 dedicated
-# 4 MiB span), so they recover a real density win at the relocated cliff;
-# 2 MiB itself is OUT OF SCOPE here (it fits only 1× per 4 MiB segment, so a
-# fixed class for it would carry no density win — R8-9 §5 notes it needs a
-# larger medium-arena / page-run layer, a separate follow-up).
-#
-# This feature is purely additive over `medium-classes` (it implies
-# `medium-classes`, which transitively implies `alloc-core`) and is NOT part
-# of `production` or any default bundle, exactly like `medium-classes`
-# itself. It MUST NOT alter the six-class `EXTRAS` list `medium-classes`
-# publishes on its own: under `medium-classes` alone the table stays exactly
-# 55 classes / `SMALL_MAX` = 1 MiB (the configuration R9-3 measured for
-# promotion), and only under `medium-classes-wide` does the table grow to
-# 58 classes / `SMALL_MAX` = 1.75 MiB. Feature-OFF builds (neither
-# `medium-classes` nor `medium-classes-wide`) remain byte-for-byte identical
-# to a pre-R9-4 build — every constant this feature touches is behind an
-# `#[cfg]` whose predicate includes `medium-classes-wide`.
-#
-# Historical encoding-headroom note: the retired `RemoteFreeRing` packed entry
-# used a 6-bit class field with a `SMALL_CLASS_COUNT <= 62` assertion.
-# The current size-class scheme lives in `crates/core/sefer-segment/src/support/size_classes.rs`;
-# cross-thread terminal publication now uses sidecar bits, not that ring encoding.
-medium-classes-wide = ["medium-classes", "sefer-segment?/medium-classes-wide", "sefer-alloc-core?/medium-classes-wide"]
 # R7-A1: per-class segment directory — a lazily-materialised
 # `class_nonempty` bitmap sidecar that replaces the O(S) linear scan in
 # `find_segment_with_free_impl` with an O(1) bitmap lookup (wired in A3;
@@ -899,28 +868,11 @@ numa-aware-mock = ["numa-aware"]
 # delegates to `aligned_vmem::fault_injection`'s hook when that fixture
 # feature is on (absorbed into vmem, CRATE-P2 follow-up).
 #
-# R12-9 (task #260): `alloc-lazy-commit` is a PURE COMBINATOR — a convenience
-# alias that turns on BOTH `primordial-lazy-commit` AND
-# `small-segment-lazy-commit` together (the pre-R12-9 behaviour, byte-for-
-# byte). No `#[cfg]` in `src/` tests this feature's own name directly; the
-# shared frontier mechanism (the `committed_payload_end` field, B2
-# grow-on-carve in `carve_block`/`carve_batch`, B3 decommit-aware reuse in
-# `decommit_empty_segment_impl`, and every `dbg_*` diagnostic in
-# `alloc_core_small_diag.rs`) is genuinely ONE mechanism shared verbatim by
-# both the primordial segment and ordinary small segments, so it is gated on
-# `any(feature = "primordial-lazy-commit", feature =
-# "small-segment-lazy-commit")` instead — either sub-feature alone pulls in
-# the whole shared substrate; keeping `alloc-lazy-commit` a pure alias (not a
-# `#[cfg]` target of its own) avoids a feature-implication cycle (each
-# sub-feature enabling the umbrella, which enables both sub-features, would
-# collapse the split back into one feature). What decides "lazy vs eager" for
-# each RESERVATION is the sub-feature specifically: `bootstrap::primordial`'s
-# `Segment::reserve_lazy` call is gated on `primordial-lazy-commit`;
-# `reserve_small_segment`'s `reserve_aligned_lazy` call is gated on
-# `small-segment-lazy-commit`. Every pre-existing `--features
-# alloc-lazy-commit` build (including all four `tests/lazy_commit_*.rs`
-# files) is byte-for-byte unchanged, since this alias still enables both.
-alloc-lazy-commit = ["primordial-lazy-commit", "small-segment-lazy-commit"]
+# R12-9 (task #260): the frontier mechanism (`committed_payload_end`, B2
+# grow-on-carve, B3 decommit-aware reuse, the `dbg_*` diagnostics) is shared
+# by the two policies below, so it is gated on
+# `any(primordial-lazy-commit, small-segment-lazy-commit)`; what decides "lazy
+# vs eager" for each reservation is the specific feature.
 # R12-9 (task #260, P1): lazily commit ONLY the primordial (bootstrap)
 # segment — `bootstrap::primordial`'s `Segment::reserve_lazy` call commits
 # just `[0, primordial_meta_end() + LAZY_FIRST_CHUNK)` up front instead of the
@@ -960,7 +912,7 @@ primordial-lazy-commit = [
 # segments — `reserve_small_segment`'s `reserve_aligned_lazy` call, plus B3's
 # decommit-aware reuse of a pooled/decommitted small segment
 # (`decommit_empty_segment_impl`'s lazy-commit branch). This is the ORIGINAL
-# full `alloc-lazy-commit` behaviour prior to R12-9, kept under its own name
+# lazy-commit behaviour prior to R12-9, kept under its own name
 # for callers who want it in isolation from the primordial policy. Stays
 # opt-in, NOT part of `production`: R8-10 (task #223, commit 852828e) found
 # empty→pool→reuse→refill cycles under this policy cost 50-75x more
@@ -984,8 +936,8 @@ small-segment-lazy-commit = [
 # R7-B2/B4 rollback tests arm vmem's real-path hooks (via
 # `AllocCore::dbg_arm_commit_fail` / `dbg_arm_commit_fail_at`) to force a
 # REAL commit to fail at an exact point in a live allocation sequence;
-# aligned-vmem's mock backend cannot serve them (see `alloc-lazy-commit`
-# above). Before R2-19 BOTH lazy-commit policy features implied
+# aligned-vmem's mock backend cannot serve them (see the lazy-commit
+# docs above). Before R2-19 BOTH lazy-commit policy features implied
 # `aligned-vmem/fault-injection`, so plain `production` (via
 # `primordial-lazy-commit`) transitively compiled vmem's test-only
 # `FAULT_STATE: Mutex<_>` into every real commit: even with nothing armed,
@@ -996,7 +948,8 @@ small-segment-lazy-commit = [
 # fault-arming test configurations. The release-vs-test split is asserted
 # mechanically by `tests/release_graph_no_fault_injection.rs`.
 lazy-commit-fault-injection = [
-    "alloc-lazy-commit",
+    "primordial-lazy-commit",
+    "small-segment-lazy-commit",
     "aligned-vmem/fault-injection",
     "sefer-alloc-core?/lazy-commit-fault-injection",
     "sefer-registry?/lazy-commit-fault-injection",
