@@ -1,0 +1,1 @@
+{"note": "p686 heads array in production, windows", "os": "windows", "kind": "runtime", "target": ["wild"], "target_ratio": "head/base", "target_bound": 1.0, "memory": "guard", "max_runs": 1}
