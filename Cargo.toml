@@ -1202,6 +1202,11 @@ path = "tests/regression_r4_3_config_conflict.rs"
 required-features = ["alloc-global", "alloc-decommit", "internals"]
 
 [[test]]
+name = "tcache_heads"
+path = "tests/tcache_heads.rs"
+required-features = ["alloc-global", "fastbin", "internals", "bench-internals", "alloc-decommit", "small-lane-batch"]
+
+[[test]]
 name = "heap_core_depot"
 path = "tests/heap_core_depot.rs"
 required-features = ["alloc-global", "fastbin", "internals", "bench-internals", "alloc-decommit"]
