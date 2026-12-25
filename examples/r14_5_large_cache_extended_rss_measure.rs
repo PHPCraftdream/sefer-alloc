@@ -25,7 +25,7 @@
 //!    for retained-but-idle committed memory.
 //! 4. Print RSS/commit snapshots at each checkpoint (baseline, post-fill,
 //!    post-hold) via the same `proc-probe` wrappers
-//!    `examples/_shared/paired_ab_large_cache_workload.rs` uses.
+//!    the sibling RSS probes use.
 //!
 //! ## Run once per arm
 //!

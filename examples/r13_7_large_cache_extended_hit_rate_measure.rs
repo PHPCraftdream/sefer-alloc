@@ -40,7 +40,7 @@
 //! derives (see that file's module doc for the full derivation and its
 //! two-fold correction history: an original up-to-1-TiB fixed list silently
 //! OOM'd, and a first fixed-but-realistic list broke under `--all-features`
-//! because `medium-classes-wide` raises the Small/Large boundary well past
+//! because `medium-classes` raises the Small/Large boundary well past
 //! several of its values) — duplicated here (not shared; no test-support
 //! crate exists for `tests/`+`examples/` common code) rather than inventing
 //! a third fixed list.
