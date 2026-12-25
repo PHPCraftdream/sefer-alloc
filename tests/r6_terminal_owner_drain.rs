@@ -97,15 +97,13 @@ fn mixed_class_and_more_than_ring_capacity() {
     for ptr in &ptrs {
         assert!(heap.dbg_is_free_for(*ptr));
     }
-    // Credits are per segment. A 64-block refill (`small-lane-batch`) can cross
-    // a segment end; without it all seven blocks share one segment.
+    // Credits are per segment. The seven blocks need not share one: an earlier
+    // test leaves this recycled heap partly filled segments, and a refill can
+    // cross a segment end.
     #[cfg(feature = "alloc-decommit")]
     for (&ptr, &before) in ptrs.iter().zip(&before) {
         let segment = |p: *mut u8| p.addr() & !(SegmentLayout::SEGMENT - 1);
         let retired = ptrs.iter().filter(|&&q| segment(q) == segment(ptr)).count();
-        if !cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) {
-            assert_eq!(retired, sizes.len());
-        }
         assert_eq!(heap.dbg_live_count_for(ptr), Some(before - retired as u32));
     }
 
