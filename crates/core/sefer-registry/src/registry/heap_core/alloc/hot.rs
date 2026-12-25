@@ -15,8 +15,13 @@ use ::core::sync::atomic::Ordering;
 // (`pub unsafe` `RootNode` forms) directly, under its documented contracts.
 #[cfg(feature = "fastbin")]
 use crate::alloc_core::os;
+#[cfg(all(
+    feature = "fastbin",
+    not(all(feature = "small-lane-batch", not(feature = "hardened")))
+))]
+use crate::registry::heap_core::state::tcache::TCACHE_CAP;
 #[cfg(feature = "fastbin")]
-use crate::registry::heap_core::state::tcache::{refill_want, TCACHE_CAP, XFER_CAP};
+use crate::registry::heap_core::state::tcache::{refill_want, XFER_CAP};
 use crate::registry::heap_core::HeapCore;
 use sefer_segment::support::node_impl::RootNode as Node;
 impl HeapCore {
@@ -169,13 +174,25 @@ impl HeapCore {
             // ownership BEFORE reaching `dealloc_own_thread`/the magazine).
             {
                 if let Some(c) = class {
+                    debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
+                    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                    let issued = self.tcache.heads[c];
+                    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                    let hit = !issued.is_null();
+                    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
                     let cnt = self.tcache.counts[c] as usize;
-                    if cnt > 0 {
+                    #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+                    let hit = cnt > 0;
+                    if hit {
                         // Magazine hit: pop from the top of the stack.
                         // No owner bookkeeping: routing goes through terminal
                         // descriptors, not the header `owner_state`.
+                        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
                         let new_cnt = cnt - 1;
-                        self.tcache.counts[c] = new_cnt as u8;
+                        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+                        {
+                            self.tcache.counts[c] = new_cnt as u8;
+                        }
                         // Э5 (task #145): load+store instead of `fetch_add` — no
                         // `lock xadd` on the churn hot path. SOUND because this
                         // thread is the SOLE WRITER of ITS OWN counter: it is a
@@ -217,9 +234,14 @@ impl HeapCore {
                             );
                         }
                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+                        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
                         let issued = self.tcache.slots[c][new_cnt & (TCACHE_CAP - 1)];
+                        // Depth and next head; `issued` waited for neither.
                         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-                        self.prefetch_next_issue(c, new_cnt);
+                        #[allow(unused_variables)]
+                        let (new_cnt, next) = self.tcache.drop_top(c);
+                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                        self.prefetch_next_issue(next);
                         // R13-3 (task #273): clear this slot's virgin bit on
                         // EVERY pop through the plain `alloc` fast path, not
                         // just the `alloc_zeroed`-aware pop below. Maintains
@@ -370,10 +392,22 @@ impl HeapCore {
     #[cfg(all(feature = "fastbin", feature = "virgin-zero-skip"))]
     #[inline]
     fn alloc_small_zeroed_via_magazine(&mut self, c: usize) -> (*mut u8, bool) {
+        debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        let issued = self.tcache.heads[c];
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        let hit = !issued.is_null();
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
         let cnt = self.tcache.counts[c] as usize;
-        if cnt > 0 {
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+        let hit = cnt > 0;
+        if hit {
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let new_cnt = cnt - 1;
-            self.tcache.counts[c] = new_cnt as u8;
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+            {
+                self.tcache.counts[c] = new_cnt as u8;
+            }
             #[cfg(feature = "alloc-stats")]
             if let Some(hits) = self.tcache_hits {
                 hits.store(
@@ -382,9 +416,13 @@ impl HeapCore {
                 );
             }
             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let issued = self.tcache.slots[c][new_cnt & (TCACHE_CAP - 1)];
             #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-            self.prefetch_next_issue(c, new_cnt);
+            #[allow(unused_variables)]
+            let (new_cnt, next) = self.tcache.drop_top(c);
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            self.prefetch_next_issue(next);
             // Read the slot's virgin bit BEFORE clearing it (this pop is the
             // block's last moment inside allocator bookkeeping — the mask
             // invariant "bits >= count are 0" must hold the instant `count`

@@ -97,12 +97,28 @@ impl HeapCore {
         // Keep residency bits set through the guarded refill; clear the
         // drained blocks after it completes, before issuing pointers.
         while filled < want {
+            debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            let issued = self.tcache.heads[c];
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            if issued.is_null() {
+                break;
+            }
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            #[allow(unused_variables)]
+            let (new_cnt, _) = self.tcache.drop_top(c);
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let cnt = self.tcache.counts[c] as usize;
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             if cnt == 0 {
                 break;
             }
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let new_cnt = cnt - 1;
-            self.tcache.counts[c] = new_cnt as u8;
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+            {
+                self.tcache.counts[c] = new_cnt as u8;
+            }
             // R13-3 (task #273): clear the popped slot's virgin bit — same
             // "bits >= count are 0" invariant the scalar `alloc` magazine-hit
             // arm maintains, and load-bearing here: this drained block is
@@ -123,6 +139,7 @@ impl HeapCore {
                     Ordering::Relaxed,
                 );
             }
+            #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
             let issued = self.tcache.slots[c][new_cnt];
             out[filled] = issued;
             filled += 1;
@@ -288,8 +305,15 @@ impl HeapCore {
         );
         // Pop the top, leave n-1 in the magazine. (Task #2002: the refill
         // tail is state-byte / count bookkeeping only — no stamp pass.)
+        // Before it the magazine is empty (the refill filled bare slots) or
+        // a depot reload set its depth and head.
+        debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
         let new_cnt = n - 1;
-        self.tcache.counts[c] = new_cnt as u8;
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
+        {
+            self.tcache.counts[c] = new_cnt as u8;
+        }
         // S1 (B4-M): the n-1 blocks REMAINING in the magazine were committed
         // MAG directly by the substrate refill (`refill_class_bump_state_internal`
         // → drain/carve `issue_state`), so this tail no longer scans
@@ -298,9 +322,18 @@ impl HeapCore {
         // `set_state`, class bits already correct per И1). Reclaim rejects MAG
         // blocks (same deferred-clear discipline as `alloc_batch`), so the
         // parked blocks are safe in flight between drain and park.
+        #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
         let issued = self.tcache.slots[c][new_cnt];
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-        self.prefetch_next_issue(c, new_cnt);
+        {
+            self.tcache.counts[c] = n as u8;
+        }
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        let issued = self.tcache.slots[c][n - 1];
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        let (_, next) = self.tcache.drop_top(c);
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        self.prefetch_next_issue(next);
         let base = os::segment_base_of_ptr(issued);
         let off = (issued as usize - base as usize) as u32;
         debug_assert_eq!(

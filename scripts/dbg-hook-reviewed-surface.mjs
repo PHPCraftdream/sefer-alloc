@@ -185,6 +185,8 @@ export const PURE_OBSERVERS = [
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_live_count_for",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_tcache_virgin_mask",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_tcache_count",
+  // P682: compares the owner magazine head with its top slot; read-only.
+  "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_tcache_head_in_step",
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_len",
   // G1-K7: read-only copies of the resolved budget and owner-only counters.
   "crates/core/sefer-registry/src/registry/heap_core/diag/queries.rs::dbg_depot_budget",

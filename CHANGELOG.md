@@ -20,6 +20,22 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### The top block of every magazine in one array, task #634 (2026-12-25)
+
+- [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,
+  `production-fast`), a magazine hit takes its block from an array of the top
+  blocks of all classes, at the price of one more store per call. Every other
+  build, `production` included, is unchanged (`production` was measured and did
+  not pass its rule, `docs/perf/P686_HEADS_PRODUCTION.md`). Time of the new code
+  over the old one, `production-fast` on both sides: Windows, EPYC 7763, `wild`
+  0.9467 [0.9409; 0.9524] (`docs/perf/P683_P684_SPLIT.md`); Linux, all
+  processors, `wild` 0.9652 [0.9473; 0.9833] and `phase` 0.9580 [0.9413; 0.9750]
+  (`docs/perf/P685_HEADS_PRICE.md`). Newer processors pay on Windows: EPYC 9V45
+  `wild` 1.0224. The worst scenario is `grow64`: 1.0131 [1.0076; 1.0186] on
+  Linux and 1.0115 [1.0044; 1.0188] on Windows, above the preregistered bound of
+  1.010; the array is accepted as an exception, the rule was not passed. Peak
+  memory is the same in every scenario; a heap slot grows by 400 B.
+
 ### free-lane-own-bank joins production, task #623 (2026-12-25)
 
 - [perf(runtime)] `free-lane-own-bank` is part of the `production` feature set (ten features): the own-thread small-free fast lane finds the block's segment with one lookup in a compact own-segment bank and writes neither the memo nor `own_cache`. No algorithm changed. Time against `production` without it, direct `GlobalAlloc` calls on a static `SeferAlloc`, four hosted machines per system (Linux / Windows): `wild` 0.8883 [0.8556; 0.9222] / 0.9101 [0.9043; 0.9159], `growmix` 0.9036 / 0.9678, `regrow` 0.9743 / 0.9918, `phase` 0.9868 / 0.9838, no scenario with a point above 1.0039, memory the same (`docs/perf/P676_OWN_BANK_PRODUCTION.md`). `hardened` builds have no fast free lane; they do get the compact bank layout in the segment table.

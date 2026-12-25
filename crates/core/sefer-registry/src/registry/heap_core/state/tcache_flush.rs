@@ -114,6 +114,7 @@ impl HeapCore {
             // B4 depot (DP-3): parked magazines are reloaded one by one into the
             // emptied magazine and flushed the same way.
             loop {
+                debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
                 let n = self.tcache.counts[c] as usize;
                 // A 128-deep magazine goes back in two batches: `flush_class`'s
                 // recycled-base record is sized for 64.
@@ -142,6 +143,7 @@ impl HeapCore {
                             .flush_class_internal(c, &self.tcache.slots[c][0..n])
                     };
                     self.tcache.counts[c] = 0;
+                    self.tcache.sync_head(c);
                     // R13-3 (task #273): every slot in this class's magazine was just
                     // returned to the substrate — reset the virgin mask to empty,
                     // maintaining "bits >= count are 0" for `count == 0`.
