@@ -12,8 +12,9 @@ use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 use std::alloc::{GlobalAlloc, Layout};
 
 const BLOCK: usize = 8 * 1024 * 1024;
-/// Larger than any user address space: the OS always refuses it.
-const HUGE: usize = 1 << 60;
+/// Larger than any machine can back, yet within the address space, so the
+/// refusal still runs the reclaim (task #673).
+const HUGE: usize = 1 << 47;
 
 static A: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 

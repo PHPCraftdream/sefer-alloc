@@ -1,3 +1,5 @@
+#[cfg(not(aligned_vmem_mock))]
+use crate::error::VmemError;
 #[cfg(aligned_vmem_mock)]
 use crate::mock;
 #[cfg(not(aligned_vmem_mock))]
@@ -9,7 +11,12 @@ use crate::page_size::{page_size_or_poison, PAGE_SIZE_QUERY_FAILED};
 /// macOS/iOS `MADV_FREE_REUSABLE`, FreeBSD/DragonFly `MADV_FREE`,
 /// NetBSD/OpenBSD `MADV_FREE`, other Unix (including tvOS/watchOS) falls
 /// back to `MADV_DONTNEED`; Windows falls back to the eager [`decommit`](crate::api::decommit)
-/// path, which has no lazy equivalent).
+/// path: `MEM_RESET` exists, but a range so reset stays writable and keeps no
+/// zero guarantee, which would be a second contract; this crate does not use it).
+///
+/// On Linux/Android a refusal with `EINVAL` (no `MADV_FREE` before Linux 4.5) is
+/// followed by one `MADV_DONTNEED`; with the `huge-pages` feature only when the
+/// range is 2 MiB-aligned.
 ///
 /// Unlike [`decommit`](crate::api::decommit), on Linux the pages are NOT necessarily zeroed on next
 /// access if the kernel has not yet reclaimed them (a write before reclamation
@@ -114,5 +121,51 @@ pub unsafe fn decommit_lazy(base: *mut u8, start: usize, end: usize) {
     // path). This LAZY entry point stays infallible BY SIGNATURE — out of
     // this task's scope, see its own "No fallible form" doc paragraph above —
     // so the outcome is discarded here exactly as it always was.
-    let _ = unsafe { decommit_pages_impl(base, start, end, DecommitKind::Lazy) };
+    let outcome = unsafe { lazy_advise(base, start, end) };
+    // Linux before 4.5 has no `MADV_FREE` and answers `EINVAL`: one eager try.
+    // With `huge-pages`, only for 2 MiB-aligned ranges: hugetlb rounds the
+    // length of `MADV_DONTNEED` up and would discard bytes outside the range.
+    #[cfg(all(
+        not(aligned_vmem_mock),
+        any(target_os = "linux", target_os = "android")
+    ))]
+    if matches!(&outcome, Err(e) if e.os_code() == Some(EINVAL))
+        && (!cfg!(feature = "huge-pages")
+            || ((base.addr() + start).is_multiple_of(HUGE_2MB)
+                && (end - start).is_multiple_of(HUGE_2MB)))
+    {
+        // SAFETY: same range and contract as the lazy call above.
+        let _ = unsafe { decommit_pages_impl(base, start, end, DecommitKind::Eager) };
+    }
+    #[cfg(not(aligned_vmem_mock))]
+    let _ = outcome;
+}
+
+#[cfg(all(
+    not(aligned_vmem_mock),
+    any(target_os = "linux", target_os = "android")
+))]
+const EINVAL: u32 = 22;
+#[cfg(all(
+    not(aligned_vmem_mock),
+    any(target_os = "linux", target_os = "android")
+))]
+const HUGE_2MB: usize = 2 << 20;
+
+/// The lazy backend call, with the `fault-injection` refusal in front of it.
+///
+/// # Safety
+///
+/// As [`decommit_lazy`].
+#[cfg(not(aligned_vmem_mock))]
+unsafe fn lazy_advise(base: *mut u8, start: usize, end: usize) -> Result<(), VmemError> {
+    #[cfg(all(
+        feature = "fault-injection",
+        any(target_os = "linux", target_os = "android")
+    ))]
+    if crate::fault_injection::should_refuse_lazy_advice() {
+        return Err(VmemError::from_os_code(22));
+    }
+    // SAFETY: forwarded from the caller.
+    unsafe { decommit_pages_impl(base, start, end, DecommitKind::Lazy) }
 }

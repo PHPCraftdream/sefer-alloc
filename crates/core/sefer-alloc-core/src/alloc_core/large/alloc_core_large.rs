@@ -29,6 +29,7 @@ use crate::alloc_core::segment_header::{align_up, SegmentHeader, SegmentKind, Se
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::alloc_core::advise_fresh_large;
+use crate::alloc_core::alloc_core::large_payload_offset;
 use crate::alloc_core::alloc_core::release_large_mapping;
 use crate::alloc_core::alloc_core::AllocCore;
 use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
@@ -112,20 +113,6 @@ const LARGE_RESERVED_CAP_BYTES: usize = 16 * SEGMENT;
 /// `not(numa-aware)`: same gating rationale as [`LARGE_RESERVED_CAP_BYTES`].
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 const LARGE_RESERVED_CAP_GROWTH_FACTOR: usize = 4;
-
-fn large_payload_offset(align: usize) -> usize {
-    if align >= SEGMENT {
-        align_up(
-            core::mem::size_of::<SegmentHeader>(),
-            aligned_vmem::page_size(),
-        )
-    } else {
-        align_up(
-            core::mem::size_of::<SegmentHeader>(),
-            align.max(aligned_vmem::page_size()),
-        )
-    }
-}
 
 pub use sefer_segment::large_payload_address_matches;
 
@@ -259,6 +246,10 @@ impl AllocCore {
         if crate::alloc_core::large::reservation_state::DBG_INJECT_LARGE_ALLOC_OOM
             .load(Ordering::Relaxed)
         {
+            return (core::ptr::null_mut(), true);
+        }
+        // Unservable: keep the caches the refusal path would empty.
+        if !Self::release_can_help(size, align) {
             return (core::ptr::null_mut(), true);
         }
         // `dense-large-huge`: judge the watched block before anything moves.

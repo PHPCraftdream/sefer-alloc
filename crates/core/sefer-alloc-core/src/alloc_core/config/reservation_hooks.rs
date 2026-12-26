@@ -84,6 +84,18 @@ pub(crate) static DBG_INJECT_LARGE_REGISTER_FAIL: AtomicBool = AtomicBool::new(f
 pub(crate) static DBG_INJECT_LARGE_RECOMMIT_FAIL: AtomicBool = AtomicBool::new(false);
 
 impl AllocCore {
+    /// Whether giving memory back can ever serve `size` at `align`. The sound
+    /// bound: no supported 64-bit target has more than `2^48` bytes of user
+    /// address space (on 32-bit: no valid `Layout` passes `isize::MAX`). Past
+    /// it a request is refused without releasing or reserving anything.
+    #[doc(hidden)]
+    #[inline]
+    #[must_use]
+    pub fn release_can_help(size: usize, align: usize) -> bool {
+        const BOUND: u64 = if usize::BITS == 64 { 1 << 48 } else { 1 << 31 };
+        size.checked_add(align).is_some_and(|n| n as u64 <= BOUND)
+    }
+
     /// Register a fresh reservation. A full table first gives back the empty
     /// segments of the small pool, which hold slots, and tries once more.
     ///

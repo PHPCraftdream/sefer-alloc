@@ -98,9 +98,9 @@
 //! **Reviewed release panic sites, not an exhaustive abort inventory.**
 //! Every reviewed release panic site has been converted to the crate's
 //! diagnostic `fatal` termination: the large-cache slot take/set checks,
-//! `pack_large_state`'s generation bound, the virgin-mask refill bound, the
-//! numa non-sentinel `NodeId` check, and the exact-shard descriptor layout
-//! check. The inventory of panic-capable sites on these paths is now empty:
+//! `pack_large_state`'s generation bound, the virgin-mask refill bound and
+//! the numa non-sentinel `NodeId` check.
+//! The inventory of panic-capable sites on these paths is now empty:
 //!
 //! - Four large-cache checks in `alloc_core/large/alloc_core_large_cache.rs`:
 //!   two occupied-slot checks in `large_cache_slot_take` and the
@@ -113,10 +113,10 @@
 //!   generation bound. Fresh initialization uses 0/1; lifecycle transitions
 //!   decode bounded generations and reuse uses fallible checked advancement.
 //! - `alloc_core_small_magazine.rs::refill_class_bump_virgin_internal` checks
-//!   that output fits a `u16` mask (`alloc-xthread` + `fastbin` +
+//!   that output fits a `VirginMask` (`u16`; `u64` under `small-lane-batch`) (`alloc-xthread` + `fastbin` +
 //!   `virgin-zero-skip`, the last not in `production`). Global allocation
-//!   supplies a refill bounded by `TCACHE_CAP`, which is compile-time bounded
-//!   by 16. Arbitrary oversized direct substrate calls are a different surface.
+//!   supplies a refill of at most 16 blocks (64 under `small-lane-batch`), checked
+//!   at compile time against the mask width. Arbitrary oversized direct substrate calls are a different surface.
 //! - `platform/numa.rs::reserve_aligned_on_node` checks `NodeId::new(node)`
 //!   only in the non-sentinel branch (`numa-aware`, opt-in).
 //!

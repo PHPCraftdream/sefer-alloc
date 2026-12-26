@@ -65,6 +65,25 @@ impl AllocCore {
     pub fn segments_released_total() -> u64 {
         crate::alloc_core::os::segments_released_total()
     }
+
+    /// Backing for `AllocStats::rejected_frees`.
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-core")]
+    #[must_use]
+    pub fn rejected_frees() -> u64 {
+        crate::alloc_core::alloc_core::counters::REJECTED_FREES
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Count one rejected own-thread free; nothing without `misuse-checks`.
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-core")]
+    #[inline(always)]
+    pub fn note_rejected_free() {
+        #[cfg(feature = "misuse-checks")]
+        crate::alloc_core::alloc_core::counters::REJECTED_FREES
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// R6-T38: `internals`-gated test aliases of the crate-only stats accessors

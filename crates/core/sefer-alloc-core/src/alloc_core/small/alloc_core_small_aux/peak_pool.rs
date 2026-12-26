@@ -47,6 +47,14 @@ impl AllocCore {
         self.region_trim();
     }
 
+    /// [`Self::reclaim_retention`] for the heap layer, after its full drain on
+    /// a refusal: the drain may have pooled or cached what it emptied.
+    #[doc(hidden)]
+    #[cold]
+    pub fn release_retention_after_drain(&mut self) {
+        self.reclaim_retention();
+    }
+
     /// Where the adaptive pool target stops: the ceiling, under
     /// `peak-retention` plus the segments of the heap's limit.
     #[cfg(feature = "small-pool-adaptive")]

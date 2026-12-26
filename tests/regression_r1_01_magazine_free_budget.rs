@@ -154,15 +154,7 @@ fn large_small_class_free_side_park_is_bounded_by_byte_budget() {
     let mut ptrs: Vec<*mut u8> = Vec::with_capacity(N);
     for _ in 0..N {
         let p = heap.alloc(layout);
-        if p.is_null() {
-            eprintln!("OOM allocating the probed large-small-class layout — skip");
-            for &q in &ptrs {
-                // SAFETY: `q` is a live block this heap allocated above;
-                // freed only to keep the early-return path leak-free.
-                unsafe { heap.dealloc(q, layout) };
-            }
-            return;
-        }
+        assert!(!p.is_null(), "alloc of the probed class returned null");
         ptrs.push(p);
     }
     assert_eq!(ptrs.len(), N);

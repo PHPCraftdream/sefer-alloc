@@ -20,6 +20,66 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### malloc-bench-rs: one allocator instance per run, task #675 (2026-12-25)
+
+- [fix] Every worker built its own allocator instance, and a handed-off block was freed by another one. With per-instance state that broke the `GlobalAlloc::dealloc` contract from safe code. The factory is now called once per run and the instance is shared (`Arc<A>`). The workload loop is unchanged: it gets a `&A`, which now points at the shared instance.
+- Breaking for `malloc-bench-rs`: `run`, `run_with`, `sweep`, `sweep_with` and the `run_report` functions require `A: Sync`. State inside the allocator is now contended between workers.
+- [test] `crates/bench/malloc-bench-rs/tests/shared_instance.rs`.
+
+### OS layer: small fixes, tasks #678 and #680 (2026-12-25)
+
+- [fix] `aligned-vmem` declares `mmap`'s offset as 64-bit on `ohos`, riscv32, x32 and AArch64 ILP32 Linux.
+- [fix] `aligned-vmem`: `decommit_lazy` falls back to `MADV_DONTNEED` after `EINVAL`; Windows quota and resource errors no longer switch the 64 KiB pages off; the huge-page mode is read without `std::fs`.
+- [fix] `numa-shim` remembers an `mbind` refusal with `EPERM` or `ENOSYS`, so `numa-aware` builds stop reserving, binding and releasing on every segment.
+- [docs] `SIGBUS` after a hugetlb decommit, the Windows reservation paths, `mlockall` and decommit.
+
+### A refusal costs caches only when releasing can help, task #673 (2026-12-25)
+
+- [fix] A refused allocation is retried after the pass over the heaps of exited
+  threads only if a mapping was released, not merely because a heap was
+  visited (with `large-region` a visited heap is still enough). A request past `2^48` bytes of size plus alignment (32-bit: past
+  `isize::MAX`), which covers a `realloc` to an invalid size, is refused without
+  emptying the Large cache or the small pool and without that pass.
+
+### A refused allocation during unwinding returns null, task #686 (2026-12-25)
+
+- [fix] With a heap of an exited thread in the registry, a refused allocation
+  on a panicking thread (a destructor or the panic hook) ended the process
+  with `maintenance lease dropped while panicking`. The refusal now skips that
+  pass while the thread is panicking and returns null.
+
+### A refused Large request collects remotely freed Small segments, task #685 (2026-12-25)
+
+- [fix] When the OS or the segment table refused a Large request, the heap
+  drained only the Large blocks other threads had freed, so whole Small
+  segments emptied by other threads stayed mapped and the request returned
+  null. The refusal now collects everything published to the heap, gives the
+  retained memory back and retries once; this includes a moving `realloc` of
+  an own block. Cost only on a refusal.
+
+### Damaged segment header fields are caught, task #653 (2026-12-25)
+
+- [correctness fix] A header snapshot keeps the segment kind as a raw byte, so
+  a damaged byte reads as `Unknown` instead of forming an invalid enum value.
+  No instruction is added.
+- [correctness fix] Under `hardened`, carving from a bump cursor below the
+  segment metadata ends the process. Other builds are unchanged.
+
+### Rejected frees are counted in `AllocStats`, task #652 (2026-12-25)
+
+- [feat] With `misuse-checks` (part of `hardened`), every rejected wrong or
+  double free by the owning thread is counted and readable as
+  `AllocStats::rejected_frees`, in a build without `internals` too.
+
+### A damaged Large header ends the process, task #651 (2026-12-25)
+
+- [correctness fix] Before a freed Large mapping goes into the Large cache or
+  back to the OS, its header geometry (reservation, reservation length, usable
+  span, payload offset) is checked against the block and against itself; a
+  mismatch ends the process with `large: corrupted block header (geometry) on
+  free`. Removing a segment from the table takes the payload address from the
+  allocator's own route record, not from that header.
+
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
 - [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,

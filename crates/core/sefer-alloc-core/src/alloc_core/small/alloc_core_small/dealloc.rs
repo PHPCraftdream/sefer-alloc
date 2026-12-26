@@ -88,6 +88,7 @@ impl AllocCore {
                 SegLayout::small_meta_end()
             };
             if (off as usize) < payload_start {
+                Self::note_rejected_free();
                 crate::alloc_core::state_byte::StateByte::shadow_reject(
                     b"sefer-alloc: misuse check rejected a free in safe mode (dealloc_small payload start)\n",
                 );
@@ -111,6 +112,7 @@ impl AllocCore {
         // must not depend on the decommit feature; unconditional now.
         #[cfg(any(feature = "misuse-checks", debug_assertions))]
         if (off as usize) >= meta.bump_of() {
+            Self::note_rejected_free();
             crate::alloc_core::state_byte::StateByte::shadow_reject(
                 b"sefer-alloc: misuse check rejected a free in safe mode (dealloc_small bump)\n",
             );
@@ -150,6 +152,7 @@ impl AllocCore {
                     crate::alloc_core::state_byte::StateByte::LIVE,
                 )
         {
+            Self::note_rejected_free();
             crate::alloc_core::state_byte::StateByte::shadow_reject(
                 b"sefer-alloc: misuse check rejected a free in safe mode (dealloc_small)\n",
             );

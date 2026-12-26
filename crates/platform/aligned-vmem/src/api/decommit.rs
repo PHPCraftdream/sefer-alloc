@@ -117,6 +117,12 @@ use crate::page_size::{page_size_or_poison, PAGE_SIZE_QUERY_FAILED};
 /// **on Windows, decommit does not work at all**: `VirtualFree` with
 /// `MEM_DECOMMIT` unconditionally fails on large-page regions.
 ///
+/// **A decommitted hugetlb range may fault with `SIGBUS` on the next access.**
+/// `MADV_DONTNEED` returns the huge page to the pool; on kernels without the
+/// 2024 fix "mm/hugetlb: Restore the reservation if needed" another mapping can
+/// take it before this one touches the range again. Do not reuse a decommitted
+/// hugetlb range on such a kernel.
+///
 /// **On Linux/Android, whether decommit works depends on the requested range and
 /// the running kernel**, not on whether the mapping is huge — `madvise(2)`
 /// documents that `MADV_DONTNEED` gained HugeTLB support in Linux 5.18, with

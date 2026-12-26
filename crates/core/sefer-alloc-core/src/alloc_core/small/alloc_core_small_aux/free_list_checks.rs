@@ -49,6 +49,25 @@ impl AllocCore {
             b"sefer-alloc: hardened: Small free-list corruption detected; aborting\n",
         )
     }
+    /// A bump cursor below the metadata would carve blocks over the header.
+    #[inline(always)]
+    #[allow(unsafe_code)]
+    pub(in crate::alloc_core) fn require_carve_floor(segment: *mut u8, bump: usize) {
+        // SAFETY: `segment` is a live segment of this owner with an
+        // initialized header.
+        let kind = unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(segment) };
+        let floor = if kind == crate::alloc_core::segment_header::SegmentKind::Primordial {
+            crate::alloc_core::segment_header::Layout::primordial_meta_end()
+        } else {
+            crate::alloc_core::segment_header::Layout::small_meta_end()
+        };
+        if bump < floor {
+            crate::alloc_core::fatal::fatal(
+                b"sefer-alloc: hardened: bump cursor below the segment metadata; aborting\n",
+            );
+        }
+    }
+
     #[inline(always)]
     pub(in crate::alloc_core) fn free_continuation(
         segment: *mut u8,

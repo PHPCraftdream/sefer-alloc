@@ -18,6 +18,10 @@ impl RouteRegistration<'_> {
     pub fn root(&self) -> *mut u8 {
         self.entry.root()
     }
+    /// The payload address this route was registered with.
+    pub(crate) fn payload(&self) -> usize {
+        self.entry.payload()
+    }
     #[cfg(feature = "internals")]
     pub fn incarnation(&self) -> u64 {
         self.entry.incarnation()

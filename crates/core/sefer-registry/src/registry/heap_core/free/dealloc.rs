@@ -240,8 +240,8 @@ impl HeapCore {
         self.drain_large_sidecar_ingress();
     }
 
-    /// The Large move leg; a refusal drains every Large block other threads
-    /// freed and tries once more, as `alloc_large_without_magazine` does.
+    /// The Large move leg; a refusal collects what other threads freed and
+    /// tries once more, as `alloc_large_without_magazine` does.
     ///
     /// # Safety
     ///
@@ -255,7 +255,7 @@ impl HeapCore {
         // SAFETY: forwarded.
         let ptr = unsafe { self.core.alloc_large_move_leg(size, align) };
         #[cfg(feature = "fastbin")]
-        if ptr.is_null() && self.drain_large_sidecar_ingress_rescue() != 0 {
+        if ptr.is_null() && self.collect_after_refusal(size, align) {
             // SAFETY: forwarded.
             return unsafe { self.core.alloc_large_move_leg(size, align) };
         }

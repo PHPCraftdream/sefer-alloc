@@ -514,15 +514,13 @@ impl SegmentTable {
             return;
         };
         let slot = Self::slot_ptr(self.slots, slot_id);
-        let header = SegmentHeader::read_at(base);
-        let key = crate::alloc_core::os::segment_base_of_ptr(
-            crate::alloc_core::node::Node::offset(base, header.payload_offset),
-        );
+        // Not from the header: it lies next to the user's bytes.
+        let key = crate::alloc_core::os::segment_base_of_ptr(self.payload_of(slot_id, base));
         #[cfg(feature = "alloc-global")]
         if let Some(routes) = &mut self.routes {
             routes.remove(slot_id);
         }
-        ActiveKindIndex::clear(self.active_kind, slot_id, header.kind);
+        ActiveKindIndex::clear(self.active_kind, slot_id, SegmentHeader::kind_at(base));
         // NULL the slot — the OS reservation is NOT released here.
         crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, core::ptr::null_mut());
         // OPT-B: remove from hash table via backward-shift deletion (R4-8/N3:
@@ -678,7 +676,7 @@ impl SegmentTable {
         if let Some(routes) = &mut self.routes {
             routes.remove(slot_id);
         }
-        ActiveKindIndex::clear(self.active_kind, slot_id, hdr.kind);
+        ActiveKindIndex::clear(self.active_kind, slot_id, hdr.kind());
         // OPT-B: remove the hash entry (backward-shift deletion) BEFORE
         // releasing the OS reservation.
         self.hash_remove(base);

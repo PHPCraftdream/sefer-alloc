@@ -666,6 +666,8 @@ impl AllocCore {
         // Terminal foreign frees use route descriptors and independent sidecars;
         // they do not read this bump cursor.
         let bump = meta.bump_of();
+        #[cfg(feature = "hardened")]
+        Self::require_carve_floor(segment, bump);
         let aligned_bump = align_up(bump, block_size);
         if aligned_bump + block_size > SEGMENT {
             return None;
@@ -855,6 +857,8 @@ impl AllocCore {
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let mut meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(segment) };
         let bump = meta.bump_of();
+        #[cfg(feature = "hardened")]
+        Self::require_carve_floor(segment, bump);
         // P590: `align_up` and the room bound by one exact widening multiply
         // each (`SizeClasses::div_block`; offsets <= SEGMENT fit `u32`), no `div`.
         debug_assert!(block_size == SizeClasses::block_size(class_idx) && bump <= SEGMENT);

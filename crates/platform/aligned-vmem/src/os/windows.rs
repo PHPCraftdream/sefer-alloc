@@ -26,7 +26,7 @@ pub(crate) fn reserve_aligned_raw(
 }
 
 /// Windows over-reserve + commit helper shared by the eager, lazy and huge
-/// paths. Takes two execution paths:
+/// paths. Takes three execution paths:
 ///
 /// **Single-call fast path** (`align <= GetLargePageMinimum() && commit_len == size` for
 /// large-page requests, `align <= WIN_ALLOCATION_GRANULARITY && commit_len == size` for
@@ -38,7 +38,11 @@ pub(crate) fn reserve_aligned_raw(
 /// (true only when `extra_commit_flags` was nonzero AND the initial attempt succeeded
 /// without falling back to ordinary pages).
 ///
-/// **Two-call path** (all other cases): reserves address space in a first call,
+/// **Probe path** (`align > WIN_ALLOCATION_GRANULARITY`, whole span committed):
+/// reserves `size + align` to find an aligned address, releases it, then
+/// reserves and commits exactly `size` there in one call (bounded retries).
+///
+/// **Two-call path** (all other cases, and a lost probe race): reserves address space in a first call,
 /// then commits `commit_len` bytes with plain `MEM_COMMIT` (no extra flags applied).
 /// The reserve size is conditional: when `align <= WIN_ALLOCATION_GRANULARITY`,
 /// the fast-reserve optimization attempts to reserve exactly `size` bytes and
@@ -445,8 +449,9 @@ pub(crate) unsafe fn decommit_pages_impl(
         "decommit_pages_impl: start ({start}) must be <= end ({end})"
     );
     let len = end - start;
-    // Windows has no lazy `MADV_FREE` equivalent — both eager and lazy map to
-    // `MEM_DECOMMIT`.
+    // Eager and lazy both map to `MEM_DECOMMIT`. `MEM_RESET` is the closest
+    // analogue of `MADV_FREE`, but it leaves the range writable: a second
+    // contract, not adopted.
     // SAFETY: caller guarantees `[base+start, +len)` is within a MEM_RESERVEd
     // region (not necessarily committed); `MEM_DECOMMIT` returns the physical pages,
     // and decommitting an already-uncommitted sub-range is a defined safe no-op.
@@ -759,9 +764,11 @@ pub(crate) mod pages_64k {
     /// Null: not resolved yet. [`OFF`]: absent or refused, for good.
     static VIRTUAL_ALLOC2_ENTRY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
     const OFF: *mut c_void = core::ptr::without_provenance_mut(1);
-    const ERROR_NOT_ENOUGH_MEMORY: i32 = 8;
-    const ERROR_OUTOFMEMORY: i32 = 14;
-    const ERROR_COMMITMENT_LIMIT: i32 = 1455;
+    /// Refusals that describe a shortage of memory, quota or system resources
+    /// (Microsoft "System Error Codes"): 8, 14, 1450..=1455 and 1816.
+    fn is_shortage(code: Option<i32>) -> bool {
+        matches!(code, Some(8 | 14 | 1450..=1455 | 1816))
+    }
 
     /// The `VirtualAlloc2` address, or [`OFF`]. No lock of its own and no heap
     /// allocation: racing threads resolve the same value. `kernelbase.dll` is
@@ -820,6 +827,13 @@ pub(crate) mod pages_64k {
             VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
             return None;
         }
+        #[cfg(feature = "fault-injection")]
+        if let Some(code) = crate::fault_injection::take_64k_refusal_error() {
+            if !is_shortage(i32::try_from(code).ok()) {
+                VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
+            }
+            return None;
+        }
         // SAFETY: `address` is the non-null export `VirtualAlloc2`, whose
         // documented signature is `VirtualAlloc2`.
         let call = unsafe { core::mem::transmute::<*mut c_void, VirtualAlloc2>(address) };
@@ -849,13 +863,7 @@ pub(crate) mod pages_64k {
             Some(base) if base.as_ptr().addr().is_multiple_of(align) => Some(base),
             // Short of memory or address space now, or this one request was too
             // large: says nothing about the next one.
-            None if matches!(
-                std::io::Error::last_os_error().raw_os_error(),
-                Some(ERROR_NOT_ENOUGH_MEMORY | ERROR_OUTOFMEMORY | ERROR_COMMITMENT_LIMIT)
-            ) =>
-            {
-                None
-            }
+            None if is_shortage(std::io::Error::last_os_error().raw_os_error()) => None,
             other => {
                 if let Some(base) = other {
                     // SAFETY: just allocated and not handed out.

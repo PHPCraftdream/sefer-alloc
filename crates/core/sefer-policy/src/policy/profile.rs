@@ -82,17 +82,12 @@
 //! no standing evidence yet to justify building speculatively (see
 //! `docs/perf/OPEN_ITEMS.md` item 30's `large-cache-extended` sub-thread and
 //! `LargeCachePolicy::DiverseTurnover`'s own doc comment for the full
-//! evidence trail). Instead, task #491 shipped `DiverseTurnover` as a named,
-//! explicitly opt-in axis value that states all three costs/benefits inline
-//! — a caller choosing it is choosing a measured trade, not getting a
-//! silent default change. **The `DiverseTurnover` axis value remains OUT of
-//! `production`: even though the `large-cache-extended` Cargo feature is
-//! transitively in `production`'s feature graph (via
-//! `large-cache-adaptive`, which implies it), `production` does not select
-//! `LargeCachePolicy::DiverseTurnover` — its large-cache retention is the
-//! learned adaptive mechanism, not the extended turnover policy — and
-//! `Profile::DEFAULT` remains
-//! `LargeCachePolicy::Default` — this is additive, not a default change.**
+//! evidence trail). Task #491 added the `DiverseTurnover` axis value. It now
+//! has the same settings as `LargeCachePolicy::Default` and is kept so that
+//! existing code compiles: the extra cache slots come from the features
+//! `large-cache-extended` and `large-cache-adaptive`, and `production` has
+//! the second for every profile. `Profile::DEFAULT` uses
+//! `LargeCachePolicy::Default`.
 //!
 //! The low-level [`LargeCacheConfig`] /
 //! [`SmallSegmentPoolConfig`] builders

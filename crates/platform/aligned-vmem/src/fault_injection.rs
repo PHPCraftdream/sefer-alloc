@@ -304,6 +304,33 @@ pub fn arm_refuse_next_64k_pages(n: u32) {
     FAIL_NEXT_WIDE_PAGES.store(n, Ordering::Relaxed);
 }
 
+/// The Win32 error of one armed refusal (`0` = disarmed).
+#[cfg(feature = "windows-64k-pages")]
+static WIDE_PAGES_ERROR: AtomicU32 = AtomicU32::new(0);
+
+/// Arm one refusal of `VirtualAlloc2(MEM_64K_PAGES)` with the Win32 error
+/// `code`: the call is not made, and the code is classified as a real one is,
+/// so only a code other than a resource shortage switches the path off.
+#[cfg(feature = "windows-64k-pages")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fault-injection")))]
+pub fn arm_refuse_64k_pages_with_error(code: u32) {
+    WIDE_PAGES_ERROR.store(code, Ordering::Relaxed);
+}
+
+/// Internal: consume the armed error code.
+#[cfg(all(
+    feature = "windows-64k-pages",
+    windows,
+    target_pointer_width = "64",
+    not(aligned_vmem_mock)
+))]
+pub(crate) fn take_64k_refusal_error() -> Option<u32> {
+    match WIDE_PAGES_ERROR.swap(0, Ordering::Relaxed) {
+        0 => None,
+        code => Some(code),
+    }
+}
+
 /// Internal: consume one armed refusal.
 #[cfg(all(
     feature = "windows-64k-pages",
@@ -480,4 +507,28 @@ pub(crate) fn should_fail_residency_sample() -> bool {
     } else {
         false
     }
+}
+
+/// Remaining simulated `EINVAL` refusals of the lazy-decommit advice.
+static FAIL_NEXT_LAZY_ADVICE: AtomicU32 = AtomicU32::new(0);
+
+/// Arm "the next N lazy-decommit advice calls are refused with `EINVAL`".
+/// Consulted by `decommit_lazy` on native Linux/Android only.
+#[cfg_attr(docsrs, doc(cfg(feature = "fault-injection")))]
+pub fn arm_fail_next_lazy_advice(n: u32) {
+    FAIL_NEXT_LAZY_ADVICE.store(n, Ordering::Relaxed);
+}
+
+/// Internal: consume one armed refusal.
+#[cfg(all(
+    not(aligned_vmem_mock),
+    any(target_os = "linux", target_os = "android")
+))]
+#[allow(deprecated)] // `fetch_update` is deprecated for `try_update`, which needs a newer MSRV.
+pub(crate) fn should_refuse_lazy_advice() -> bool {
+    FAIL_NEXT_LAZY_ADVICE
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n > 0).then(|| n - 1)
+        })
+        .is_ok()
 }

@@ -957,33 +957,27 @@ pub(crate) const _SC_PAGESIZE: i32 = {
     }
 };
 
-// task #719, #914: `offset`'s type is conditionally-typed based on the
-// target's actual `off_t` width. POSIX `off_t`'s width is platform-dependent:
-// - 32-bit Linux (glibc) and Android (bionic) default to a 32-bit `off_t` without
-//   `_FILE_OFFSET_BITS=64`. Since this crate's `mmap` is ALWAYS called with
-//   offset=0 (anonymous mappings only, no file descriptor), a 32-bit `off_t`
-//   is correct on these targets -- there is no code path where a wrong-width
-//   `off_t` could silently truncate a real value.
-// - 32-bit Linux with musl uses a 64-bit `off_t` unconditionally (musl defines
-//   `off_t` as 64-bit on every architecture; `mmap64` is an alias of `mmap`).
-// - Every other Unix target (64-bit pointer width, OR 32-bit BSD/Darwin) uses
-//   a 64-bit `off_t`. BSDs and macOS define `off_t` as a 64-bit `int64_t` even
-//   in 32-bit builds; this includes x86_64-unknown-{freebsd,netbsd,openbsd},
-//   i686-unknown-{freebsd,openbsd}, and x86_64-apple-darwin.
-// - Android's bionic is REASONED-FROM-SPEC: not empirically verified in this
-//   project's CI, but bionic inherits the same 32-bit-off_t-on-32-bit-default
-//   behavior as glibc on 32-bit targets without large-file-support flags.
-//
-// The two-arm `OffT` type alias below classifies targets as follows:
-// - The `i32` arm matches 32-bit glibc and bionic targets only.
-// - The `i64` catch-all arm matches everything else, including 32-bit musl,
-//   all 64-bit targets, and all 32-bit BSD/Darwin targets.
+// `mmap`'s `offset` must have the width of the C library's `off_t`, taken from
+// the `libc` crate (`src/unix/linux_like/`):
+// - 32-bit Linux glibc/uClibc and Android: `i32` (no `_FILE_OFFSET_BITS=64`).
+// - musl and OpenHarmony (`ohos` uses musl): `i64` on every architecture.
+// - 32-bit pointers with a 64-bit `off_t` under glibc: riscv32, x32
+//   (`x86_64-*-gnux32`) and AArch64 ILP32.
+// - 64-bit targets and BSD/Darwin of any width: `i64`.
+// The offset passed is always 0. `tests/off_t_width_table.rs` evaluates the two
+// predicates below against a table of targets.
 #[cfg(all(
     unix,
     not(miri),
     target_pointer_width = "32",
     any(target_os = "linux", target_os = "android"),
-    not(target_env = "musl")
+    not(any(
+        target_env = "musl",
+        target_env = "ohos",
+        target_arch = "riscv32",
+        target_arch = "x86_64",
+        target_arch = "aarch64"
+    ))
 ))]
 type OffT = i32;
 
@@ -993,7 +987,13 @@ type OffT = i32;
     not(all(
         target_pointer_width = "32",
         any(target_os = "linux", target_os = "android"),
-        not(target_env = "musl")
+        not(any(
+            target_env = "musl",
+            target_env = "ohos",
+            target_arch = "riscv32",
+            target_arch = "x86_64",
+            target_arch = "aarch64"
+        ))
     ))
 ))]
 type OffT = i64;

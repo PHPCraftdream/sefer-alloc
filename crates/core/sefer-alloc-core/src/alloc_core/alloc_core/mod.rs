@@ -141,6 +141,7 @@ pub(crate) use mem::advise_fresh_large;
 #[cfg(feature = "alloc-decommit")]
 pub(crate) use mem::decommit_cached_large_payload;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+pub(crate) use mem::large_payload_offset;
 pub(crate) use mem::observe_large_control;
 pub(crate) use mem::release_large_mapping;
 // R6-T16: consumed by the fastbin-gated own-free/realloc paths and the

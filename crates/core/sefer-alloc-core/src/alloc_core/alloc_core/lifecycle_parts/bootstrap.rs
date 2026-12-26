@@ -319,7 +319,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
     //    carving begins). Mark the page map / bin table / registry pages Meta
     //    in the page map we just wrote.
     let mut hdr = meta.header();
-    hdr.kind = SegmentKind::Primordial;
+    hdr.kind = SegmentKind::Primordial as u8;
     hdr.bump = meta_end;
     meta.write_header(hdr);
     // SAFETY: the fresh Primordial mapping has aligned, exclusively writable

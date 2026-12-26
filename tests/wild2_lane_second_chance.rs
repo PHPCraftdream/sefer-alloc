@@ -267,8 +267,8 @@ fn a_free_the_lane_never_accepts_is_not_counted() {
 /// slot: after one free in each, the second free in the first segment finds the memo on the other
 /// segment and its `own_cache` slot taken, and only the bank can accept it. Without the bank the
 /// lane falls through to the unchanged chain and the counter does not move. The operating system
-/// decides the addresses; when no such pair appears within the allocation budget the case is
-/// skipped (consecutive reservations make a pair appear after 33 segments on common layouts).
+/// decides the addresses; the search is bounded and its failure fails the test (consecutive
+/// reservations make a pair appear after 33 segments on common layouts).
 #[test]
 fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
     // Mirrors of `OWN_CACHE_SIZE` and `OWN_BANK_SIZE`: used only to choose the pair.
@@ -312,9 +312,11 @@ fn memo_and_own_cache_miss_with_bank_hit_is_accepted_by_the_second_chance() {
         }
     }
     let Some((ka, kb)) = pair else {
-        eprintln!("no pair of segments shares an own_cache slot but not a bank slot: skipped");
-        release(all);
-        return;
+        panic!(
+            "no pair of segments shares an own_cache slot but not a bank slot \
+             within {} blocks: the system's segment addresses left the case untested",
+            all.len()
+        );
     };
     let (mut x, mut y, mut rest) = (Vec::new(), Vec::new(), Vec::new());
     for p in all {

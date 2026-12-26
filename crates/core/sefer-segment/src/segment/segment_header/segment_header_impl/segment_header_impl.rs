@@ -179,6 +179,19 @@ pub enum SegmentKind {
     Unknown = 0xFF,
 }
 
+impl SegmentKind {
+    /// Strict decode of a header's `kind` byte.
+    #[inline(always)]
+    pub(crate) fn from_byte(byte: u8) -> Self {
+        match byte {
+            0 => SegmentKind::Primordial,
+            1 => SegmentKind::Small,
+            2 => SegmentKind::Large,
+            _ => SegmentKind::Unknown,
+        }
+    }
+}
+
 /// Per-page descriptor: the FIRST size class carved into a page, or `Free` if
 /// the page is still uncarved. Encoded as a `u8` (~49 small classes + the
 /// `Free`/`Meta` sentinels below).
@@ -334,7 +347,9 @@ pub struct SegmentHeader {
     pub decommitted: u32,
     /// Segment kind used by owner-side allocation, deallocation and reclaim.
     /// Foreign-free dispatch uses `RouteKind` from the pinned descriptor.
-    pub kind: SegmentKind,
+    /// A raw byte, so that reading a damaged header forms no invalid enum;
+    /// decode it with [`SegmentHeader::kind`].
+    pub kind: u8,
 
     // ── Cold set: bytes 41.. (Large-only / teardown-only / unregister-only,
     // alignment-descending: 8-byte fields, then the 4-byte `segment_id` /
@@ -643,7 +658,7 @@ impl SegmentHeader {
     ) -> Self {
         Self {
             magic: SEGMENT_MAGIC,
-            kind: SegmentKind::Small,
+            kind: SegmentKind::Small as u8,
             segment_id,
             bump,
             large_size: 0,
@@ -742,7 +757,7 @@ impl SegmentHeader {
     ) -> Self {
         Self {
             magic: SEGMENT_MAGIC,
-            kind: SegmentKind::Large,
+            kind: SegmentKind::Large as u8,
             segment_id,
             bump,
             large_size: size,
@@ -805,5 +820,11 @@ impl SegmentHeader {
             base as *const SegmentHeader,
             core::mem::offset_of!(SegmentHeader, owner_state),
         )
+    }
+
+    /// The segment kind of this snapshot; any other byte is `Unknown`.
+    #[must_use]
+    pub fn kind(&self) -> SegmentKind {
+        SegmentKind::from_byte(self.kind)
     }
 }

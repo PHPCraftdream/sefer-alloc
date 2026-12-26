@@ -510,6 +510,7 @@ impl HeapCore {
                             })
                         }
                         SmallFreeGuard::RejectNoOp => {
+                            crate::alloc_core::AllocCore::note_rejected_free();
                             // R6-T55: local no-op reject — internal counter,
                             // not the public foreign/unroutable stat. The
                             // guard's Large-interior cases surface HERE, so
@@ -522,6 +523,7 @@ impl HeapCore {
                         // F4: the base's wrong-class Accept-branch reject did
                         // not bump the counter — same no-op, no increment.
                         SmallFreeGuard::RejectNoOpSilent => {
+                            crate::alloc_core::AllocCore::note_rejected_free();
                             return;
                         }
                         SmallFreeGuard::RouteToLargeFree => {

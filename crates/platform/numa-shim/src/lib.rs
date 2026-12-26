@@ -888,6 +888,10 @@ pub fn reserve_preferred_on_node(
         // collapsed `Option`: contract violations are `InvalidArguments`,
         // OS refusals are `Os` — so mock-mode tests can assert the
         // distinction the old `reserve_on_node -> Option` API collapsed.
+        if let Some(err) = refusal_latch::remembered() {
+            return Err(ReserveNumaError::Os(err));
+        }
+
         let r = match aligned_vmem::try_reserve_aligned(size, align) {
             Ok(r) => r,
             Err(e) => {
@@ -920,7 +924,7 @@ pub fn reserve_preferred_on_node(
                 // can only be pushed after the reservation's Drop ran, proving
                 // the cleanup executed.
                 mock::record(mock::MockCall::PolicyFailureRelease { node: node.get() });
-                Err(ReserveNumaError::Os(err))
+                Err(ReserveNumaError::Os(refusal_latch::note(err)))
             }
             None => {
                 // Policy succeeded: record the install and return the reservation.
@@ -1317,45 +1321,18 @@ pub mod linux {
 /// in ANY release, including patch releases, without a deprecation period.
 /// Do not depend on it from code outside this crate's own `tests/`.
 #[doc(hidden)]
-pub mod eintr {
-    /// Bound on consecutive EINTR retries for one `open(2)`/`read(2)`
-    /// progress step in the Linux platform's `read_cpumap_into` (task
-    /// #1319, sixteenth review P2; relocated here target-independently by
-    /// task #1327, seventeenth review P3-1). Bounded rather than unbounded
-    /// so a pathological signal storm (a profiler or interval timer firing
-    /// faster than the syscall can complete) cannot spin the `OnceLock`
-    /// topology initializer forever -- every thread hitting
-    /// `current_node()` blocks on that initializer, so an unbounded retry
-    /// would trade the permanent-`None` availability bug for a hang. 16 is
-    /// far above what a healthy-but-signal-busy process produces per
-    /// progress step (one stray signal clears on the first retry; each
-    /// retry is one cheap re-issued syscall on a <=4 KiB kernel-backed
-    /// sysfs file), while capping worst-case init delay at ~16 syscall
-    /// re-issues per step. The streak resets on any forward progress, so
-    /// this bounds CONSECUTIVE interruptions, not total retries across the
-    /// read loop.
-    pub const EINTR_RETRY_LIMIT: u32 = 16;
-
-    /// Pure retry decision for task #1319: given the error of a failed
-    /// `open`/`read` (captured by the caller before any cleanup FFI call,
-    /// per task #1306's errno-timing contract) and the number of
-    /// consecutive EINTR retries already spent without progress, may the
-    /// caller re-issue the identical syscall?
-    ///
-    /// Interruption is detected via `err.kind() == std::io::ErrorKind::Interrupted`
-    /// (task #1327, seventeenth review P3-1) rather than a raw errno comparison:
-    /// std's own `decode_error_kind` maps `EINTR` to `Interrupted` on every Unix,
-    /// portable by construction, with no `libc`-crate dependency (this
-    /// crate deliberately has none). On the real call path --
-    /// `std::io::Error::last_os_error()` on Linux -- `EINTR` is the ONLY
-    /// errno that decodes to `Interrupted`, so the retry set is
-    /// byte-for-byte identical to the pre-#1327 `raw_os_error() ==
-    /// Some(4)` check. Every other error kind fails closed exactly as
-    /// before the fix.
-    pub fn should_retry_eintr(err: &std::io::Error, consecutive_eintr: u32) -> bool {
-        err.kind() == std::io::ErrorKind::Interrupted && consecutive_eintr < EINTR_RETRY_LIMIT
-    }
-}
+pub mod eintr;
+#[cfg(all(
+    feature = "vmem-integration",
+    any(
+        numa_shim_mock,
+        all(
+            target_os = "linux",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        )
+    )
+))]
+mod refusal_latch;
 
 // ---------------------------------------------------------------------------
 // Per-platform implementations
@@ -1435,6 +1412,9 @@ mod platform {
                 // instead of the old silent no-op.
                 return Err(ReserveNumaError::InvalidNode);
             }
+            if let Some(err) = crate::refusal_latch::remembered() {
+                return Err(ReserveNumaError::Os(err));
+            }
             let r = aligned_vmem::try_reserve_aligned(size, align).map_err(|e| {
                 if e.is_invalid_argument() {
                     ReserveNumaError::InvalidArguments
@@ -1454,7 +1434,7 @@ mod platform {
                 // munmap and overwrites it (task #1306, the errno-timing contract).
                 let err = std::io::Error::last_os_error();
                 drop(r);
-                return Err(ReserveNumaError::Os(err));
+                return Err(ReserveNumaError::Os(crate::refusal_latch::note(err)));
             }
             Ok(r)
         }

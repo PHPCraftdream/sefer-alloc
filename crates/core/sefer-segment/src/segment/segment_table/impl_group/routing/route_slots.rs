@@ -135,6 +135,17 @@ impl RouteSlots {
             .ok()
     }
 
+    pub(in super::super) fn payload(&self, index: usize) -> usize {
+        if index >= self.cap {
+            fatal(b"route_slots: payload index out of range\n");
+        }
+        // SAFETY: owner-only access to an initialized slot, index < cap.
+        unsafe { &*self.slots.add(index) }
+            .as_ref()
+            .unwrap_or_else(|| fatal(b"route_slots: payload of empty route slot\n"))
+            .payload()
+    }
+
     pub(super) fn put(&mut self, index: usize, route: RouteRegistration<'static>) {
         if index >= self.cap {
             fatal(b"route_slots: put index out of range\n");

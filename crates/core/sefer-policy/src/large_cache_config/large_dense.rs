@@ -106,7 +106,7 @@ impl LargeCacheConfig {
     ///   +211.719 MiB, ratio 1.116947, `:130`). The residual is kernel-side
     ///   in those diagnostics (kernel_ms median delta 10 ms of an 11.820 ms
     ///   wall residual = 84.6%, faults median delta 848; `...:126-129`), and
-    ///   both dense handles A/B were closed as non-levers on `large_dense`
+    ///   both dense handles A/B (since removed) were closed as non-levers on `large_dense`
     ///   (outcome C in 3/3 P615 runs, `...:502`).
     ///
     /// # When NOT to use (measured prices)
@@ -170,8 +170,8 @@ impl LargeCacheConfig {
     /// increments the tuple counter and NOT `config_conflicts_total()`
     /// (per-heap comparison covers large-cache/pool policy only); runtime
     /// THP policy setters are versioned updates, not tuple conflicts. The
-    /// dense handles are `false` and remain closed on `large_dense` (outcome
-    /// C, P615); enabling them is not promised to improve this preset.
+    /// two dense handles tried in P615 were closed (outcome C) and have since
+    /// been removed.
     ///
     /// Design and evidence: `docs/perf/P620_LARGE_DENSE_PUBLIC_PARAMETER_DESIGN.md`.
     #[must_use]

@@ -321,6 +321,7 @@ impl HeapCore {
                     })
                 }
                 SmallFreeGuard::RejectNoOp => {
+                    crate::alloc_core::AllocCore::note_rejected_free();
                     // R6-T55: same single increment per rejected free as the
                     // scalar consumer — internal counter, not the public stat.
                     #[cfg(any(feature = "internals", feature = "bench-internals"))]
@@ -331,6 +332,7 @@ impl HeapCore {
                 // F4: the base's wrong-class Accept-branch reject did not
                 // bump the counter — same no-op, no increment.
                 SmallFreeGuard::RejectNoOpSilent => {
+                    crate::alloc_core::AllocCore::note_rejected_free();
                     continue;
                 }
                 SmallFreeGuard::RouteToLargeFree => {

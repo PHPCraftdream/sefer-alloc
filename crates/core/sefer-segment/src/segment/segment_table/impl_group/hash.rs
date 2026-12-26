@@ -713,3 +713,21 @@ impl SegmentTable {
         Some(idx)
     }
 }
+
+impl super::SegmentTable {
+    /// The payload address of the segment in slot `slot_id`: the route's own
+    /// record, or the header for a table without routes.
+    ///
+    /// # Safety
+    /// As for [`Self::unregister`].
+    #[allow(unsafe_code)]
+    pub(super) unsafe fn payload_of(&self, slot_id: usize, base: *mut u8) -> *mut u8 {
+        #[cfg(feature = "alloc-global")]
+        if let Some(routes) = &self.routes {
+            return base.with_addr(routes.payload(slot_id));
+        }
+        let _ = slot_id;
+        let header = crate::alloc_core::segment_header::SegmentHeader::read_at(base);
+        crate::alloc_core::node::Node::offset(base, header.payload_offset)
+    }
+}

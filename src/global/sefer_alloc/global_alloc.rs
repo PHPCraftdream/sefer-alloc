@@ -9,6 +9,8 @@
 use crate::global::fallback;
 use core::alloc::{GlobalAlloc, Layout};
 
+use sefer_alloc_core::alloc_core::AllocCore;
+
 use crate::global::tls_heap::{current_for_dealloc, CurrentHeapForDealloc};
 
 use crate::global::tls_heap::CurrentHeap;
@@ -48,7 +50,7 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
             // SAFETY: `layout` is the caller's valid GlobalAlloc layout.
             return exit_escape_alloc(layout, false);
         }
-        if reclaim_exited_heaps() {
+        if reclaim_exited_heaps(layout.size(), layout.align()) {
             return sefer
                 .with_fallback_heap(|h| h.alloc(layout))
                 .unwrap_or(core::ptr::null_mut());
@@ -59,16 +61,27 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
 
 /// Cold refusal path: one maintenance pass over the heaps of exited threads,
 /// so memory other threads freed there goes back to the OS before the single
-/// retry. `true`: at least one heap was visited.
+/// retry. `true`: memory was released, or may have been. No pass
+/// for a request no release can serve.
 ///
 /// The caller holds no allocator lock (the fallback closure has returned). The
 /// pass claims FREE slots only, by CAS, so it never waits for a live heap and
 /// never touches the caller's own one.
 #[cold]
 #[inline(never)]
-fn reclaim_exited_heaps() -> bool {
+fn reclaim_exited_heaps(size: usize, align: usize) -> bool {
+    // A maintenance lease dropped on a panicking thread ends the process, so a
+    // refusal during unwinding stays a null return.
+    if std::thread::panicking() || !AllocCore::release_can_help(size, align) {
+        return false;
+    }
+    let released = AllocCore::segments_released_total();
     let mut cursor = 0;
-    crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX) != 0
+    let visited = crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX);
+    // A region gives pages back without a released mapping, and no process-wide
+    // counter shows that: with regions a visited heap is enough for the retry.
+    AllocCore::segments_released_total() != released
+        || (cfg!(feature = "large-region") && visited != 0)
 }
 
 /// Cold continuation of a null `alloc` / `alloc_zeroed` of an own heap.
@@ -85,7 +98,7 @@ unsafe fn alloc_refused(
     if crate::global::process_exit_in_progress() {
         return exit_escape_alloc(layout, zeroed);
     }
-    if !reclaim_exited_heaps() {
+    if !reclaim_exited_heaps(layout.size(), layout.align()) {
         return core::ptr::null_mut();
     }
     // SAFETY: as in `alloc`; no reference into the heap is live across the pass.
@@ -198,7 +211,7 @@ unsafe impl GlobalAlloc for SeferAlloc {
                     if crate::global::process_exit_in_progress() {
                         return exit_escape_alloc(layout, true);
                     }
-                    if reclaim_exited_heaps() {
+                    if reclaim_exited_heaps(layout.size(), layout.align()) {
                         ptr = self
                             .with_fallback_heap(|h| h.alloc_zeroed(layout))
                             .unwrap_or(core::ptr::null_mut());
@@ -250,7 +263,7 @@ unsafe impl GlobalAlloc for SeferAlloc {
                 return exit_escape_realloc(ptr, old_layout, new_size);
             }
             // A failed realloc leaves the old block intact, so retrying is sound.
-            if reclaim_exited_heaps() {
+            if reclaim_exited_heaps(new_size, old_layout.align()) {
                 return attempt();
             }
         }

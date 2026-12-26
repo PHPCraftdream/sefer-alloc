@@ -271,8 +271,7 @@ unsafe fn drain_mailbox<A: GlobalAlloc>(a: &A, rx: &Receiver<Block>, count: &mut
 ///
 /// # Safety
 ///
-/// `a` is a valid `GlobalAlloc` shared by all workers (a ZST or `Copy`
-/// handle). The body upholds the per-block free-exactly-once discipline.
+/// `a` is the one `GlobalAlloc` instance shared by all workers. The body upholds the per-block free-exactly-once discipline.
 unsafe fn larson_worker<A: GlobalAlloc>(
     a: &A,
     seed: u64,
@@ -486,21 +485,10 @@ impl Default for Config {
 /// (see [`RunReport`] for counters that separate them).
 ///
 /// `A` is your allocator — typically a ZST (`System`, `mimalloc::MiMalloc`,
-/// etc.). A fresh instance is constructed **per thread** via `make_alloc`.
-///
-/// # Contract on `A`: stateless facade over shared global state
-///
-/// Because a block allocated on one thread may be handed off (via mpsc) and
-/// freed on ANOTHER thread — and each thread holds its OWN `A` instance —
-/// `A` MUST be a stateless facade over shared/global allocator state (e.g.
-/// [`std::alloc::System`], or `SeferAlloc`'s `#[global_allocator]` instance,
-/// which routes all instances to the same process-global heap registry).
-/// Allocating via one `A` instance and freeing via a DIFFERENT `A` instance is
-/// sound only when both instances route to the SAME underlying allocator; a
-/// genuinely per-instance-stateful `A` (each instance owning a private arena)
-/// would see a cross-thread free reach the wrong arena and is NOT supported by
-/// this harness. This is the same constraint the `GlobalAlloc` trait already
-/// implies for any allocator installed as `#[global_allocator]`.
+/// etc.). `make_alloc` is called **once per run**; all workers share that one
+/// instance (hence `A: Sync`), so a block handed off to another thread is
+/// freed by the instance that allocated it. An allocator with per-instance
+/// state is therefore supported.
 ///
 /// The harness:
 /// 1. Spawns `config.threads` workers, each with its own mailbox channel for
@@ -539,7 +527,7 @@ impl Default for Config {
 /// ```
 pub fn run<A>(workload: Workload, config: &Config, make_alloc: fn() -> A) -> f64
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
 {
     run_with(workload, config, make_alloc, |_| {})
 }
@@ -584,7 +572,7 @@ pub fn run_with<A, F>(
     on_thread_start: F,
 ) -> f64
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
     F: Fn(usize) + Send + Sync + 'static,
 {
     let on_thread_start: OnThreadStart = Arc::new(on_thread_start);
@@ -603,6 +591,10 @@ where
     }
     let senders = Arc::new(senders);
 
+    // One instance for the whole run: a block may be freed by another thread
+    // than the one that allocated it.
+    let alloc = Arc::new(make_alloc());
+
     // Barrier: align all workers so the timed region is the steady state, not
     // thread-spawn skew. +1 for the main thread that starts/stops the clock.
     let barrier = Arc::new(Barrier::new(threads + 1));
@@ -616,7 +608,7 @@ where
         let seed = 0x9E37_79B9_7F4A_7C15u64
             .wrapping_mul(t as u64 + 1)
             .wrapping_add(0xDEAD_BEEF);
-        let alloc = make_alloc();
+        let alloc = Arc::clone(&alloc);
         let on_thread_start = Arc::clone(&on_thread_start);
 
         let handle = thread::spawn(move || {
@@ -633,13 +625,14 @@ where
 
             // SAFETY: `alloc` is a valid GlobalAlloc; workers uphold the
             // free-exactly-once invariant (see module docs).
+            let a: &A = &alloc;
             let ops = unsafe {
                 match workload {
                     Workload::Larson => {
-                        larson_worker(&alloc, seed, steps, working_set, &senders, &rx, t)
+                        larson_worker(a, seed, steps, working_set, &senders, &rx, t)
                     }
                     Workload::Mstress => mstress_worker(
-                        &alloc,
+                        a,
                         seed,
                         steps / mstress_blocks.max(1) + 1,
                         mstress_blocks,
@@ -654,7 +647,7 @@ where
             // our loop ended so nothing is leaked.
             let mut extra = 0u64;
             // SAFETY: uniquely owned inbound blocks.
-            unsafe { drain_mailbox(&alloc, &rx, &mut extra) };
+            unsafe { drain_mailbox(a, &rx, &mut extra) };
             // Hand `rx` back to the caller instead of dropping it here: a
             // peer thread can still be mid-`send` to us after this drain
             // (thread-finish skew), and a block that lands in the channel
@@ -694,15 +687,12 @@ where
     // worker's own final drain but before it returned `rx`. This closes the
     // last leak window described above.
     drop(senders);
-    let final_alloc = make_alloc();
     let mut final_freed = 0u64;
     for rx in &leftover_receivers {
         // SAFETY: all workers have joined and every sender is dropped, so
         // these are the last blocks left in the channels; each is uniquely
-        // owned here. `final_alloc` is sound to free them with per the
-        // stateless-facade contract documented above (all `A` instances
-        // route to the same underlying allocator).
-        unsafe { drain_mailbox(&final_alloc, rx, &mut final_freed) };
+        // owned here and came from `alloc`, the run's only instance.
+        unsafe { drain_mailbox(&*alloc, rx, &mut final_freed) };
     }
 
     total_ops as f64 / elapsed.as_secs_f64()
@@ -734,7 +724,7 @@ pub fn sweep<A>(
     make_alloc: fn() -> A,
 ) -> Vec<(usize, f64)>
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
 {
     sweep_with(workload, config, threads_sweep, make_alloc, |_| {})
 }
@@ -765,7 +755,7 @@ pub fn sweep_with<A, F>(
     on_thread_start: F,
 ) -> Vec<(usize, f64)>
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
     F: Fn(usize) + Send + Sync + 'static,
 {
     let on_thread_start: OnThreadStart = Arc::new(on_thread_start);

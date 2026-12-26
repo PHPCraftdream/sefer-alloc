@@ -42,7 +42,9 @@ use super::internal::{finish_reservation, validate_size_align, RawReservation};
 /// calling it Linux-only would be wrong. When it does not apply, a 64-bit Unix
 /// reservation over-reserves `size + align`
 /// bytes in one `mmap` call. On Windows, uses one syscall (fast path
-/// for `align <= 64 KiB`, over-reserving nothing — base == region) or two
+/// for `align <= 64 KiB`, over-reserving nothing — base == region); for a larger
+/// `align` with the whole span committed, an over-reserve probe that is released
+/// before exactly `size` bytes are taken at the aligned address; otherwise two
 /// syscalls (over-reserving `size + align` and keeping the full mapping). The `Reservation::reservation_ptr` / `reservation_len` fields
 /// expose the full reservation; `Reservation::as_ptr` / `len` expose the
 /// aligned usable span.
