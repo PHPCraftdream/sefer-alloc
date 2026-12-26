@@ -190,7 +190,8 @@ experimental = ["std", "dep:sefer-concurrent"]
 pinning = ["experimental", "sefer-concurrent?/pinning"]
 # Phase 8: the segment substrate + self-hosted metadata — the foundation of a
 # real allocator (the Membrane Inversion). OS-backed SEGMENT-aligned spans via a
-# confined `unsafe` aperture (`mmap`/`VirtualAlloc`, NO `std::alloc` anywhere),
+# confined `unsafe` aperture (`mmap`/`VirtualAlloc`, no `std::alloc` for segments;
+# foreign-free routes and their sidecars are `System` allocations),
 # a self-hosted `SegmentTable` carved from the first primordial segment,
 # per-segment `PageMap` / `BinTable`, and single-threaded
 # `alloc`/`dealloc`/`realloc`/`alloc_zeroed`. The alloc path is provably
@@ -466,11 +467,12 @@ large-reserved-capacity = ["exact-span-large", "aligned-vmem/lazy-commit", "sefe
 # identical to before this task.
 large-cache-extended = ["alloc-decommit", "sefer-policy?/large-cache-extended", "sefer-segment?/large-cache-extended", "sefer-alloc-core?/large-cache-extended", "sefer-registry?/large-cache-extended"]
 # J14 (EXPERIMENTAL, docs/perf/J14_ADAPTIVE_LARGE_CACHE_PREREG.md): the Large
-# cache learns the program's reuse habit — its byte target grows by the size of
-# every span it gave back to the OS and the program asked for again, shrinks
-# by half of its excess over the base each quiet decay interval, and never
-# exceeds the heap's recent peak of live Large bytes; the extension grows to
-# 248 slots (256 in total). Included in `production`.
+# cache learns the program's reuse habit — a miss on a span it gave back to the
+# OS records how much more retention would have made it a hit, and the extra
+# byte target follows a decaying histogram of those distances
+# (`large/large_cache_adaptive.rs`). It never exceeds the heap's recent peak of
+# live Large bytes; the extension grows to 248 slots (256 in total). Included in
+# `production`.
 large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adaptive", "sefer-segment?/large-cache-adaptive", "sefer-alloc-core?/large-cache-adaptive", "sefer-registry?/large-cache-adaptive"]
 # Task #391 (P416/P422): opt-in owner-idle-release mode for the Large cache
 # (`LargeCacheConfig::new().release_after_idle()` /
@@ -490,10 +492,7 @@ large-cache-adaptive = ["large-cache-extended", "sefer-policy?/large-cache-adapt
 # resolution time, and the runtime interval-zero guard/counter is defensive
 # only for direct internal/debug override, unreachable via normal builder
 # config; with the feature OFF the branch and
-# runtime module do not compile. Stage 2 also
-# forwards weakly to `aligned-vmem`'s EMPTY mirror: that switch arms the
-# bench-internals release-cause attribution (tagged version-2 RELEASED
-# events); with the idle feature OFF the capture encoding stays version 1.
+# runtime module do not compile.
 large-cache-idle-release = ["alloc-decommit", "sefer-policy?/large-cache-idle-release", "sefer-alloc-core?/large-cache-idle-release", "sefer-registry?/large-cache-idle-release"]
 small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "sefer-segment?/small-pool-adaptive", "sefer-alloc-core?/small-pool-adaptive", "sefer-registry?/small-pool-adaptive"]
 # Task #282: under `small-pool-adaptive`, the small-pool retention target
@@ -512,10 +511,6 @@ small-pool-adaptive = ["alloc-decommit", "sefer-policy?/small-pool-adaptive", "s
 # `alloc-xthread` supplies owner identity and terminal publication; `fastbin`
 # must never build without that cross-thread ownership protocol.
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform?/fastbin", "sefer-segment?/fastbin", "sefer-alloc-core?/fastbin", "sefer-registry?/fastbin"]
-# Ten-feature production bundle (listed below), excluding diagnostic features
-# `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
-# authoritative sidecar terminal bits and owner maintenance, not the retired
-# per-class dirty-ring protocol.
 # Checks that reject a contract violation (double free, a foreign or interior
 # pointer, a layout that differs from the allocation's): undefined behaviour under
 # the `GlobalAlloc` contract and impossible to reach from safe code. Needed only
@@ -541,6 +536,10 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-b
 # `prefetchw` (64-bit NetBurst does not). `hardened` removes the whole
 # bundle. NOT part of `production` (`free-lane-own-bank`, which it implies, is).
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
+# Ten-feature production bundle (listed below), excluding diagnostic features
+# `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
+# authoritative sidecar terminal bits and owner maintenance, not the retired
+# per-class dirty-ring protocol.
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix", "free-lane-own-bank"]
 
 # Default-off: a heap keeps freed small segments and Large spans up to its own
@@ -640,20 +639,6 @@ internals = ["sefer-ghost/internals", "sefer-concurrent?/internals", "sefer-poli
 # `probe` self-test entry stays gated identically across the crate
 # boundary (plan P1.1).
 
-# R8-3 (task #216): `alloc-segment-directory` joined `production` once the two
-# regressions that had kept it opt-in were both landed — #214 (commit af7b039,
-# R8-1: the O(D×49) remote-dirty directory-sync regression) and #215 (commit
-# 09237e0, R8-2: the O(S) linear-scan-on-every-miss, replaced by an
-# authoritative directory miss with a periodic self-heal safety net). The
-# feature now delivers a net speedup with no known regression: the full
-# production test suite passes clean under the combination (175/175 binaries
-# green, exit 0, on `cargo test --release --features "production
-# alloc-segment-directory" --no-fail-fast`). It opens NO new `unsafe` seam —
-# the directory's VM reservation and raw-pointer dereference live in the
-# EXISTING `alloc_core::os` `#![allow(unsafe_code)]` seam already counted in
-# the production seam inventory (`reserve_directory_sidecar` /
-# `deref_directory_sidecar[_mut]`), so the README's "eight active seams"
-# figure is unchanged by this promotion.
 # Task W3 (0.3.0): opt-in per-hit DIAGNOSTIC counters. When ON, the magazine
 # (tcache) and large-segment cache HIT fast paths each bump their heap's
 # slot-resident `AtomicU64` hit counter (a Relaxed load+store, ~2 mem-ops per
@@ -782,9 +767,8 @@ medium-classes = ["alloc-core", "sefer-policy?/medium-classes", "sefer-segment?/
 # A1 adds the storage + lazy materialisation + rebuild only). Additive
 # over `alloc-core` (the segment table and size-class table it indexes
 # are core substrate). Since R8-3 (task #216, commit ec7ac34) this is part
-# of the `production` bundle — see the note at the `production` definition
-# above for the promotion rationale (#214/#215 fixed the two regressions
-# that had kept it opt-in). Feature-OFF builds remain byte-for-byte
+# of the `production` bundle (#214/#215 fixed the two regressions that had
+# kept it opt-in). Feature-OFF builds remain byte-for-byte
 # semantically identical.
 alloc-segment-directory = ["alloc-core", "sefer-segment?/alloc-segment-directory", "sefer-alloc-core?/alloc-segment-directory", "sefer-registry?/alloc-segment-directory"]
 # H1 (task #167): PARANOID deploy hardening — opt-in defence-in-depth against
@@ -878,7 +862,7 @@ numa-aware-mock = ["numa-aware"]
 # just `[0, primordial_meta_end() + LAZY_FIRST_CHUNK)` up front instead of the
 # whole 4 MiB segment (measured ~5.1x smaller first-heap commit, see
 # `docs/perf/R12_9_PRIMORDIAL_LAZY_COMMIT.md`). The primordial segment is
-# reserved exactly ONCE per process and is PROVABLY excluded from the
+# reserved once by each heap's allocator core and is PROVABLY excluded from the
 # empty→pool→decommit→release lifecycle for its whole lifetime —
 # `AllocCore::dec_live_and_maybe_decommit` / `dec_live_batch_and_maybe_decommit`
 # (`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs`) both hard-gate on
@@ -975,11 +959,9 @@ lazy-commit-fault-injection = [
 # `LARGE_ZERO_PASS_CALLS` (task #221/R9-1), and a virgin-aware
 # `alloc_small_with_virgin` substrate entry point consumed by BOTH
 # `AllocCore::alloc_zeroed`'s small arm and — the production win —
-# `HeapCore::alloc_zeroed`'s small arm (which bypasses the per-thread
-# magazine for this call only, mirroring how the Large arm already bypasses
-# `self.alloc()` to reach `alloc_large`'s freshness tuple directly; the plain
-# `alloc`/`GlobalAlloc::alloc` magazine fast path is UNTOUCHED by this
-# feature).
+# `HeapCore::alloc_zeroed`'s small arm. With `fastbin` that arm goes through
+# the per-thread magazine, which keeps one virgin bit per slot; without it, it
+# calls the substrate directly. The plain `alloc` path is unchanged.
 #
 # Withheld unconditionally under `cfg!(miri)` (miri's `std::alloc` fallback
 # does not zero-fill fresh memory — the same gate `alloc_large_slow` already
