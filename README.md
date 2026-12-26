@@ -1256,6 +1256,7 @@ crate boundary.
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/issue_transaction.rs) | 6 | Prepares and commits single-block and run issue transactions, including the whole fresh-run issue. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/segment_table_impl.rs) | 14 | Segment table initialization, registration, issue, recycle, and raw base iteration. Audit note (task #256 follow-up): `reset_small_sidecar_for_decommit` is now `pub unsafe fn` — the raw-`base` owner contract (`base` is a canonical live registered Small root, header readable, table owner-exclusive, retain-reset caller has established `live_count == 0`; only the retained-decommit reset path invokes it) lives in its `# Safety` doc; the item allow covers the `SegmentHeader::segment_id_at` header read. |
 | [`crates/core/sefer-segment/src/segment/support/segment_directory/segment_directory_impl.rs`](crates/core/sefer-segment/src/segment/support/segment_directory/segment_directory_impl.rs) | 3 | `init_node_ids_raw` variants — raw fixup of not-yet-valid sidecar storage. |
+| [`crates/core/sefer-segment/src/support/facade/pool_hooks.rs`](crates/core/sefer-segment/src/support/facade/pool_hooks.rs) | 2 | TEST-ONLY (`bench-internals` + `internals`): the `Drop` of the leaf-chunk and sidecar-span pool guards returns the taken memory once through the pool's own give path (task #664). |
 | [`crates/core/sefer-segment/src/support/facade/platform.rs`](crates/core/sefer-segment/src/support/facade/platform.rs) | 1 | Forwards segment release to the platform implementation. |
 | [`crates/primitives/tagged-index-stack/benches/tagged_index_stack_bench.rs`](crates/primitives/tagged-index-stack/benches/tagged_index_stack_bench.rs) | 1 | `HeadContentionStorage`'s `StackStorage<16>` unsafe impl, isolating the head cache line from the link array for a contention benchmark row. |
 | [`crates/primitives/tagged-index-stack/scripts/tis_p3_ab/codegen_wrapper.rs.tmpl`](crates/primitives/tagged-index-stack/scripts/tis_p3_ab/codegen_wrapper.rs.tmpl) | 3 | Codegen A/B wrapper template: the `StackStorage<16>` unsafe impl, the forced-monomorphization push probe function, and the `instantiate` call-site block; materialized by `crates/primitives/tagged-index-stack/scripts/tis_p3_ab_runner.mjs`. |
@@ -2011,7 +2012,7 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **601 integration test files**
+needs its acceptance run. The present tree contains **602 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **111 example binaries**, **31 benches**, and **29 root Loom models**
@@ -2023,7 +2024,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (601 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (602 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (111 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (31 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
