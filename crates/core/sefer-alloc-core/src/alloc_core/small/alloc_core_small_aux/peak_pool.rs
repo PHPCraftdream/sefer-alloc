@@ -120,6 +120,9 @@ impl AllocCore {
         let mut released = 0;
         while released < SLICE_SEGMENTS && self.pooled_count > ceiling {
             self.release_pool_tail();
+            // P660 (task #660): the peak-pool slice releases count as decay hits too.
+            #[cfg(all(feature = "bench-internals", feature = "internals"))]
+            self.p660_note_pool_decay();
             released += 1;
         }
         self.trim_peak_pool_share();

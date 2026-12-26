@@ -31,6 +31,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### `large-region` under address-space limits, task #657 (2026-12-26)
 
 - [test] `tests/large_region_address_limit.rs`: a refused region mapping falls back to per-block mappings, and a 64 MiB region is served under the same limit. The documentation of `region_bytes` says so and names the `mlockall` case. Demand-sized mappings were tried and not adopted.
+### P660 idle-retention facade hooks, task #660 (2026-12-26)
+
+- [add] Test-only `SeferAlloc::dbg_p660_bounded() -> [usize; 3]` and `SeferAlloc::dbg_p660_stats() -> [usize; 9]` (bench-internals + internals + alloc-decommit, `#[doc(hidden)]`): the bounded 64 MiB owner release and the nine cumulative counters of the preregistered idle-retention candidate (`docs/perf/P660_IDLE_RETENTION.md`), wired via `HeapCore::dbg_p660_bounded_trim` / `dbg_p660_stats` in the registry bridge, which flushes the calling thread's local batches before the trim. Measurement-only; no default-path behavior change.
 
 ### Windows reservation startup and Linux thread cleanup, task #663 (2026-12-26)
 

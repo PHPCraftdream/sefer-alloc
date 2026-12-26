@@ -578,6 +578,10 @@ impl AllocCore {
             diag_ingress_keep: 0,
             #[cfg(all(feature = "bench-internals", feature = "internals"))]
             diag_counted_keep: true,
+            // P660 (task #660): bench-only release counters start at zero;
+            // see `crate::alloc_core::p660_diag`.
+            #[cfg(all(feature = "bench-internals", feature = "internals", feature = "alloc-decommit"))]
+            p660: crate::alloc_core::p660_diag::P660Diag::new(),
         })
     }
 }

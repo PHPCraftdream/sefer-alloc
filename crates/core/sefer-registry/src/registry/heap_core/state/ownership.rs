@@ -26,11 +26,35 @@ impl HeapCore {
     /// the relevant feature the corresponding step compiles to nothing.
     #[doc(hidden)]
     pub fn trim_for_recycle(&mut self) {
+        // P660 (task #660): bench-only full-trim release accounting — the
+        // byte delta of the three per-bucket release counters across this
+        // trim is charged once to the cumulative full-release slot (stats
+        // slot 3). Plain owner-private fields (single-writer, no atomics);
+        // compiled out without the gate.
+        #[cfg(all(
+            feature = "bench-internals",
+            feature = "internals",
+            feature = "alloc-decommit"
+        ))]
+        let p660_before = self.core.dbg_p660_stats();
         // Terminal sidecars require a full, bounded sweep independent of dirty
         // hints. Retire detached records before flushing magazines or releasing
         // reservations; a pre-publication producer keeps its outstanding credit.
         let _ = self.drain_sidecar_ingress();
         self.trim_cold_retention();
+        #[cfg(all(
+            feature = "bench-internals",
+            feature = "internals",
+            feature = "alloc-decommit"
+        ))]
+        {
+            let p660_after = self.core.dbg_p660_stats();
+            let p660_full = p660_after[0]
+                .saturating_sub(p660_before[0])
+                .saturating_add(p660_after[1].saturating_sub(p660_before[1]))
+                .saturating_add(p660_after[2].saturating_sub(p660_before[2]));
+            self.core.dbg_p660_note_full_release(p660_full);
+        }
     }
 
     /// `dense-large-huge`: a new claimant of this slot starts with a closed

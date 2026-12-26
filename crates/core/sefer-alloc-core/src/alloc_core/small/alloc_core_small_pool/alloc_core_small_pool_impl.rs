@@ -526,6 +526,12 @@ impl AllocCore {
             {
                 crate::alloc_core::alloc_core::counters::DBG_SMALL_POOL_REUSES
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                // P660 (task #660): bench-only refill counter — a pooled
+                // segment taken back into service.
+                #[cfg(feature = "alloc-decommit")]
+                {
+                    self.p660_note_refill();
+                }
             }
             Self::pool_unlink(
                 &mut self.pool_head,
@@ -582,6 +588,12 @@ impl AllocCore {
         }
         self.last_pool_decay_tick = Some(now);
         self.release_pool_tail();
+        // P660 (task #660): bench-only decay-hit accounting for the
+        // non-adaptive pool decay tick (one whole segment released).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            self.p660_note_pool_decay();
+        }
     }
 
     /// Adaptive-pool variant of [`maybe_decay_small_pool`](Self::maybe_decay_small_pool): same eviction
@@ -640,6 +652,12 @@ impl AllocCore {
             return;
         }
         self.release_pool_tail();
+        // P660 (task #660): bench-only decay-hit accounting for the adaptive
+        // pool decay tick (one whole segment released).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            self.p660_note_pool_decay();
+        }
     }
 
     /// Release the coldest pooled segment. `pooled_count` must not be 0.
@@ -839,7 +857,36 @@ impl AllocCore {
         }
         #[cfg(feature = "peak-retention")]
         self.return_peak_pool_share();
+        // P660 (task #660): bench-only full-drain release accounting — the
+        // pool step of the full teardown trim counts whole `SEGMENT` units
+        // into the per-heap cumulative pool release total. Plain
+        // owner-private field; compiled out without `bench-internals`.
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        if drained != 0 {
+            self.p660_note_pool_release(drained * crate::alloc_core::os::SEGMENT);
+        }
         drained
+    }
+
+    /// P660 (task #660, bench-only): drain whole pooled segments while each
+    /// `SEGMENT`-sized unit fits in `budget`; a larger unit cannot occur
+    /// (pooled entries are whole segments), so the bound is exact. Returns
+    /// the released byte total. Never touches grants directly —
+    /// `release_pool_tail`'s release path returns its own share.
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    pub(in crate::alloc_core) fn p660_pool_drain_bounded(&mut self, mut budget: usize) -> usize {
+        let mut released = 0usize;
+        let seg = crate::alloc_core::os::SEGMENT;
+        while budget >= seg && self.pooled_count != 0 {
+            self.release_pool_tail();
+            released += seg;
+            budget -= seg;
+        }
+        released
     }
 
     /// Cold trim may retire an empty carve cursor without waiting for a new

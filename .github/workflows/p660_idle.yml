@@ -1,0 +1,135 @@
+name: p660-idle-retention
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    branches: ['p660-*']
+jobs:
+  collect:
+    name: collect ${{ matrix.os }} host${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    env:
+      # Host labels are separate runner placements (host1..3 per OS), not
+      # guaranteed distinct physical machines — see the placement note in
+      # docs/perf/P660_IDLE_RETENTION.md.
+      HOST: host${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build three dedicated profiles
+        # production-fast and production build with internals +
+        # bench-internals; the mimalloc control builds `production` with
+        # RUSTFLAGS="--cfg rp2_mimalloc" in a separate target dir.
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then E=.exe; else E=""; fi
+          mkdir bin
+          for f in production production-fast; do
+            cargo build --locked --release --features "$f,internals,bench-internals" --example p660_idle
+            cp "target/release/examples/p660_idle$E" "bin/p660_idle-$f$E"
+          done
+          RUSTFLAGS="--cfg rp2_mimalloc" cargo build --locked --release --features "production,internals,bench-internals" --example p660_idle --target-dir target-mi
+          cp "target-mi/release/examples/p660_idle$E" "bin/p660_idle-mi$E"
+      - name: collect (script collect CLI, judge called with 3 args only)
+        # Ten rotations of the timed grid (production-fast x none/full/bounded
+        # at 1/4/16 workers); arm order rotates by rep % 3.
+        # Production and mimalloc contribute the timed none control only,
+        # ten each. The
+        # judge example is invoked with EXACTLY its three positional args;
+        # sha/cpu/os/release/host/repeat metadata is attached by the Node
+        # collect command in the same script, which throws on a failed child.
+        # The raw log is append-only: an already-collected record is never
+        # overwritten.
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then E=.exe; else E=""; fi
+          CPU=$( (lscpu 2>/dev/null | grep 'Model name') || powershell -c "(Get-CimInstance Win32_Processor).Name" )
+          arms=(none full bounded)
+          # release metadata pins the actual OS release, not the branch name
+          # (no workflow expression interpolation in this step's shell).
+          OSREL=$( if [ "$RUNNER_OS" = Windows ]; then powershell -c "(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + (Get-CimInstance Win32_OperatingSystem).Version"; else uname -sr; fi )
+          LOG="docs/perf/_raw_p660_idle-${HOST}.log"
+          mkdir -p docs/perf
+          p660collect() {
+            node --input-type=module -e "
+            import { collect } from './scripts/p660_idle.mjs';
+            const a = process.argv.slice(1);
+            const m = {};
+            for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) m[a[i].slice(2)] = a[i + 1];
+            m.workers = Number(m.workers);
+            m.repeat = Number(m.repeat);
+            collect(m);
+            " -- "$@"
+          }
+          for rep in 0 1 2 3 4 5 6 7 8 9; do
+            for w in 1 4 16; do
+              # timed rotation: production-fast none / full / bounded, arm
+              # order rotated by rep % 3
+              for k in 0 1 2; do
+                a=${arms[$(( (rep + k) % 3 ))]}
+                p660collect --bin "bin/p660_idle-production-fast$E" --profile production-fast --workers "$w" --arm "$a" --repeat "$rep" --os "$RUNNER_OS" --host "$HOST" --cpu "$CPU" --sha "$GITHUB_SHA" --release "$OSREL" --out "$LOG"
+              done
+              # controls: timed none only
+              p660collect --bin "bin/p660_idle-production$E" --profile production --workers "$w" --arm none --repeat "$rep" --os "$RUNNER_OS" --host "$HOST" --cpu "$CPU" --sha "$GITHUB_SHA" --release "$OSREL" --out "$LOG"
+              p660collect --bin "bin/p660_idle-mi$E" --profile mimalloc --workers "$w" --arm none --repeat "$rep" --os "$RUNNER_OS" --host "$HOST" --cpu "$CPU" --sha "$GITHUB_SHA" --release "$OSREL" --out "$LOG"
+            done
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: p660-idle-${{ matrix.os }}-host${{ matrix.host }}
+          path: docs/perf/_raw_p660_idle-host*.log
+          if-no-files-found: error
+
+  aggregate:
+    name: aggregate and gate
+    needs: [collect]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: download all six host artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: artifacts
+      - name: merge six host logs and derive csv + tables (same script)
+        # One aggregate run over the merged raw records from all six
+        # (os, host) placements; the script's report schema enforces the
+        # complete schedule, rejects duplicates and profile mixing, and
+        # verifies the pinned cpu/os metadata per host before any output.
+        run: |
+          set -euo pipefail
+          ls -la artifacts
+          N=$(find artifacts -name '_raw_p660_idle-host*.log' | wc -l)
+          if [ "$N" -ne 6 ]; then
+            echo "::error::expected six host raw logs, found $N" >&2
+            exit 1
+          fi
+          mkdir -p docs/perf
+          find artifacts -name '_raw_p660_idle-host*.log' -print0 | sort -z | xargs -0 cat > docs/perf/_raw_p660_idle.log
+          wc -l docs/perf/_raw_p660_idle.log
+          node scripts/p660_idle.mjs --raw docs/perf/_raw_p660_idle.log \
+            --csv docs/perf/P660_IDLE_summary.csv \
+            --tables docs/perf/P660_IDLE_tables.md
+      - name: recheck derived outputs
+        run: |
+          set -euo pipefail
+          node scripts/p660_idle.mjs --raw docs/perf/_raw_p660_idle.log \
+            --csv docs/perf/P660_IDLE_summary.csv \
+            --tables docs/perf/P660_IDLE_tables.md --check
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: p660-idle-aggregate
+          path: |
+            docs/perf/_raw_p660_idle.log
+            docs/perf/P660_IDLE_summary.csv
+            docs/perf/P660_IDLE_tables.md
+          if-no-files-found: error

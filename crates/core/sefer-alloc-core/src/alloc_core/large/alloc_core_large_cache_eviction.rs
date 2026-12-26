@@ -167,6 +167,13 @@ impl AllocCore {
     #[cfg(all(feature = "alloc-decommit", feature = "alloc-global"))]
     #[doc(hidden)]
     pub fn evict_all(&mut self) {
+        // P660 (task #660): bench-only full-trim release accounting — the
+        // whole cache (and any charged spans the callers release through
+        // this entry) counts into the per-heap cumulative Large release
+        // total. Plain owner-private field; compiled out without
+        // `bench-internals`.
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        let p660_before = self.large_cache_used_bytes;
         // P422/task #391: trim evictions are tagged `TRIM` (bench-internals
         // + idle-release features only) so judges can attribute every captured
         // RELEASED event of a full trim; behavior is otherwise identical to
@@ -186,6 +193,50 @@ impl AllocCore {
         self.last_decay_tick = None;
         self.large_cache_decay_op_count = 0;
         (self.decay_parts, self.decay_owed_mib) = (0, 0);
+        // P660: count the full trim's Large release into the cumulative
+        // per-heap total (bench-only).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            let p660_released = p660_before.saturating_sub(self.large_cache_used_bytes);
+            if p660_released != 0 {
+                self.p660_note_large_release(p660_released);
+            }
+        }
+    }
+
+    /// P660 (task #660, bench-only): FIFO-evict whole cached spans while the
+    /// FIFO-oldest span's usable size fits in `budget`; a unit larger than
+    /// the remaining budget is SKIPPED — eviction stops there (the
+    /// preregistered bounded-trim rule: never release an oversized unit).
+    /// Returns the released byte total (never above `budget`). No decay,
+    /// grant, or policy state is touched beyond what
+    /// [`Self::evict_at_least`] itself does.
+    #[cfg(all(
+        feature = "alloc-decommit",
+        feature = "bench-internals",
+        feature = "internals"
+    ))]
+    pub(in crate::alloc_core) fn p660_evict_bounded(&mut self, mut budget: usize) -> usize {
+        let mut released = 0usize;
+        while budget != 0 {
+            // Peek before taking: stop at a span too large to fit.
+            let Some(idx) = self.oldest_occupied_slot() else {
+                break; // Cache is empty.
+            };
+            let Some(victim) = self.large_cache_slot_get(idx) else {
+                break;
+            };
+            let size = victim.usable_size;
+            if size > budget {
+                break;
+            }
+            let before = self.large_cache_used_bytes;
+            let _ = self.evict_at_least(size);
+            let got = before.saturating_sub(self.large_cache_used_bytes);
+            released += got;
+            budget = budget.saturating_sub(got);
+        }
+        released
     }
 
     /// What the next decay step releases: `decay_rate_bp / 10 000` of the
@@ -223,6 +274,12 @@ impl AllocCore {
     /// away meanwhile, so a pending release is capped by the current excess.
     #[cfg(feature = "alloc-decommit")]
     pub(super) fn run_decay_slice(&mut self) {
+        // P660 (task #660): bench-only decay-hit accounting — a step that
+        // released Large cache bytes counts once, and its bytes join the
+        // per-heap cumulative release total. Plain owner-private field
+        // (single-writer, no atomics); compiled out without `bench-internals`.
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        let p660_before = self.large_cache_used_bytes;
         let mut left = DECAY_SLICE_BYTES;
         let mut owed = (usize::from(self.decay_owed_mib) << 20).min(self.decay_excess());
         loop {
@@ -253,6 +310,16 @@ impl AllocCore {
             #[cfg(feature = "large-cache-adaptive")]
             self.large_cache_adaptive_interval();
             owed = self.decay_step_bytes();
+        }
+        // P660: one decay hit per `run_decay_slice` that released anything
+        // (counted here, before the pending early-return below, so a
+        // partially-drained step still reports its bytes).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            let p660_released = p660_before.saturating_sub(self.large_cache_used_bytes);
+            if p660_released != 0 {
+                self.p660_note_large_decay(p660_released);
+            }
         }
         self.decay_owed_mib = u16::try_from(owed.div_ceil(1 << 20)).unwrap_or(u16::MAX);
         if self.decay_pending() {

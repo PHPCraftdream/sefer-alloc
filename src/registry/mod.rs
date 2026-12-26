@@ -15,6 +15,20 @@
 ))]
 mod p496_route_diag;
 
+// P660 (task #660): the bench-internals bounded-trim + stats hooks
+// (`SeferAlloc::dbg_p660_bounded` / `dbg_p660_stats`). Same private-module
+// shape as `p496_route_diag` - the inherent `SeferAlloc` methods are
+// reachable through the type path. `internals` is required because the
+// hooks read the internals-gated core collectors underneath.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "fastbin",
+    feature = "alloc-decommit",
+    feature = "bench-internals",
+    feature = "internals"
+))]
+mod p660_ranges_diag;
+
 #[doc(hidden)]
 pub mod bootstrap {
     #[cfg(feature = "internals")]

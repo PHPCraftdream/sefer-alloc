@@ -819,6 +819,19 @@ pub struct AllocCore {
     /// not individual slots).
     #[cfg(all(feature = "bench-internals", feature = "internals"))]
     pub(in crate::alloc_core) diag_counted_keep: bool,
+    /// P660 (task #660): bench-only per-heap release counters backing
+    /// `AllocCore::dbg_p660_stats` / `AllocCore::dbg_p660_bounded_trim`
+    /// (`crate::alloc_core::p660_diag`). Same gate and the same
+    /// zero-cost-in-production argument as `dbg_reservation_owner_id` above:
+    /// plain owner-private `u64`s (single-writer, no atomics, no TLS),
+    /// appended LAST so every earlier field offset is unchanged and the
+    /// layout pin only moves its recorded size.
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "alloc-decommit"
+    ))]
+    pub(in crate::alloc_core) p660: crate::alloc_core::p660_diag::P660Diag,
 }
 
 /// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds

@@ -45,6 +45,15 @@ pub mod large;
 /// `pub` + doc(hidden): root consumers reach `alloc_core::platform::{os,node,sidecar,numa}` cross-crate.
 #[doc(hidden)]
 pub mod platform;
+// P660 (task #660): bench-only bounded-trim + per-heap release counters.
+// Private: every item it holds is consumed as an `impl AllocCore` method or
+// the `AllocCore::p660` field type; fully compiled out without the gate.
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "alloc-decommit"
+))]
+mod p660_diag;
 // P2.1: canonical segment/route definitions live in `sefer-segment`.
 // Keep crate-internal compatibility paths as reexports only; do not compile
 // the former implementation tree alongside the new crate. Production
