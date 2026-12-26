@@ -297,6 +297,7 @@ fn clone_cmd(cmd: &Cmd) -> Cmd {
     }
 }
 
+#[allow(clippy::assertions_on_constants)] // the arm is checked against the build's cfg
 fn main() {
     let mut args = std::env::args().skip(1);
     let profile = args.next().expect("profile");
