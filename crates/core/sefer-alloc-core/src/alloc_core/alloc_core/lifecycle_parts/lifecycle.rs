@@ -716,7 +716,7 @@ impl Drop for AllocCore {
                 primordial_reservation = Some((hdr.reservation, hdr.reservation_len));
                 continue;
             }
-            if hdr.kind == SegmentKind::Large {
+            if hdr.kind() == SegmentKind::Large {
                 // A registered Large in a standalone core is still LIVE.
                 // Claim its credit before the terminal transition and unmap.
                 {
@@ -731,7 +731,7 @@ impl Drop for AllocCore {
                     }
                 }
             }
-            let charge = if hdr.kind == SegmentKind::Large {
+            let charge = if hdr.kind() == SegmentKind::Large {
                 hdr.thp_charge
             } else {
                 0

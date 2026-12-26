@@ -173,6 +173,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
 
       # SEC-6: pin the action and release toolchain deliberately.
       - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
@@ -188,24 +189,27 @@ jobs:
       - name: Resolve target crate
         id: target
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_REF: ${{ github.ref_name }}
+          INPUT_CRATE: ${{ inputs.crate }}
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/release-ci-guard.mjs --target
+
+      - name: Guard — the commit must be in main
+        if: ${{ steps.target.outputs.dry_run != 'true' }}
+        shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            CRATE='${{ inputs.crate }}'
-            DRY_RUN='${{ inputs.dry-run }}'
-          else
-            # Tag form: <crate>-v<version>. Strip the trailing `-v*` suffix.
-            REF='${{ github.ref_name }}'
-            CRATE="${REF%-v*}"
-            DRY_RUN='false'
-          fi
-          echo "name=$CRATE" >> "$GITHUB_OUTPUT"
-          echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
-          echo "Target crate: $CRATE  (dry-run: $DRY_RUN)"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          node scripts/release-ci-guard.mjs --in-main "$GITHUB_SHA"
 
       - name: Show version that will be published
         id: version
         shell: bash
+        env:
+          NAME: ${{ steps.target.outputs.name }}
+          DRY_RUN: ${{ steps.target.outputs.dry_run }}
         run: |
           set -euo pipefail
           # `cargo pkgid` output has two shapes depending on the crate:
@@ -215,17 +219,17 @@ jobs:
           # First strip up to and including '#', then strip a leading `name@`
           # if present. `${X##*@}` alone is WRONG for the root form (no '@',
           # it would return the whole path).
-          PKGID=$(cargo pkgid -p '${{ steps.target.outputs.name }}')
+          PKGID=$(cargo pkgid -p "$NAME")
           AFTER_HASH="${PKGID##*#}"
           VERSION="${AFTER_HASH##*@}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Crate ${{ steps.target.outputs.name }} version: $VERSION"
+          echo "Crate $NAME version: $VERSION"
           # Surface in the job summary too.
           echo "## Release target" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "- crate: \`${{ steps.target.outputs.name }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- crate: \`$NAME\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- version: \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- dry-run: \`${{ steps.target.outputs.dry_run }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- dry-run: \`$DRY_RUN\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guard — tag version must match Cargo.toml
         # For a tag push, the tag encodes the version (`<crate>-v<version>`).
@@ -243,6 +247,10 @@ jobs:
         # (`github.ref_name`) may not even exist as a real version-encoding tag.
         if: ${{ steps.target.outputs.dry_run != 'true' }}
         shell: bash
+        env:
+          REF: ${{ github.ref_name }}
+          NAME: ${{ steps.target.outputs.name }}
+          CRATE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           if [[ "${{ github.event_name }}" != "push" ]]; then
@@ -250,13 +258,11 @@ jobs:
             echo "Guard skipped (workflow_dispatch, non-dry-run): no tag to compare against."
             exit 0
           fi
-          REF='${{ github.ref_name }}'
           TAG_VERSION="${REF##*-v}"        # `<crate>-v<version>` -> `<version>`
-          CRATE_VERSION='${{ steps.version.outputs.version }}'
           echo "tag version:   $TAG_VERSION"
           echo "crate version: $CRATE_VERSION"
           if [[ "$TAG_VERSION" != "$CRATE_VERSION" ]]; then
-            echo "::error::tag version ($TAG_VERSION) does not match Cargo.toml version ($CRATE_VERSION) for crate ${{ steps.target.outputs.name }}" >&2
+            echo "::error::tag version ($TAG_VERSION) does not match Cargo.toml version ($CRATE_VERSION) for crate $NAME" >&2
             exit 1
           fi
 
@@ -297,9 +303,11 @@ jobs:
         # task-#1102 bug class — fail-open on directory/name mismatch).
         if: ${{ steps.target.outputs.dry_run != 'true' }}
         shell: bash
+        env:
+          NAME: ${{ steps.target.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          NAME='${{ steps.target.outputs.name }}'
           if [[ "$NAME" == "sefer-alloc" ]]; then
             CHANGELOG=CHANGELOG.md
           else
@@ -318,7 +326,6 @@ jobs:
             echo "::error::Either add $(realpath --relative-to=. "$(dirname "$CHANGELOG")")/CHANGELOG.md or update this guard" >&2
             exit 1
           fi
-          VERSION='${{ steps.version.outputs.version }}'
           # Both header shapes in this workspace: `## [0.3.0]` (root) and
           # `## 0.2.0` (aligned-vmem). Dots and plus signs in VERSION are escaped
           # to avoid treating them as regex wildcards; the trailing alternation
@@ -553,9 +560,10 @@ jobs:
         # exercising packaging, not a full pre-publish gate).
         if: ${{ steps.target.outputs.dry_run != 'true' }}
         shell: bash
+        env:
+          NAME: ${{ steps.target.outputs.name }}
         run: |
           set -euo pipefail
-          NAME='${{ steps.target.outputs.name }}'
           # Default-feature suite for whichever crate is being released.
           cargo test -p "$NAME" --no-fail-fast
           # globalalloc-model: `default = []` cfg-gates both front-end test
@@ -584,11 +592,13 @@ jobs:
 
       - name: Packaging verification — cargo publish --dry-run
         shell: bash
+        env:
+          NAME: ${{ steps.target.outputs.name }}
         run: |
           set -euo pipefail
           # Always build and validate the packaged crate without credentials.
           # A real upload is performed only by the separately protected job.
-          cargo publish -p '${{ steps.target.outputs.name }}' --dry-run
+          cargo publish -p "$NAME" --dry-run
   publish:
     name: Publish
     needs: verify
@@ -609,10 +619,11 @@ jobs:
       - name: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          NAME: ${{ needs.verify.outputs.crate }}
         shell: bash
         run: |
           set -euo pipefail
           # Upload only: the secret-free verify job already ran the package dry-run
           # for this exact crate and workflow SHA. Do not re-verify after the
           # protected token is available.
-          cargo publish -p '${{ needs.verify.outputs.crate }}' --no-verify
+          cargo publish -p "$NAME" --no-verify

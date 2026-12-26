@@ -138,7 +138,8 @@ impl<'a> SidecarBitmap<'a> {
     }
 
     /// Producer terminal AcqRel RMW. No header or reservation access; the
-    /// class map is read (Acquire) once BEFORE the RMW, only to drop a granule
+    /// class map is read (Acquire) once BEFORE the RMW, only under `misuse-checks`
+    /// or debug assertions (other builds skip the check), to drop a granule
     /// that was never issued (segment metadata, uncarved tail) instead of
     /// publishing a record the owner's `BitmapCut::pop` would abort on. The
     /// leaf class map carries a class code only in an issued block's start

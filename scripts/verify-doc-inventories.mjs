@@ -1,6 +1,6 @@
 // Cargo-free checks for text inventories that are also useful on docs-only CI.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -199,7 +199,59 @@ export function productionFeatureBundleDocSitesMatchCargoToml(root = defaultRoot
   assert.ok(offenders.length === 0, `the \`production\` feature bundle in Cargo.toml is \`${canonical}\` (${features.length} features), but these doc sites that spell the bundle out in prose do not match (stale, extra, or missing). Cargo.toml's \`production = [...]\` is the single source of truth — update every prose site to the full list:\n${offenders.join('\n')}`);
 }
 
+// Methods of std types that README files name; not ours to check.
+const stdMethods = new Set(['addr', 'ok', 'is_some', 'is_none', 'unwrap']);
+
+/** A builder call written as `.name(` in README or INTEGRATION must be a fn in the sources. */
+export function docBuilderMethodsExist(root = defaultRoot) {
+  const sources = [...inventoryFiles(rootPath(root, 'src')), ...inventoryFiles(rootPath(root, 'crates'))];
+  const functions = new Set(sources.filter(file => file.endsWith('.rs'))
+    .flatMap(file => [...readFileSync(file, 'utf8').matchAll(/\bfn\s+(\w+)/g)].map(match => match[1])));
+  const docs = ['README.md', 'docs/INTEGRATION.md', ...sources
+    .filter(file => file.endsWith('README.md')).map(file => relative(root, file).replaceAll('\\', '/'))];
+  const missing = docs.flatMap(doc => [...read(root, doc).matchAll(/`\.([a-z_0-9]+)\(/g)]
+    .filter(match => !functions.has(match[1]) && !stdMethods.has(match[1]))
+    .map(match => `${doc}: .${match[1]}()`));
+  assert.ok(missing.length === 0, `docs name methods that no source file defines:\n${missing.join('\n')}`);
+}
+
+/** A repository path in backticks in the doc comments of src/ must exist. */
+export function rustdocRepoPathsExist(root = defaultRoot) {
+  const missing = [];
+  for (const file of inventoryFiles(rootPath(root, 'src')).filter(name => name.endsWith('.rs'))) {
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!/^\s*\/\/[/!]/.test(line)) continue;
+      for (const [, path] of line.matchAll(/`((?:src|crates|tests|scripts)\/[\w\-./]+\.(?:rs|mjs))/g)) {
+        if (!existsSync(rootPath(root, path))) missing.push(`${relative(root, file).replaceAll('\\', '/')}: ${path}`);
+      }
+    }
+  }
+  assert.ok(missing.length === 0, `doc comments name files that do not exist:\n${missing.join('\n')}`);
+}
+
+function cargoFeatures(cargo) {
+  const table = cargo.replaceAll('\r\n', '\n').split('\n[features]\n')[1].split(/\n\[/)[0];
+  return [...table.matchAll(/^([\w-]+)\s*=/gm)].map(match => match[1]).filter(name => name !== 'default').sort();
+}
+
+/** The feature lists in two crate READMEs must equal the crates' `[features]`. */
+export function crateReadmeFeatureListsMatchCargoToml(root = defaultRoot) {
+  const lists = {
+    'crates/platform/sefer-platform': text => [...text.split('## Features')[1].split('```text')[1].split('```')[0]
+      .matchAll(/^([\w-]+)\s/gm)].map(match => match[1]),
+    'crates/core/sefer-policy': text => [...text.split('## Feature mesh')[1].split('Some')[0]
+      .split('default-off')[1].matchAll(/`([\w-]+)`/g)].map(match => match[1]),
+  };
+  for (const [crate, documented] of Object.entries(lists)) {
+    assert.deepEqual(documented(read(root, crate, 'README.md')).sort(), cargoFeatures(read(root, crate, 'Cargo.toml')),
+      `${crate}/README.md feature list differs from its Cargo.toml`);
+  }
+}
+
 const checks = [
+  ['doc_builder_methods_exist', docBuilderMethodsExist],
+  ['rustdoc_repo_paths_exist', rustdocRepoPathsExist],
+  ['crate_readme_feature_lists_match_cargo_toml', crateReadmeFeatureListsMatchCargoToml],
   ['architecture_test_file_count_matches_reality', architectureTestFileCountMatchesReality],
   ['verification_inventory_matches_docs', verificationInventoryMatchesDocs],
   ['readme_unsafe_inventory_matches_reality', readmeUnsafeInventoryMatchesReality],

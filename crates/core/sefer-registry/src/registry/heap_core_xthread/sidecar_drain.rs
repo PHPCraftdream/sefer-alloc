@@ -2,6 +2,8 @@
 
 #[cfg(all(feature = "bench-internals", feature = "internals"))]
 use crate::alloc_core::fatal::fatal;
+#[cfg(feature = "fastbin")]
+use crate::alloc_core::AllocCore;
 use crate::registry::heap_core::HeapCore;
 
 impl HeapCore {
@@ -26,6 +28,23 @@ impl HeapCore {
     #[cfg(feature = "fastbin")]
     pub(crate) fn drain_large_sidecar_ingress_rescue(&mut self) -> usize {
         self.core.drain_large_sidecar_ingress_rescue()
+    }
+
+    /// A Large request was refused: collect every block other threads freed
+    /// here, Small segments included (their table slots and memory may serve
+    /// it), then give the retained memory back. `true`: retry once. Magazine
+    /// blocks are not published, so their segments stay.
+    #[cfg(feature = "fastbin")]
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn collect_after_refusal(&mut self, size: usize, align: usize) -> bool {
+        let collected =
+            AllocCore::release_can_help(size, align) && self.drain_sidecar_ingress() != 0;
+        #[cfg(feature = "alloc-decommit")]
+        if collected {
+            self.core.release_retention_after_drain();
+        }
+        collected
     }
 
     #[cfg(all(

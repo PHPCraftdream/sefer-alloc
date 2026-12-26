@@ -5,9 +5,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   architectureTestFileCountMatchesReality,
+  crateReadmeFeatureListsMatchCargoToml,
+  docBuilderMethodsExist,
   libRsUnsafeInventoryHeaderMatchesReadme,
   productionFeatureBundleDocSitesMatchCargoToml,
   readmeUnsafeInventoryMatchesReality,
+  rustdocRepoPathsExist,
   verificationInventoryMatchesDocs,
 } from '../scripts/verify-doc-inventories.mjs';
 
@@ -135,5 +138,41 @@ test('production_feature_bundle_doc_sites_match_cargo_toml passes and rejects an
     assert.doesNotThrow(() => productionFeatureBundleDocSitesMatchCargoToml(root));
     put('README.md', `The production bundle is ${canonical} + surprise.`);
     assert.throws(() => productionFeatureBundleDocSitesMatchCargoToml(root), /stale `production` bundle/);
+  });
+});
+
+test('doc_builder_methods_exist rejects a method no source defines', () => {
+  fixture(({ root, put }) => {
+    put('src/lib.rs', 'pub fn budget_bytes() {}');
+    put('crates/member/README.md', '`.unwrap()`');
+    put('docs/INTEGRATION.md', '');
+    put('README.md', '`.budget_bytes(n)`');
+    assert.doesNotThrow(() => docBuilderMethodsExist(root));
+    put('README.md', '`.decommit_cached_payload(bool)`');
+    assert.throws(() => docBuilderMethodsExist(root), /README\.md: \.decommit_cached_payload\(\)/);
+  });
+});
+
+test('rustdoc_repo_paths_exist rejects a doc comment naming a missing file', () => {
+  fixture(({ root, put }) => {
+    put('src/there.rs', '');
+    put('src/lib.rs', '/// See `src/there.rs`.\n// plain comment: `src/gone.rs`\n');
+    assert.doesNotThrow(() => rustdocRepoPathsExist(root));
+    put('src/lib.rs', '//! See `src/gone.rs`.\n');
+    assert.throws(() => rustdocRepoPathsExist(root), /src\/lib\.rs: src\/gone\.rs/);
+  });
+});
+
+test('crate_readme_feature_lists_match_cargo_toml rejects a missing feature', () => {
+  fixture(({ root, put }) => {
+    const manifest = '[package]\n[features]\ndefault = []\nalpha = []\nbeta-two = []\n[dependencies]\n';
+    put('crates/platform/sefer-platform/Cargo.toml', manifest);
+    put('crates/core/sefer-policy/Cargo.toml', manifest);
+    const platform = '## Features\n```text\nalpha     empty\nbeta-two  empty\n```\n';
+    put('crates/platform/sefer-platform/README.md', platform);
+    put('crates/core/sefer-policy/README.md', '## Feature mesh\ndefault-off): `alpha`, `beta-two`. Some\n');
+    assert.doesNotThrow(() => crateReadmeFeatureListsMatchCargoToml(root));
+    put('crates/platform/sefer-platform/README.md', platform.replace('beta-two  empty\n', ''));
+    assert.throws(() => crateReadmeFeatureListsMatchCargoToml(root), /sefer-platform\/README\.md feature list differs/);
   });
 });

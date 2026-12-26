@@ -15,8 +15,9 @@ fallback and selects the required allocator substrate features for standalone
 use. The root `sefer-alloc` crate enables this dependency only with
 `alloc-global` and forwards registry features weakly. For a standalone
 production-equivalent row, select `alloc-global`, `alloc-decommit`, `fastbin`,
-`alloc-segment-directory`, and `primordial-lazy-commit` (`alloc-global`
-already implies `alloc-xthread`).
+`alloc-segment-directory`, `primordial-lazy-commit`, `large-cache-adaptive`,
+`small-pool-adaptive`, `compact-segment-prefix`, and `free-lane-own-bank`
+(`alloc-global` already implies `alloc-xthread`).
 
 The root crate keeps a registry re-export facade and owns TLS and
 `GlobalAlloc` dispatch.

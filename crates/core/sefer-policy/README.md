@@ -33,9 +33,12 @@ dependency** (`aligned-vmem`, error type only).
 
 The sources moved from `sefer-alloc`'s `src/alloc_core/config` gate on the
 root crate's feature names. sefer-policy mirrors each name 1:1 (all
-default-off, none implying another): `alloc-decommit`, `alloc-global`,
+default-off): `alloc-decommit`, `alloc-global`,
 `bench-internals`, `internals`, `large-cache-extended`, `medium-classes`,
-`exact-span-large`, `large-reserved-capacity`, `numa-aware`. The root
+`exact-span-large`, `large-reserved-capacity`, `numa-aware`,
+`large-cache-adaptive`, `large-cache-idle-release`, `peak-retention`,
+`large-region`, `small-pool-adaptive`, `windows-64k-pages`. Some enable
+others (`small-pool-adaptive`, `peak-retention`, `large-region`). The root
 `sefer-alloc` crate forwards every one of them to this crate, so each
 `#[cfg(feature = ...)]` inside the policy layer evaluates exactly as it did
 when the files lived in the root crate. Standalone consumers enable the
@@ -47,9 +50,8 @@ The root crate re-exports this crate's modules verbatim under its historic
 paths (`sefer_alloc::alloc_core::config::…`), so all existing consumers of
 `Profile` / `LargeCacheConfig` / `LargeCacheMode` / `SmallPoolConfig` /
 `SmallPoolPolicy` / `LargeCachePolicy` / the THP types keep resolving
-unchanged. Segment geometry, the OS aperture and the allocator runtime
-itself stay in the root crate (segment geometry moves on to the segment
-crate in a later restructuring step).
+unchanged. Segment geometry is in `sefer-segment`, the OS aperture in
+`sefer-platform` and the allocator runtime in `sefer-alloc-core`.
 
 ## Safety
 

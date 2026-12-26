@@ -86,7 +86,7 @@ fn sweep_alloc<A>(
     pinned: bool,
 ) -> Vec<(usize, f64)>
 where
-    A: std::alloc::GlobalAlloc + Send + 'static,
+    A: std::alloc::GlobalAlloc + Send + Sync + 'static,
 {
     let _ = pinned;
     #[cfg(feature = "pinning")]

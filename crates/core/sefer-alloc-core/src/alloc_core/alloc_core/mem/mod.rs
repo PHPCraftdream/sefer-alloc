@@ -12,6 +12,8 @@ mod advise_fresh_large;
 mod dealloc_large;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 mod large_control;
+#[path = "large_control/large_header_geometry.rs"]
+mod large_header_geometry;
 mod mem_impl;
 #[cfg(feature = "alloc-global")]
 mod owned_block;
@@ -25,6 +27,7 @@ mod release_large_mapping;
 pub(crate) use advise_fresh_large::advise_fresh_large;
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) use large_control::observe_large_control;
+pub(crate) use large_header_geometry::{large_header_geometry_ok, large_payload_offset};
 #[cfg(feature = "alloc-global")]
 // P2.2: `#[doc(hidden)] pub` — the outer `alloc_core::OwnedBlock` conduit
 // re-export is `pub` for the root fastbin/medium-classes call sites.

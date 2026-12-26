@@ -4,7 +4,7 @@
 // observed git HEAD with fetching disabled.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,14 @@ import { lockDirs, trackedFiles } from './license-check-workspaces.mjs';
 
 export function lockFiles(paths) {
   return lockDirs(paths).map((dir) => dir === '.' ? 'Cargo.lock' : `${dir}/Cargo.lock`);
+}
+
+/** Advisory classes that deny.toml does not apply to transitive dependencies. */
+export function advisoryScopeProblems(deny) {
+  const table = /^\[advisories\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(deny.replace(/\r\n/g, '\n'))?.[1] ?? '';
+  return ['unsound', 'unmaintained']
+    .filter((key) => !new RegExp(`^${key}\\s*=\\s*"all"\\s*(#.*)?$`, 'm').test(table))
+    .map((key) => `deny.toml: [advisories] must set ${key} = "all"`);
 }
 
 export function checkedMessage(lockFile, revision, databaseDate) {
@@ -69,7 +77,13 @@ function selftest() {
   assert.deepEqual(denyArgs('0.19.9', { sub: 'fetch' }), ['deny', 'fetch', 'db']);
   assert.deepEqual(denyArgs('1.0.0', { sub: 'fetch' }), ['deny', '--config', 'deny.toml', 'fetch', 'db']);
   assert.throws(() => denyArgs('unknown', check));
-  console.log('deny-check-workspaces selftest: 10 checks passed');
+  const scoped = '[advisories]\nunsound = "all"\nunmaintained = "all"\n\n[bans]\n';
+  assert.deepEqual(advisoryScopeProblems(scoped), []);
+  assert.equal(advisoryScopeProblems(scoped.replace('unsound = "all"\n', '')).length, 1);
+  assert.equal(advisoryScopeProblems(scoped.replace('maintained = "all"', 'maintained = "workspace"')).length, 1);
+  assert.equal(advisoryScopeProblems('[advisories]\n[bans]\nunsound = "all"\nunmaintained = "all"\n').length, 2);
+  assert.deepEqual(advisoryScopeProblems(readFileSync(new URL('../deny.toml', import.meta.url), 'utf8')), []);
+  console.log('deny-check-workspaces selftest: 15 checks passed');
 }
 
 /** True for cargo-deny >= 0.20, which moved `--config` and friends to the root options. */

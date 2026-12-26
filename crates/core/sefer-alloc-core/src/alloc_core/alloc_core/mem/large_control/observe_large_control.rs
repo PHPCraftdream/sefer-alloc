@@ -62,54 +62,13 @@ pub(crate) fn observe_large_control(base: *mut u8) {
     }
 
     let bad_geometry = || ThpRuntime::note_observation_error(request_size);
-    // Owner geometry: root/base pointer equality is NOT required. The
-    // ordinary Unix backend legitimately over-reserves and aligns, so the
-    // reservation root legitimately sits strictly below the SEGMENT-aligned
-    // usable base (alignment slack). Bounded slack geometry plus root
-    // page-alignment is the contract; the root/len pair only identifies the
-    // underlying OS reservation — the sampling geometry and every region
-    // offset below are usable-base-relative. The bounded owner-geometry
-    // check below enforces bounding and alignment, fail closed.
-    if header.large_align >= crate::alloc_core::os::SEGMENT || header.large_align == 0 {
+    // Ordinary roots only; alignment slack below the base is valid.
+    if header.large_align >= crate::alloc_core::os::SEGMENT {
         bad_geometry();
         return;
     }
     let page = aligned_vmem::page_size();
-
-    if page == 0 || !page.is_power_of_two() {
-        bad_geometry();
-        return;
-    }
-
-    let (
-        Ok(root_u64),
-        Ok(root_len_u64),
-        Ok(base_u64),
-        Ok(span_u64),
-        Ok(page_u64v),
-        Ok(segment_u64),
-    ) = (
-        u64::try_from(header.reservation.addr()),
-        u64::try_from(header.reservation_len),
-        u64::try_from(base.addr()),
-        u64::try_from(header.span_usable),
-        u64::try_from(page),
-        u64::try_from(crate::alloc_core::os::SEGMENT),
-    )
-    else {
-        bad_geometry();
-        return;
-    };
-    if LargeThpSpanGeometry::validate_owner_geometry(
-        root_u64,
-        root_len_u64,
-        base_u64,
-        span_u64,
-        page_u64v,
-        segment_u64,
-    )
-    .is_err()
-    {
+    if !super::super::large_header_geometry_ok(base, &header) {
         bad_geometry();
         return;
     }
@@ -125,24 +84,13 @@ pub(crate) fn observe_large_control(base: *mut u8) {
         bad_geometry();
         return;
     };
-    let Some(usable_end) = base_address.checked_add(header.span_usable) else {
-        bad_geometry();
-        return;
-    };
     let Some(payload_end_offset) = header.payload_offset.checked_add(request_size) else {
         bad_geometry();
         return;
     };
-    let reservation_address = header.reservation.addr();
-    let Some(reservation_end) = reservation_address.checked_add(header.reservation_len) else {
-        bad_geometry();
-        return;
-    };
-    if payload_end_offset > header.span_usable
-        || payload_end > usable_end
-        || base_address < reservation_address
-        || usable_end > reservation_end
-    {
+    // Bounded by the geometry check above.
+    let reservation_end = header.reservation.addr() + header.reservation_len;
+    if payload_end_offset > header.span_usable {
         bad_geometry();
         return;
     }

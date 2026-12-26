@@ -11,7 +11,7 @@ Plan step P2.2 moved `src/alloc_core` here wholesale: module tree, file names
 and internal `crate::alloc_core::…` paths are unchanged, so Miri and evidence
 pins on exact relative paths (`platform/node.rs`,
 `mem/advise_fresh_large.rs`) keep resolving. The root `sefer-alloc` crate re-exports this module tree at
-`sefer_alloc::alloc_core` under the `alloc-core` feature; the registry and
+`sefer_alloc::alloc_core` under the `alloc-core` and `internals` features; the registry and
 global-allocator consumers normalize their cross-crate import paths as part
 of P2.2.
 

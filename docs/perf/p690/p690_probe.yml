@@ -1,0 +1,89 @@
+name: p690-linux-large-dense
+on:
+  workflow_dispatch:
+  push:
+    branches: ['probe-p690']
+permissions:
+  contents: read
+env:
+  # The measured commit: upstream main.
+  SHA: 3050d0f872f437d746850734fc39f55bdbd471eb
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: '${{ env.SHA }}' }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir bin
+          build() { # name features rustflags
+            RUSTFLAGS="$3" cargo build --locked --release --features "$2" --example p675_mt_g1 --target-dir "target-$1"
+            cp "target-$1/release/examples/p675_mt_g1" "bin/$1"
+          }
+          build fast production-fast ""
+          build mi production "--cfg rp2_mimalloc"
+          build diag "production-fast internals bench-internals alloc-stats" ""
+          (cd bin && sha256sum *)
+      - uses: actions/upload-artifact@v4
+        with: { name: p690-bin, path: bin, if-no-files-found: error }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    env:
+      HOST: ${{ matrix.host }}
+      REPS: 21
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: p690-bin, path: bin }
+      - name: run
+        run: |
+          set -euo pipefail
+          chmod +x bin/*
+          exec > >(tee p690.log) 2>&1
+          echo "P690RUN $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $HOST"
+          echo "P690CPU $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
+          echo "P690THP enabled: $(cat /sys/kernel/mm/transparent_hugepage/enabled) defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
+          echo "P690SRC $SHA"
+          for b in fast mi diag; do
+            echo "P690BIN $b $(sha256sum bin/$b | cut -d' ' -f1)"
+          done
+          # cell: stream and judge arguments
+          CELLS=("four256t0 0 large_dense 4" "four256t4 4 large_dense 4" "four256t8 8 large_dense 4"
+                 "four256t12 12 large_dense 4" "four256t16 16 large_dense 4"
+                 "one256 0 large_dense 1 256 1250 0" "one1024 0 large_dense 1"
+                 "four256warm 0 large_dense 4 256 5000 2500")
+          run() { # rep arm cell stream args...
+            local rep=$1 arm=$2 cell=$3 stream=$4; shift 4
+            local out
+            out=$(P678_THREAD=$stream ./bin/$arm "$@")
+            while IFS= read -r line; do echo "P690 $rep $cell $arm $line"; done <<<"$out"
+          }
+          # Evidence that regions served the blocks; not measured.
+          for c in "${CELLS[@]}"; do
+            read -r -a w <<<"$c"
+            run 0 diag "${w[@]}"
+          done
+          ARMS=(fast mi)
+          for ((rep = 1; rep <= REPS; rep++)); do
+            for c in "${CELLS[@]}"; do
+              read -r -a w <<<"$c"
+              for i in 0 1; do
+                run $rep ${ARMS[(rep + HOST + i) % 2]} "${w[@]}"
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'p690-h${{ matrix.host }}', path: p690.log, if-no-files-found: error }

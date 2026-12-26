@@ -419,8 +419,7 @@ unsafe fn late_probe_worker<A: GlobalAlloc>(
 ///   hooks and barrier alignment — everything the legacy window deliberately
 ///   excludes.
 /// - **`late_drain_ns`** — nanoseconds spent on the main thread's post-join
-///   cleanup sweep: dropping the senders, constructing the final allocator
-///   instance, and draining every leftover receiver once no sender can race.
+///   cleanup sweep: dropping the senders and draining every leftover receiver once no sender can race.
 ///   This is cleanup, not steady-state work; it is inside `end_to_end` but
 ///   outside `worker_window`.
 /// - **`end_to_end`** — from the same report-path start instant to
@@ -499,7 +498,7 @@ pub struct RunReport {
     /// `ops` numerator (`worker_window_ops`).
     pub received_after_join: u64,
     /// Duration of the post-join cleanup sweep, in nanoseconds (see type
-    /// docs): sender drop + final allocator construction + receiver drains.
+    /// docs): sender drop + receiver drains.
     pub late_drain_ns: u64,
 }
 
@@ -528,7 +527,7 @@ pub struct RunReport {
 /// ```
 pub fn run_report<A>(workload: Workload, config: &Config, make_alloc: fn() -> A) -> RunReport
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
 {
     run_report_with(workload, config, make_alloc, |_| {})
 }
@@ -568,7 +567,7 @@ pub fn run_report_with<A, F>(
     on_thread_start: F,
 ) -> RunReport
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
     F: Fn(usize) + Send + Sync + 'static,
 {
     run_report_impl(
@@ -592,7 +591,7 @@ fn run_report_impl<A>(
     late_handoff: Option<(usize, usize)>,
 ) -> RunReport
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
 {
     let started_at = Instant::now();
     let threads = config.threads.max(1);
@@ -643,6 +642,10 @@ where
         (None, None)
     };
 
+    // One instance for the whole run: a block may be freed by another thread
+    // than the one that allocated it.
+    let alloc = Arc::new(make_alloc());
+
     // Barrier: align all workers so the timed region is the steady state, not
     // thread-spawn skew. +1 for the main thread that starts/stops the clock.
     let barrier = Arc::new(Barrier::new(threads + 1));
@@ -656,7 +659,7 @@ where
         let seed = 0x9E37_79B9_7F4A_7C15u64
             .wrapping_mul(t as u64 + 1)
             .wrapping_add(0xDEAD_BEEF);
-        let alloc = make_alloc();
+        let alloc = Arc::clone(&alloc);
         let on_thread_start = Arc::clone(&on_thread_start);
         let sig_tx = sig_tx.clone();
         let sig_rx = if t == late_handoff.map_or(usize::MAX, |(s, _)| s) {
@@ -679,6 +682,7 @@ where
 
             // SAFETY: `alloc` is a valid GlobalAlloc; workers uphold the
             // free-exactly-once invariant (see crate module docs).
+            let a: &A = &alloc;
             let out = if let Some((s, r)) = late_handoff {
                 // Controlled-injection probe body (test-only path;
                 // zero steps, prefill-only). Same ownership discipline as
@@ -688,7 +692,7 @@ where
                 // final in-worker drain already ran inside the helper).
                 unsafe {
                     late_probe_worker(
-                        &alloc,
+                        a,
                         &senders,
                         rx,
                         ProbeCtx {
@@ -707,10 +711,10 @@ where
                 let mut stats = unsafe {
                     match workload {
                         Workload::Larson => {
-                            larson_worker_stats(&alloc, seed, steps, working_set, &senders, &rx, t)
+                            larson_worker_stats(a, seed, steps, working_set, &senders, &rx, t)
                         }
                         Workload::Mstress => mstress_worker_stats(
-                            &alloc,
+                            a,
                             seed,
                             steps / mstress_blocks.max(1) + 1,
                             mstress_blocks,
@@ -726,7 +730,7 @@ where
                 // in-worker (`received_in_worker`): it happens before this
                 // thread returns.
                 // SAFETY: uniquely owned inbound blocks.
-                unsafe { drain_mailbox_stats(&alloc, &rx, &mut stats) };
+                unsafe { drain_mailbox_stats(a, &rx, &mut stats) };
                 (stats, rx, started, Instant::now())
             };
             // Hand `rx` back to the caller instead of dropping it here: a
@@ -780,7 +784,6 @@ where
     // worker's own final drain but before it returned `rx`. This closes the
     // last leak window described above.
     drop(senders);
-    let final_alloc = make_alloc();
     // A dedicated `WorkerStats` for the post-join sweep: its `recv` field IS
     // `received_after_join` (blocks that arrived after the owning worker's
     // final drain), disjoint from the workers' own receipts. Its `ops` field
@@ -790,10 +793,8 @@ where
     for rx in &leftover_receivers {
         // SAFETY: all workers have joined and every sender is dropped, so
         // these are the last blocks left in the channels; each is uniquely
-        // owned here. `final_alloc` is sound to free them with per the
-        // stateless-facade contract documented in the crate root (all `A`
-        // instances route to the same underlying allocator).
-        unsafe { drain_mailbox_stats(&final_alloc, rx, &mut join_stats) };
+        // owned here and came from `alloc`, the run's only instance.
+        unsafe { drain_mailbox_stats(&*alloc, rx, &mut join_stats) };
     }
     let late_drain_ns = late_drain_start.elapsed().as_nanos() as u64;
     let end_to_end = started_at.elapsed();
@@ -855,7 +856,7 @@ pub fn run_report_late_handoff_probe<A>(
     late_receiver: usize,
 ) -> RunReport
 where
-    A: GlobalAlloc + Send + 'static,
+    A: GlobalAlloc + Send + Sync + 'static,
 {
     run_report_impl(
         Workload::Larson,

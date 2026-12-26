@@ -352,14 +352,13 @@ pub struct LargeCacheConfig {
 
     /// Task #332 stage A: which byte range of a fresh Large mapping is
     /// advised; `None` resolves to `ThpExtent::PayloadPrefix`; rounded to
-    /// 2 MiB granules either way. New public field (source-breaking for
-    /// exhaustive struct literals — see the struct-level note above).
+    /// 2 MiB granules either way. Added after the first
+    /// fields; the struct is `#[non_exhaustive]`.
     pub huge_page_extent: Option<ThpExtent>,
 
     /// Task #332 stage A: which allocator paths may advise; `None` resolves
-    /// to `ThpOrigins::Both`; the filter runs before any advice. New public
-    /// field (source-breaking for exhaustive struct literals — see the
-    /// struct-level note above).
+    /// to `ThpOrigins::Both`; the filter runs before any advice. Added after
+    /// the first fields; the struct is `#[non_exhaustive]`.
     pub huge_page_origins: Option<ThpOrigins>,
 
     #[doc = include_str!("large_cache_config/docs/p410_realloc_min_bytes_field.md")]
@@ -582,8 +581,8 @@ impl LargeCacheConfig {
     /// `LargeCacheMode` is `#[non_exhaustive]`, leaving room for future modes
     /// to be added as a non-breaking change. Today `Lazy` is always
     /// constructible; the cfg-gated `IdleRelease` variant (feature
-    /// `large-cache-idle-release`, and only without `large-cache-adaptive`
-    /// or `numa-aware`)
+    /// `large-cache-idle-release`; with `large-cache-adaptive`
+    /// or `numa-aware` it resolves to `Lazy`)
     /// is selectable through the cfg-gated builder method
     /// `release_after_idle()`, which is the
     /// preferred (and reviewed) spelling; the stage-2 runtime behaviour

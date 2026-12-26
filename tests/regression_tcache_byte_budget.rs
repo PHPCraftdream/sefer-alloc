@@ -196,10 +196,7 @@ fn large_small_class_refill_bounded_by_byte_budget() {
     // clamp is honoured on the LIVE alloc path, not just in the pure
     // function.
     let p = heap.alloc(layout);
-    if p.is_null() {
-        eprintln!("OOM allocating the probed large-small-class layout — skip");
-        return;
-    }
+    assert!(!p.is_null(), "alloc of the probed class returned null");
     let mag_cnt = heap.dbg_tcache_count(class_idx) as usize;
     assert_eq!(
         mag_cnt,

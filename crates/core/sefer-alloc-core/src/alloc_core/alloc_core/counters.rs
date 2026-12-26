@@ -597,6 +597,12 @@ pub static FOREIGN_OR_UNROUTABLE_FREES: core::sync::atomic::AtomicU64 =
 pub static LOCAL_REJECT_FREES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// Own-thread frees rejected by `misuse-checks`; `AllocStats::rejected_frees`.
+/// Stays `0` in a build without the feature. Relaxed: diagnostic only.
+#[cfg(feature = "alloc-core")]
+pub(in crate::alloc_core) static REJECTED_FREES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 // TEST/DIAGNOSTIC-ONLY (task D1 → 0.4.x task #133): large-cache HIT
 // counter. Originally a single process-wide `static AtomicU64`, bumped by
 // EVERY heap's `alloc_large` cache-hit path — a contended `lock xadd` on a

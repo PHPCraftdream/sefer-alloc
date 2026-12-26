@@ -59,9 +59,10 @@ runs:
     - name: windows-64k-pages (aligned-vmem, Windows)
       if: ${{ !cancelled() }}
       run: |
-        cargo test --locked -p aligned-vmem --features "windows-64k-pages fault-injection bench-internals" --test windows_64k_pages --test windows_64k_pages_refused 2>&1 | tee "$RUNNER_TEMP/win64k-crate.log"
+        cargo test --locked -p aligned-vmem --features "windows-64k-pages fault-injection bench-internals" --test windows_64k_pages --test windows_64k_pages_refused --test windows_64k_pages_shortage 2>&1 | tee "$RUNNER_TEMP/win64k-crate.log"
         grep -F "test sixty_four_k_reservation_behaves_like_a_plain_one ... ok" "$RUNNER_TEMP/win64k-crate.log"
         grep -F "test one_refusal_falls_back_and_latches ... ok" "$RUNNER_TEMP/win64k-crate.log"
+        grep -F "test only_a_non_shortage_refusal_latches ... ok" "$RUNNER_TEMP/win64k-crate.log"
       shell: bash
     - name: windows-64k-pages (allocator path, Windows)
       if: ${{ !cancelled() }}

@@ -206,6 +206,9 @@ use super::internal::{finish_reservation_huge, validate_size_align};
 //   see this function's own rustdoc above ("Decommit incompatibility
 //   (corrected task #1140)") for the current, precise contract; this note
 //   is kept only as a historical record of the pre-#1140 belief.
+///
+/// **After a `decommit` of a huge range, a later access is not guaranteed:** see
+/// the `SIGBUS` note under "Huge-page granularity" in [`decommit`](crate::api::decommit).
 #[must_use]
 #[cfg(feature = "huge-pages")]
 #[cfg_attr(docsrs, doc(cfg(feature = "huge-pages")))]

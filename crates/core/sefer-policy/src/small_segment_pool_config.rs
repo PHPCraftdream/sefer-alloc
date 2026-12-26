@@ -81,9 +81,10 @@
 //!   baseline knob resolves to zero**: `.pool_segments(0)` OR
 //!   `.pool_byte_cap(0)` disables the pool entirely, even adaptively.
 //! - The baseline knobs keep their 4 / 16 MiB defaults, and explicit baseline
-//!   `Some(..)` values retain their meaning unchanged — but note: an explicit
+//!   `Some(..)` values set the floor of the adaptive target (and raise an unset
+//!   ceiling that is lower) — but note: an explicit
 //!   `pool_segments` / `pool_byte_cap` does **NOT** bound the adaptive
-//!   ceiling. The two knob pairs are independent; to bound the adaptive
+//!   ceiling; to bound the adaptive
 //!   retention you must also set `adaptive_pool_segments` and/or
 //!   `adaptive_pool_byte_cap` (or set one baseline knob to `0` to disable the
 //!   pool entirely, including adaptively).

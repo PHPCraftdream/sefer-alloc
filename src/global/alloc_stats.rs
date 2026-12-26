@@ -79,7 +79,7 @@ pub struct AllocStats {
     /// (`MEM_RELEASE` / `munmap`) instead, so the helper returns after only a
     /// bump-cursor reset and never issues a payload `decommit_pages` syscall
     /// at all. Those entries are still counted here (deliberately — see the
-    /// counting note in `src/alloc_core/small/alloc_core_small_pool/decommit.rs`),
+    /// counting note in `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`),
     /// so this field is an upper bound on real page-decommit syscalls, not an
     /// equality.
     pub decommit_calls: u64,
@@ -150,6 +150,7 @@ pub struct AllocStats {
     /// counter (read via `AllocCore::dbg_local_reject_frees`); earlier builds
     /// also counted the local interior-reject Large here, which made this
     /// field mix routing health with caller misuse.
+    /// With `misuse-checks` they are counted in `rejected_frees`.
     ///
     /// **Always available — no `alloc-stats` required.** `alloc-global`
     /// always implies `alloc-xthread` (R5-01), and the cross-thread routing
@@ -159,6 +160,14 @@ pub struct AllocStats {
     /// `alloc-stats` is enabled. A healthy program keeps this at `0`;
     /// investigate a non-zero, growing value as a dropped free.
     pub foreign_or_unroutable_frees: u64,
+
+    /// Wrong or double frees of a block by its owning thread that
+    /// `misuse-checks` (part of `hardened`) rejected and left without effect:
+    /// an interior or misaligned pointer, a layout of another class, a block
+    /// already free. A healthy program keeps this at `0`; anything else is a
+    /// memory error in the program. Frees from other threads are not here (see
+    /// `foreign_or_unroutable_frees`). `0` without `misuse-checks`.
+    pub rejected_frees: u64,
 
     /// Number of times `claim_lease_with_config` found an already-materialised
     /// registry slot whose live (resolved) large-cache/pool policy differs

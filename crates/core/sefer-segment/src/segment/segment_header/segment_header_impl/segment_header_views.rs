@@ -65,12 +65,7 @@ impl SegmentHeader {
         // active slot violates its invariant, while fallback candidate checks
         // may treat it as stale and return `None`. Unknown is not universally
         // a no-op.
-        match b {
-            0 => SegmentKind::Primordial,
-            1 => SegmentKind::Small,
-            2 => SegmentKind::Large,
-            _ => SegmentKind::Unknown,
-        }
+        SegmentKind::from_byte(b)
     }
 
     medium_promotion_reachable! {

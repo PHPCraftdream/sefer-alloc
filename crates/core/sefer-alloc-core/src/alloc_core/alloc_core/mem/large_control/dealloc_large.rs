@@ -3,7 +3,7 @@
 
 #[cfg(feature = "alloc-decommit")]
 use super::super::CachedLarge;
-use super::release_large_mapping;
+use super::{large_header_geometry_ok, release_large_mapping};
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::alloc_core::observe_large_control;
 use crate::alloc_core::alloc_core::AllocCore;
@@ -36,6 +36,7 @@ impl AllocCore {
             crate::alloc_core::state_byte::StateByte::shadow_reject(
                 b"sefer-alloc: misuse check rejected a Large free of an interior pointer in safe mode\n",
             );
+            Self::note_rejected_free();
             // R6-T55: a local interior reject is caller misuse, not a routing
             // failure — internal reject counter, never the public
             // `foreign_or_unroutable_frees`.
@@ -82,6 +83,10 @@ impl AllocCore {
         state: &LargeReservationState<'_>,
         generation: u64,
     ) {
+        // Before the cache or the OS trusts it.
+        if !large_header_geometry_ok(base, header) {
+            fatal(b"large: corrupted block header (geometry) on free\n");
+        }
         #[cfg(feature = "alloc-decommit")]
         {
             // Decay ticks on every Large free; the pool shares the cadence.

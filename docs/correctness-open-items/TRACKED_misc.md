@@ -123,7 +123,7 @@ split the same day.)
 
     > **Current state**
     > - **Status:** OPEN — tracked; queued as round-6 task R6-T57 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** two source files sit at 997 and 984 lines against the repo's ~1000-line threshold, overall comment density measures 57%, and public rustdoc carries 2159 task-history tags — the same prose-outweighs-code class as item 154, here quantified at round-6 snapshot `132ab85b`.
+    > - **Current:** at the 2026-12-25 check the largest source files under the limit have 999, 995, 990 and 981 lines (round-6 snapshot: 997 and 984), overall comment density measures 57%, and public rustdoc carries 2159 task-history tags — the same prose-outweighs-code class as item 154, here quantified at round-6 snapshot `132ab85b`.
     > - **Next trigger:** R6-T57 in the round-6 queue; close via that task's census-driven trim/split decisions.
     > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-4/18; task R6-T57.
 
@@ -159,8 +159,8 @@ split the same day.)
 
     > **Current state**
     > - **Status:** OPEN — tracked; queued as round-6 tasks R6-T20 and R6-T46 (docs/agent_reviews_round6/SUMMARY.md).
-    > - **Current:** the hand copies of `medium_promotion_reachable` are gone (2026-12-24: one macro, `medium_promotion_reachable!`). Several function signatures are parameterized by feature cfg behind dense ladders, and the experimental R18/R19 cfgs sit in the hot path.
-    > - **Next trigger:** task #617 (cfg ladders) and task #616 (closed experiments).
+    > - **Current:** the hand copies of `medium_promotion_reachable` are gone (2026-12-24: one macro, `medium_promotion_reachable!`). Several function signatures are parameterized by feature cfg behind dense ladders, and the experimental R18/R19 cfgs are removed (`1105d5a12`).
+    > - **Next trigger:** task #617 (cfg ladders).
     > - **Evidence:** `docs/agent_reviews_round6/code_quality_review.md` R6-CQ-22/23/24; tasks R6-T20/T46.
 
 277. **[T] `scripts/classify-tests.mjs` does not recognise process-global state that blocks merging test targets into one process.** (Filed 2026-11-15; origin: pilot P0.2, `docs/perf/P0_2_TEST_MERGE_PILOT.md` — the file lands in main with the pilot PR and is not in this tree; this card asserts NO verdict.)

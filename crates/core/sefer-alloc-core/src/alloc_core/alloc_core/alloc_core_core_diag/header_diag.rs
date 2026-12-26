@@ -33,7 +33,7 @@ impl AllocCore {
         let base = self.table.canonical_base_of(os::segment_base_of_ptr(ptr))?;
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the mapping stays live through this read (`SegmentHeader::read_at` # Safety).
         let header = unsafe { crate::alloc_core::segment_header::SegmentHeader::read_at(base) };
-        if header.kind != SegmentKind::Large {
+        if header.kind() != SegmentKind::Large {
             return None;
         }
         Some((

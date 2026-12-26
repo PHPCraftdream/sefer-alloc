@@ -57,16 +57,7 @@ fn directory_rebuilds_after_cold_trim_without_growth() {
     let max_allocs = (threshold as usize + 5) * 20;
     for _ in 0..max_allocs {
         let p = core.alloc(layout);
-        if p.is_null() {
-            // OOM in a constrained environment — clean up and skip.
-            eprintln!("OOM during phase-A fill in constrained environment — skipping");
-            for &q in &ptrs {
-                // SAFETY (R6-MS-1/2): q from a prior matching alloc above,
-                // live, freed exactly once.
-                unsafe { core.dealloc(q, layout) };
-            }
-            return;
-        }
+        assert!(!p.is_null(), "alloc returned null during the phase-A fill");
         ptrs.push(p);
         if core.dbg_table_count() > threshold {
             break;

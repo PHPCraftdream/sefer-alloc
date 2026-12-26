@@ -1,0 +1,43 @@
+# fork run 51756740524, tag measured/p691; python3 -I docs/perf/p691/diff.py base head, no-LTO; columns: delta base head file:function
+== multiseg_cold_256k
+total base 57192 head 62915 delta +5723
+   +1634       16     1650  hash.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+   +1230      486     1716  flush_lookup_diag.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+    +788      730     1518  mod.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+    +648      210      858  lookup_diag.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+    +582      210      792  lookup_diag.rs:sefer_segment::support::lookup_diag_impl::active
+    +446      280      726  segment_table_impl.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+    +388      140      528  mod.rs:sefer_segment::support::lookup_diag_impl::active
+    -379      946      567  dealloc_fast.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+    +340        0      340  hash.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+    +264        6      270  const_ptr.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+    +194       70      264  local.rs:sefer_segment::support::lookup_diag_impl::active
+    -132      264      132  lib.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+     -99       99        0  dealloc_fast.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     +66     5562     5628  alloc_core_small_magazine.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal
+     +65      323      388  perf_gate_iai.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+     -63       63        0  mod.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+     -59       59        0  dealloc_fast.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+     -51       51        0  hash.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     -35       35        0  hash.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+     -15       15        0  live_tag.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     -15       15        0  mod.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     -12       12        0  atomic.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     -12       12        0  lookup_diag.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+     -10       10        0  live_tag.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+     +10      126      136  uint_macros.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+      -8        8        0  atomic.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+      -8        8        0  tcache.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      -7        7        0  uint_macros.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+      -6        6        0  ???:0x0000000005015710
+      -6        6        0  flush_lookup_diag.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      -6        6        0  uint_macros.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      +6        0        6  ???:0x0000000005013710
+      +5       63       68  atomic.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k
+      -4       48       44  hash.rs:<sefer_segment::segment::segment_table::segment_table_impl::SegmentTable>::register_payload
+      -4        4        0  mut_ptr.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_second_chance
+      -3      123      120  bootstrap.rs:sefer_alloc_core::alloc_core::alloc_core::bootstrap::primordial
+      -3        3        0  local.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      -3        3        0  mut_ptr.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      -3        3        0  option.rs:sefer_registry::registry::heap_core::free::dealloc_fast::lane_bank_chance
+      -2        2        0  ???:0x0000000005015430

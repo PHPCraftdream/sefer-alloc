@@ -469,6 +469,8 @@ impl SeferAlloc {
             foreign_or_unroutable_frees:
                 sefer_alloc_core::alloc_core::AllocCore::foreign_or_unroutable_frees(),
 
+            rejected_frees: sefer_alloc_core::alloc_core::AllocCore::rejected_frees(),
+
             #[cfg(feature = "alloc-decommit")]
             config_conflicts: registry::config_conflicts_total(),
             #[cfg(not(feature = "alloc-decommit"))]

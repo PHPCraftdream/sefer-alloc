@@ -56,6 +56,9 @@ pub(in super::super) struct EntryHandle {
 }
 
 impl EntryHandle {
+    pub(in super::super) fn payload(&self) -> usize {
+        self.entry().payload
+    }
     #[allow(clippy::too_many_arguments)]
     fn new(
         root: *mut u8,

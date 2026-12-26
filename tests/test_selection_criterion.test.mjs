@@ -766,7 +766,8 @@ test('offline report is byte-for-byte deterministic and passes --check', (t) => 
   const script = fileURLToPath(new URL('../scripts/test-selection-criterion.mjs', import.meta.url));
   const invoke = (mode, expectedStatus = 0) => {
     const result = spawnSync(process.execPath, [script, mode, '--inputs', inputsDir, '--report-path', reportPath], {
-      cwd: dir, env: { ...process.env, PATH: '', Path: '' }, timeout: 10_000,
+      // The timeout only guards a hang: under load the script runs many times slower.
+      cwd: dir, env: { ...process.env, PATH: '', Path: '' }, timeout: 60_000,
     });
     assert.ifError(result.error);
     assert.equal(result.status, expectedStatus, `${result.stdout}\n${result.stderr}`);
