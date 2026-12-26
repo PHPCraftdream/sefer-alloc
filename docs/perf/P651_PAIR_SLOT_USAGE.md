@@ -40,14 +40,53 @@ evidence, void rules (the ones below).
 | `target_bound` | upper bound the target must reach; required for `opt-in` | 1.00 |
 | `others_bound` | limit for every other scenario (`runtime`) | 1.015 |
 | `memory` | `guard`: a memory breach is NO-GO; `reported`: listed only | `guard` |
-| `max_runs` | counted dispatches, in order of run id | 2 |
+| `max_runs` | counted dispatches, in order of run id | 2 (legacy); 1 (seeded) |
+| `seeds` | workload seeds 1..999999, distinct ascending, count divides 8, no two colliding under the judge fold `seed bitwise-or 1` (`Rng(seed \| 1)`, `examples/g1_wild_judge/enabled.rs:277` — e.g. 2 and 3 are the SAME workload and are refused together; noncolliding evens are allowed); with `cpu_classes`, switches to the seeded series rules below; a prereg that omits `seeds` is a LEGACY prereg (the workflow dispatch default is the odd set, but a legacy prereg stays legacy) | none for the prereg (dispatch default 1,3,5,7,9,11,13,15) |
+| `cpu_classes` | exact CPU-class strings judged (normalized `cpu_model`, case preserved); required together with `seeds`, nonempty, distinct | none (legacy) |
+
+Two prereg shapes exist (task #659):
+
+- **Legacy (no `seeds`):** everything below under "Default rules" — pooled
+  over all valid jobs of all CPU classes, `max_runs` 2. Unchanged.
+- **Seeded series (`seeds` + `cpu_classes`, CURRENT for new series):** see
+  "Seeded series rules". A legacy prereg may not judge seeded jobs and a
+  seeded prereg requires the jobs' seeds to match its own; the two shapes
+  never mix.
 
 Preregister full commit ids and dispatch with them: a branch such as `main`
 moves between batches, and jobs on another commit are void. `base` is the commit
 the change is built on (`git merge-base main <head>`), so that only the change
 differs.
 
-## Default rules
+## Seeded series rules (current; `seeds` + `cpu_classes` in the prereg)
+
+- Exactly one run (`max_runs` defaults to 1 and must be 1); a job whose
+  seeds differ from the preregistered ones is void, and jobs of different
+  seeds than the first valid job are void.
+- Each arm runs every seed equally often in every round (blocks rotated by
+  round), so a (round, seed) cell pairs the arms on identical work; the
+  published ratio is the geometric mean of the within-round cell ratios
+  across seeds, then a 95 % t interval over the 12 per-round values; each
+  seed also gets its own interval and its own control gate:
+  base_again/base point in [0.985, 1.015] inclusive. With seeds, a
+  scenario's anchor holds only when every seed's gate passes (tighter than
+  the legacy job window 0.94..1.06).
+- Verdict per preregistered `cpu_classes` entry, exactly like the legacy
+  rule but with memory only reported there: NO-GO on a point above the
+  bound, UNDECIDED below 3 anchor-valid jobs or a CI above the bound, else
+  GO; a preregistered class with no valid job is UNDECIDED. The memory
+  guard is applied once across all classes (a breach is an immediate
+  NO-GO). Any class NO-GO → NO-GO, else any UNDECIDED → UNDECIDED, GO only
+  when every preregistered class passes. All class outcomes are printed
+  even after the word is fixed; the all-classes pool is descriptive only.
+  Non-preregistered classes are descriptive TIMING only and are still
+  included in the memory guard. A deterministic holdout (a scenario the
+  judge runs on identical work for every seed) is allowed; its per-seed
+  TIMINGS may still vary — only the work is identical.
+
+Example prereg and dispatch: `docs/perf/T659_PAIRED_SERIES_PREREG.md`.
+
+## Default rules (LEGACY: preregs without `seeds`)
 
 All ratios are pooled over the valid jobs of all CPU classes (geometric mean of
 job ratios, 95 % t interval over jobs). Per-class tables are printed; read them
@@ -103,6 +142,12 @@ then lacks its evidence.
 The workflow must be on the default branch before `gh workflow run` can see it,
 and both commits must be pushed to that repository. `<base>` and `<head>` are
 full commit ids.
+
+The examples below are LEGACY preregs (no `seeds`), kept for their shape
+only — NOT current for a new series; a new series follows
+`docs/perf/T659_PAIRED_SERIES_PREREG.md` (adds `-f seeds=...` and a seeded
+`prereg.json`, one run).
+
 Outlined cold path (two commits):
 
 ```sh

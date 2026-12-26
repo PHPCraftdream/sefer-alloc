@@ -138,7 +138,8 @@ split the same day.)
     - **EXECUTED by task #2119 (2026-10-05):** остаточный долг выше закрыт — legacy-поверхность удалена целиком (`HeapRegistry::claim`, `claim_with_config`, `unsafe fn recycle`, `HeapLease::into_raw`, `lease_into_raw`, inline `mod legacy_semantics`); `unsafe fn` в `src/registry/heap_registry` больше нет. Внешних вызовов не было (grep-подтверждение); unit-тесты legacy-семантики (null/double `recycle` = no-op) удалены вместе с семантикой: `HeapLease` освобождает слот ровно один раз (Drop по значению), null/двойной recycle невыразимы. README «Where unsafe lives» (строка `claim.rs`) обновлён соответственно.
     - **Evidence:** `docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md` (Ph4c receipt), task #2107; README «Where unsafe lives (the complete list)», строка `src/registry/heap_registry/claim.rs`.
 
-166. **CLOSED** (2026-12-24, task #613): R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero. The producer drops it only with `misuse-checks` or debug assertions (`tests/r6_u21_foreign_free_interior_granule.rs`); plain `production` publishes the record and the owner aborts when it meets it. Documented in README "Honest limitations"; whether the owner side should drop instead of abort is an open owner decision. Full card in RESOLVED.md.
+166. **[T → CLOSED] R12-01 residual — foreign frees of interior pointers into issued uniform-class blocks.** (Closed task #656, 2026-12-26.) Full closure card in `docs/correctness-open-items/RESOLVED.md`.
+
 
 201. **[T] Production does not validate Small free-list links (`next`); only `hardened` does.**
 
@@ -146,6 +147,12 @@ split the same day.)
     - **Current-number-or-verdict:** under `hardened` a bad head or continuation, a self-link, a cycle back to the head or a Floyd-detected cycle aborts the process with a one-line stderr diagnostic (`aa94ca1e`). `production` checks less (2026-12-24): `continuation_offset_or_fatal` ends the process when a continuation leaves its segment; a wrong address inside the segment, a self-link or a cycle is still followed (item 247 on the checks without a flag). Estimated cost of validating every free-list block in production: +3…6 Ir per block taken from a free list (estimate from code reading, never measured). Detected corruption is classified as fatal by the failure policy (`src/global/sefer_alloc/mod.rs`, "Failure policy"); not detecting it is the open part.
     - **Next trigger:** an owner request for production-level corruption detection, or an exploit-class report that needs it. Then: pre-registered A/B on `HeapCore` alloc paths with a path-activation oracle (free-list pops versus virgin carves), per the perf-gate rules in `CLAUDE.md`.
     - **Evidence:** `docs/reviews/2026-10-11-owner-questions-decisions-ox.md` question 10; `docs/reviews/2026-10-11-solution-research-hardened-policy-sec03.md`; `tests/regression_freelist_next_validation.rs`.
+
+    - **#655 (added 2026-12-26): Linux guard zones under `hardened` — designed, priced, recommended NO-GO now.** Design and analysis in `docs/plans/2026-12-26-linux-guard-zones.md` (Linux 4K, Small only; page 512 excluded from all run/bump/reuse/commit paths, `PROT_NONE` before publication, fail closed, never re-enabled; +2 VMA per retained guard; 30 fresh AB/BA process pairs with median paired B/A ≤ 1.02 and RSS/VA/VMA thresholds preregistered if ever reconsidered).
+      - **Status:** TRACKED — design complete, NO-GO recommended (2026-12-26, design-only round); no code, no runs.
+      - **Current-number-or-verdict:** uniform forward one-page crossings over all adjacent payload page boundaries `H→H+1` … `1022→1023` give guard coverage `1/(1023−H)` ≤ `1/512` ≈ 0.1954 % for `H < 512` (a crossing coverage fraction, not an incident probability), far below the proposed 5 % (one in twenty) minimum.
+      - **Next trigger:** Coordinator review of the recommendation; reconsider implementation only for a redesign meeting the coverage and cost gates.
+      - **Evidence:** `docs/plans/2026-12-26-linux-guard-zones.md` §6–§7; `crates/core/sefer-segment/src/segment/segment_header/segment_header_impl/segment_header_impl.rs:145-147`; `docs/plans/2026-12-25-audit-findings-plan.md` line 91.
 
 202. **[T] Abort sites older than the failure policy carry no diagnostic line and no counter.**
 

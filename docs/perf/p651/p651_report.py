@@ -13,6 +13,9 @@ PREREG_DEFAULT = {'note': None, 'kind': 'runtime', 'os': None, 'target': [],
                   'target_ratio': 'head/base', 'target_bound': 1.00,
                   'others_bound': 1.015, 'memory': 'guard', 'max_runs': 2,
                   'class_warnings': False}
+# O-8/O-9 fix (task #659): a prereg over seeded jobs must also name the exact
+# workload seeds and the CPU classes it is judged on; one run only.
+NEW_PREREG_KEYS = frozenset(('seeds', 'cpu_classes'))
 # record counters that only say how long something took
 TIMING_KEYS = re.compile(r'(_ns|_ms|ns_per_op|_rss|_kib)(_raw)?$|^faults$')
 
@@ -58,10 +61,26 @@ def load_prereg(B, results):
     if not path.is_file():
         return None
     given = json.loads(path.read_text(encoding='utf-8'))
-    unknown = set(given) - set(PREREG_DEFAULT)
+    unknown = set(given) - set(PREREG_DEFAULT) - set(NEW_PREREG_KEYS)
     if unknown:
         raise B.Invalid('unknown prereg keys: %s' % ', '.join(sorted(unknown)))
     pre = dict(PREREG_DEFAULT, **given)
+    if NEW_PREREG_KEYS & set(given):
+        if not NEW_PREREG_KEYS <= set(given):
+            raise B.Invalid('prereg.json: a seeded prereg needs seeds and '
+                            'cpu_classes together')
+        pre['seeds'] = B.spec_seeds(pre['seeds'])
+        classes = pre['cpu_classes']
+        if not isinstance(classes, list) or not classes or any(
+                type(x) is not str or not x or x != x.strip() for x in classes) \
+                or len(set(classes)) != len(classes):
+            raise B.Invalid('prereg.json: cpu_classes must be a nonempty list '
+                            'of distinct nonempty exact class strings')
+        if 'max_runs' not in given:
+            pre['max_runs'] = 1
+        if type(pre['max_runs']) is not int or pre['max_runs'] != 1:
+            raise B.Invalid('prereg.json: a seeded prereg counts exactly one '
+                            'run; max_runs must be 1 (the seeded default)')
     if pre['kind'] not in ('runtime', 'opt-in') \
             or pre['memory'] not in ('guard', 'reported') \
             or pre['target_ratio'] not in ('head/base', 'head/mi') \
@@ -142,6 +161,16 @@ def load_package(B, results):
                     raise B.Void('beyond the preregistered number of runs')
                 j = B.load_job(d)
                 key = {k: j['spec'][k] for k in B.SPEC_SERIES}
+                key['seeds'] = j['spec'].get('seeds')
+                seeds = B.spec_seeds(j['spec']['seeds']) \
+                    if 'seeds' in j['spec'] else None
+                if pre and 'seeds' in pre:
+                    if seeds is None:
+                        raise B.Void('the preregistered workload seeds are '
+                                     'missing')
+                    if seeds != pre['seeds']:
+                        raise B.Void('not the preregistered workload seeds: %s'
+                                     % seeds)
                 if pre and key['os'] != pre['os']:
                     raise B.Void('not the preregistered system')
                 if reference and key != reference:
@@ -156,6 +185,9 @@ def load_package(B, results):
                 jobs.append(j)
             except (B.Void, B.Invalid) as e:
                 voids.append('%s: %s' % (label, e))
+    if pre and 'seeds' not in pre and any(
+            'seeds' in j['spec'] for j in jobs):
+        raise B.Invalid('a prereg without seeds cannot judge seeded jobs')
     have = {k[0] for k, _n, _d in packed}
     return {'jobs': jobs, 'voids': voids, 'prereg': pre, 'note': note,
             'spec': jobs[0]['spec'] if jobs else None,
@@ -208,9 +240,48 @@ def class_warnings(B, pkg):
     return out
 
 
+def seed_verdict(B, pkg):
+    """(word, reasons) for a seeded prereg: the existing rule applied to each
+    preregistered CPU class separately, with the memory rule only reported
+    there; the memory guard is applied once across all classes. Any NO-GO
+    dominates, GO only when every class passes; every class outcome is printed
+    even when the overall word is already fixed. Breach lines belong to the
+    global guard and are never repeated per class."""
+    pre, jobs, spec = pkg['prereg'], pkg['jobs'], pkg['spec']
+    one = {k: v for k, v in pre.items() if k != 'seeds'}
+    one['memory'] = 'reported'
+    out, bad, open_ = [], [], []
+    for c in pre['cpu_classes']:
+        word, why = verdict(B, {'prereg': one, 'spec': spec,
+                                'jobs': [j for j in jobs if j['cls'] == c]})
+        why = [r for r in why if not r.startswith('memory rule broken')]
+        lines = ['%s: %s' % (c, word)] \
+            + ['%s: %s' % (c, r) for r in why]
+        out += lines
+        if word == 'NO-GO':
+            bad += lines
+        elif word == 'UNDECIDED':
+            open_ += lines
+    # breaches of every valid job, required classes or not, listed once per
+    # scenario in every outcome; under `guard` they decide, under
+    # `reported` they never change the timing word
+    breach = ['memory rule broken in %s (all classes)' % s
+              for s in (spec['scenarios'] if jobs else [])
+              if any(j['direct'][s]['breach'] for j in jobs)]
+    if pre['memory'] == 'guard' and breach:
+        return 'NO-GO', breach + out
+    if bad:
+        return 'NO-GO', breach + out
+    if open_:
+        return 'UNDECIDED', breach + out
+    return 'GO', breach + out
+
+
 def verdict(B, pkg):
     """(word, reasons) by the preregistered rule."""
     pre, jobs = pkg['prereg'], pkg['jobs']
+    if pre and 'seeds' in pre:
+        return seed_verdict(B, pkg)
     if not jobs:
         return 'UNDECIDED', ['no valid job']
     names = pkg['spec']['scenarios']
@@ -264,6 +335,25 @@ def class_report(B, title, jobs, spec):
         out.append('| %s | %s | %s |' % (s, per, ' | '.join(
             _pooled(B, jobs, s, p) for p in
             ('head/base', 'head/mi', 'base/mi', 'base_again/base'))))
+    seeds = B.spec_seeds(spec['seeds']) if spec.get('seeds') else None
+    if seeds:
+        out += ['', 'Per-seed head/base, pooled over the jobs above (equal '
+                'weight per seed, only jobs whose own control passed); the '
+                'control is the base_again/base point in [%.3f, %.3f], '
+                'inclusive per seed.' % B.SEED_CONTROL_WINDOW, '',
+                '| scenario | seed | head/base pooled | control ok |',
+                '|---|---|---|---|']
+        for s in names:
+            for seed in map(str, seeds):
+                ok_jobs = [j for j in jobs
+                           if j['direct'][s]['seed_anchor_ok'][seed]]
+                pts = [j['direct'][s]['per_seed'][seed]['head/base'][0]
+                       for j in ok_jobs]
+                cell = '-' if not pts else \
+                    (B.P._ci(B.T.geom_ci(pts)) if len(pts) > 1
+                     else '%.4f (1 job)' % pts[0])
+                out.append('| %s | %s | %s | %d/%d |' % (
+                    s, seed, cell, len(ok_jobs), len(jobs)))
     mib = B.T.MIB
     windows = spec['os'] == 'windows'
     columns = [('peak working set, MiB' if windows else 'peak RSS, MiB',
@@ -307,24 +397,34 @@ def _flat(value, prefix=''):
 
 
 def activation(jobs):
-    """Counters of the untimed `internals` builds that differ, first valid job."""
+    """Counters of the untimed `internals` builds that differ, first valid job;
+    per workload seed when the diag rows carry one (a row is one (build,
+    scenario, seed) cell, never overwritten)."""
+    first = jobs[0]
+    seeds = first['spec'].get('seeds') or None
+    per_seed = bool(seeds)
+    cells = {(r['build'], r['scenario'], r.get('seed')): r
+             for r in first['diag']}
     out = ['## Activation evidence: untimed `internals` builds, one run each, '
            'first valid job', '',
-           '| scenario | counter | base | head |', '|---|---|---|---|']
-    rows = {(r['build'], r['scenario']): r for r in jobs[0]['diag']}
-    for s in jobs[0]['spec']['scenarios']:
-        a, b = rows.get(('A', s), {}), rows.get(('B', s), {})
-        if not a.get('record') or not b.get('record'):
-            out.append('| %s | (no record) | %s | %s |' % (
-                s, *(str(x.get('error', 'ok')).splitlines()[0].replace('|', '/')
-                     for x in (a, b))))
-            continue
-        x, y = _flat(a['record']), _flat(b['record'])
-        diff = [k for k in sorted(set(x) | set(y))
-                if x.get(k) != y.get(k)
-                and not TIMING_KEYS.search(k.split('.')[-1])]
-        out += ['| %s | %s | %s | %s |' % (s, k, x.get(k, '-'), y.get(k, '-'))
-                for k in diff] or ['| %s | (no counter differs) | | |' % s]
+           '| scenario | seed | counter | base | head |' if per_seed
+           else '| scenario | counter | base | head |',
+           '|' + '---|' * (5 if per_seed else 4)]
+    for s in first['spec']['scenarios']:
+        for seed in (seeds if per_seed else [None]):
+            a, b = cells.get(('A', s, seed), {}), cells.get(('B', s, seed), {})
+            lead = ('| %s | %s |' % (s, seed) if per_seed else '| %s |' % s)
+            if not a.get('record') or not b.get('record'):
+                errs = tuple(str(x.get('error', 'ok')).splitlines()[0]
+                             .replace('|', '/') for x in (a, b))
+                out.append(lead + ' (no record) | %s | %s |' % errs)
+                continue
+            x, y = _flat(a['record']), _flat(b['record'])
+            diff = [k for k in sorted(set(x) | set(y))
+                    if x.get(k) != y.get(k)
+                    and not TIMING_KEYS.search(k.split('.')[-1])]
+            out += [lead + ' %s | %s | %s |' % (k, x.get(k, '-'), y.get(k, '-'))
+                    for k in diff] or [lead + ' (no counter differs) | | |']
     return out + ['']
 
 
@@ -347,19 +447,33 @@ def render(B, pkg):
     pre = pkg['prereg']
     if pre:
         word, why = verdict(B, pkg)
-        out += ['## Verdict: ' + word, '',
-                'Rule: kind %s, target %s (%s at most %.3f), others %.3f, '
-                'memory %s, all valid jobs of all CPU classes.' % (
-                    pre['kind'], ', '.join(pre['target']) or 'none',
-                    pre['target_ratio'], pre['target_bound'],
-                    pre['others_bound'], pre['memory']), '']
+        rule = \
+            ('Rule: kind %s, seeds %s, per-seed control base_again/base point '
+             'in [%.3f, %.3f] inclusive, target %s (%s at most %.3f), others '
+             '%.3f, memory %s, one run, judged per preregistered CPU class: '
+             '%s. Pooling all classes is descriptive only.' % (
+                 pre['kind'], ' '.join(map(str, pre['seeds'])),
+                 B.SEED_CONTROL_WINDOW[0], B.SEED_CONTROL_WINDOW[1],
+                 ', '.join(pre['target']) or 'none', pre['target_ratio'],
+                 pre['target_bound'], pre['others_bound'], pre['memory'],
+                 ', '.join(pre['cpu_classes']))) \
+            if 'seeds' in pre else \
+            ('Rule: kind %s, target %s (%s at most %.3f), others %.3f, '
+             'memory %s, all valid jobs of all CPU classes.' % (
+                 pre['kind'], ', '.join(pre['target']) or 'none',
+                 pre['target_ratio'], pre['target_bound'],
+                 pre['others_bound'], pre['memory']))
+        out += ['## Verdict: ' + word, '', rule, '']
         out += ['- ' + w for w in why] + ([''] if why else [])
         warnings = class_warnings(B, pkg) \
             if pre['class_warnings'] and spec else []
         out += warnings + ([''] if warnings else [])
     jobs = pkg['jobs']
     if jobs:
-        out += class_report(B, 'All CPU classes', jobs, spec)
+        all_title = 'All CPU classes'
+        if pre and 'seeds' in pre:
+            all_title += ' (descriptive pooling; the verdict is per CPU class)'
+        out += class_report(B, all_title, jobs, spec)
         for c in sorted({j['cls'] for j in jobs}):
             out += class_report(B, c, [j for j in jobs if j['cls'] == c], spec)
         out += activation(jobs)

@@ -1118,6 +1118,15 @@ arithmetic and atomics; `sefer-region` delegates generational storage to
 owns checking-build macros and an atomic shadow table; and `proc-probe` is a
 safe protocol and re-export layer over `proc-memstat`.
 
+The tables inventory attributes, not every caller trusted with raw memory.
+Two callers use `sefer-alloc-core`'s safe `Node` wrappers without an allow:
+[`free_group.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs)
+reads and writes free-list metadata in freed blocks, and
+[`platform/numa.rs`](crates/core/sefer-alloc-core/src/alloc_core/platform/numa.rs)
+uses `Node::offset` to derive a root within a reservation. Audit their bounds
+and access rights along with the wrappers, which call `RootNode` across the
+crate boundary.
+
 #### Tier 1 — module-level seams
 
 | File | Sites | Audit notes |
@@ -1167,7 +1176,7 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 6 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
 | [`src/global/sefer_alloc/core.rs`](src/global/sefer_alloc/core.rs) | 1 | `current_retention_limits` (task #665): one scoped `unsafe` deref of this thread's bound `HeapCore` under the `current_for_trim` contract, read-only. |
-| [`src/global/sefer_alloc/current_heap_diag.rs`](src/global/sefer_alloc/current_heap_diag.rs) | 3 | TEST-ONLY `dbg_current_peak_retention` (`peak-retention`), `dbg_current_dense_large_gate` (`dense-large-huge`) and `dbg_current_large_region` (`large-region`), all also `bench-internals` + `internals` gated: one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
+| [`src/global/sefer_alloc/current_heap_diag.rs`](src/global/sefer_alloc/current_heap_diag.rs) | 4 | TEST-ONLY `dbg_current_peak_retention` (`peak-retention`), `dbg_current_dense_large_gate` (`dense-large-huge`), `dbg_current_large_region` (`large-region`) and `dbg_current_ingress_keep_passes` (task #669), all also `bench-internals` + `internals` gated: one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
 | [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 17 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers, plus the P0-3 cache-mode diagnostic accessor `dbg_current_large_cache_mode` (call-site block into `dbg_large_cache_mode`, mirroring `dbg_current_large_cache_runtime_config`). |
 | [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved this item out of tier 1; the file's tier-1 row is the `pthread_dtor` module. |
 | [`src/alloc_core/public_alloc_core.rs`](src/alloc_core/public_alloc_core.rs) | 2 | The root `AllocCore` without `internals`: its `dealloc` / `realloc` `unsafe fn` pair, forwarding the caller-pointer contract to the engine. |
@@ -2002,10 +2011,10 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **596 integration test files**
+needs its acceptance run. The present tree contains **601 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
-**109 example binaries**, **31 benches**, and **29 root Loom models**
+**111 example binaries**, **31 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **5 libFuzzer targets** in `fuzz/`
 (`region_ops`, `global_alloc_ops`, `heap_core_ops`).
@@ -2014,8 +2023,8 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (596 files) |
-| Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (109 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (601 files) |
+| Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (111 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (31 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
 | `loom` | Bounded protocol interleavings; see `scripts/loom.mjs` for selected configurations | **Root (29 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`, `tests/loom_class_run_records.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |

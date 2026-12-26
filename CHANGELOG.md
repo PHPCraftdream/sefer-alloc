@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### `large-region` under address-space limits, task #657 (2026-12-26)
+
+- [test] `tests/large_region_address_limit.rs`: a refused region mapping falls back to per-block mappings, and a 64 MiB region is served under the same limit. The documentation of `region_bytes` says so and names the `mlockall` case. Demand-sized mappings were tried and not adopted.
+
 ### Windows reservation startup and Linux thread cleanup, task #663 (2026-12-26)
 
 - [fix] Windows 64 KiB reservations use a cached `VirtualAlloc2` address resolved at CRT startup. Earlier reservations use plain pages.
@@ -35,6 +39,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Remote bitmap owner drops detached records with no class, task #656 (2026-12-26)
 
 - [fix] The owner now drops detached records with a zero class and continues processing valid records. Nonzero out-of-range class encodings remain fatal; the producer-side early check is unchanged.
+### Enforce unsafe boundaries and clarify memory ownership, task #676 (2026-12-26)
+
+- [fix] `sefer-platform` now denies `unsafe_code` outside its explicit seams (N2). The inventory check requires a crate-level deny wherever source modules opt out.
+- [lint] The root and core crates deny `unsafe_op_in_unsafe_fn`, requiring explicit blocks for unsafe operations inside unsafe functions.
+- [docs] Distinguish the `Node` raw-memory call inventory from the lint exceptions and document what happens when registry clients swap two `HeapCore` values.
 
 ### malloc-bench-rs: one allocator instance per run, task #675 (2026-12-25)
 

@@ -126,6 +126,12 @@ def inputs():
     for f in ('', '-Zx', 'a;b', 'a/b', '$(x)', 'production internals', 'a\nb'):
         refused(B.check_features, f)
     need(B.check_scenarios('') == list(B.SCENARIOS), 'default scenarios')
+    need('large_handoff' not in B.SCENARIOS
+         and B.check_scenarios('') != ['large_handoff'],
+         'large_handoff not a default scenario')
+    need(B.check_scenarios('large_handoff') == ['large_handoff'], 'opt-in')
+    need(B.check_scenarios('large_handoff,wild')
+         == ['wild', 'large_handoff'], 'opt-in order')
     need(B.check_scenarios('large_dense,wild') == ['wild', 'large_dense'], 'order')
     refused(B.check_scenarios, 'wild wild')
     refused(B.check_scenarios, 'vec;rm')
@@ -250,5 +256,8 @@ def run():
         plan_in_a_repo(td)
         jobs_and_voids(td)
         digests(td)
+        S = _load('p651_st_series',
+                  HERE.parents[2] / 'tests' / 'p651_series.py')
+        S.run({'B': B, 'R': R, 'need': need, 'refused': refused, 'td': td})
     print('p651 selftest: PASS (%d checks)' % CHECKS[0])
     return 0
