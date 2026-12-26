@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Unreleased
 
+### Changed
+
+- `reserve_preferred_on_node`: after `mbind` fails with `EPERM` or `ENOSYS`, later calls return that error without reserving.
+
 ### Fixed
 
 - `mock` (`--cfg numa_shim_mock` only): the call log is fixed inline

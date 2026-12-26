@@ -100,6 +100,13 @@ Models request-scoped allocators and scripting-engine GC cycles.
 ~97% of allocations are 16–512 bytes; ~3% are 512 bytes – 8 KiB. Aligned to
 8 bytes.
 
+## One allocator instance per run
+
+The factory passed to `run`, `sweep` or `run_report` is called once per run
+(`sweep`: once per thread count), and all workers share that instance. The
+allocator must therefore be `Sync`. A block freed on another thread is freed
+by the instance that allocated it, so per-instance state is supported.
+
 ## Safety
 
 The harness calls `GlobalAlloc::alloc`/`dealloc` directly and upholds the

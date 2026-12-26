@@ -17,7 +17,7 @@ pub fn thp_madvise_mode() -> bool {
 }
 
 /// Raw `open`/`read`/`close`: nothing here can call the global allocator.
-#[cfg(all(target_os = "linux"))]
+#[cfg(all(target_os = "linux", not(miri)))]
 fn read_is_madvise(path: &[u8]) -> bool {
     use core::ffi::{c_char, c_int, c_void};
     #[cfg(any(target_arch = "sparc", target_arch = "sparc64"))]

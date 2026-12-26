@@ -127,6 +127,7 @@ pub unsafe fn decommit_lazy(base: *mut u8, start: usize, end: usize) {
     // length of `MADV_DONTNEED` up and would discard bytes outside the range.
     #[cfg(all(
         not(aligned_vmem_mock),
+        not(miri),
         any(target_os = "linux", target_os = "android")
     ))]
     if matches!(&outcome, Err(e) if e.os_code() == Some(EINVAL))
@@ -143,11 +144,13 @@ pub unsafe fn decommit_lazy(base: *mut u8, start: usize, end: usize) {
 
 #[cfg(all(
     not(aligned_vmem_mock),
+    not(miri),
     any(target_os = "linux", target_os = "android")
 ))]
 const EINVAL: u32 = 22;
 #[cfg(all(
     not(aligned_vmem_mock),
+    not(miri),
     any(target_os = "linux", target_os = "android")
 ))]
 const HUGE_2MB: usize = 2 << 20;
@@ -161,6 +164,7 @@ const HUGE_2MB: usize = 2 << 20;
 unsafe fn lazy_advise(base: *mut u8, start: usize, end: usize) -> Result<(), VmemError> {
     #[cfg(all(
         feature = "fault-injection",
+        not(miri),
         any(target_os = "linux", target_os = "android")
     ))]
     if crate::fault_injection::should_refuse_lazy_advice() {

@@ -8,6 +8,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- `decommit_lazy` on Linux/Android: a refusal with `EINVAL` (no `MADV_FREE` before 4.5) is followed by one `MADV_DONTNEED` (with `huge-pages`, for 2 MiB-aligned ranges only). Test hook: `arm_fail_next_lazy_advice`.
+- `windows-64k-pages`: quota and system-resource errors (1450-1454, 1816) no longer switch the 64 KiB path off for the process. Test hook: `arm_refuse_64k_pages_with_error`.
+- `thp_madvise_mode` reads the mode with raw `open`/`read`/`close`.
+- Documentation: `SIGBUS` after decommit of a hugetlb range; the Windows probe path; `MEM_RESET`.
+- `mmap`'s offset argument was declared 32-bit on `ohos`, riscv32 glibc, x32 and AArch64 ILP32 Linux, where the C library takes 64 bits; on OpenHarmony/ARM this can make every reservation fail with `EINVAL` (derived from the ABI, not run there).
 - Checked release validation now matches the release/raw-adoption geometry contract without reserve's `len + align` bound. Release fault-hook state uses the existing mutex pattern, and a separate backend-result surrogate covers error classification without claiming a kernel refusal.
 
 ### Added

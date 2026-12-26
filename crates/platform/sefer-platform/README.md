@@ -36,6 +36,8 @@ forwards each of them. Gates only select which moved items compile.
 ```text
 alloc-decommit            empty toggle
 numa-aware                empty toggle
+windows-64k-pages         enables aligned-vmem/windows-64k-pages
+windows-large-spans       empty toggle
 exact-span-large          empty toggle
 large-reserved-capacity   enables aligned-vmem/lazy-commit
 primordial-lazy-commit    enables aligned-vmem/lazy-commit
@@ -54,7 +56,7 @@ There are no default features.
   commit, decommit, recommit).
 - `src/process_exit.rs` — `kernel32` FFI (`GetModuleHandleW`, `GetProcAddress`)
   and the call through the resolved function pointer.
-- `src/fatal.rs` — no `unsafe`.
+- `src/fatal.rs` — the write to the raw stderr descriptor.
 - `src/exit_lock_giveups.rs` / `src/record_exit_lock_giveup.rs` /
   `src/dbg_exit_lock_giveups.rs` — no `unsafe` (relaxed RMWs on the
   give-up counter).

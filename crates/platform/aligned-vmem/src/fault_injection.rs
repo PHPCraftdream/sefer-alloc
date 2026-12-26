@@ -322,6 +322,7 @@ pub fn arm_refuse_64k_pages_with_error(code: u32) {
     feature = "windows-64k-pages",
     windows,
     target_pointer_width = "64",
+    not(miri),
     not(aligned_vmem_mock)
 ))]
 pub(crate) fn take_64k_refusal_error() -> Option<u32> {
@@ -521,6 +522,7 @@ pub fn arm_fail_next_lazy_advice(n: u32) {
 
 /// Internal: consume one armed refusal.
 #[cfg(all(
+    not(miri),
     not(aligned_vmem_mock),
     any(target_os = "linux", target_os = "android")
 ))]

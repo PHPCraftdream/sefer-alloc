@@ -1328,6 +1328,7 @@ pub mod eintr;
         numa_shim_mock,
         all(
             target_os = "linux",
+            not(miri),
             any(target_arch = "x86_64", target_arch = "aarch64")
         )
     )

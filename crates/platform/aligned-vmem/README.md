@@ -77,7 +77,7 @@ Runnable form: `tests/readme_example.rs`.
 | `LazyReservation::shrink_committed(&mut self, len)` | Lower the watermark to `len` (rounded UP to a page, so a page holding bytes you asked to keep is never released), asking the OS to release the dropped range. |
 | `LazyReservation::into_reservation(self) -> Reservation` | Give up tracking and take the plain `Reservation`, for a caller that keeps its own commit bookkeeping. |
 | `lazy_commit_is_honored() -> bool` (feature `lazy-commit`, `const fn`) | Whether the current platform's backend genuinely honors `initial_commit` (`true` only on the real Windows native backend; Unix, miri, and the mock backend all commit the whole span up front, making "lazy" a no-op there). |
-| `try_reserve_aligned_prefer_64k_pages(size, align) -> Result<Reservation, VmemError>`, `windows_64k_page_reservations() -> u64` (feature `windows-64k-pages`) | 64 KiB pages on 64-bit Windows (`VirtualAlloc2`, `MEM_64K_PAGES`) for spans that will be filled densely (touching one byte brings in 64 KiB); plain path elsewhere and after the first refusal. |
+| `try_reserve_aligned_prefer_64k_pages(size, align) -> Result<Reservation, VmemError>`, `windows_64k_page_reservations() -> u64` (feature `windows-64k-pages`) | 64 KiB pages on 64-bit Windows (`VirtualAlloc2`, `MEM_64K_PAGES`) for spans that will be filled densely (touching one byte brings in 64 KiB); plain path elsewhere and after the first refusal that is not a shortage of memory or address space. |
 | `windows_64k_pages_available() -> bool` (feature `windows-64k-pages`) | Whether the 64 KiB path exists here and has not been refused. |
 | `resident_pages(addr, len) -> Option<(usize, usize)>` | Resident and all base pages of a range of at most 8 MiB, without touching it: `mincore` on Linux, `K32QueryWorkingSetEx` (128 pages a call) on 64-bit Windows; `None` elsewhere. An unmapped range is `None` on Linux and counts as absent on Windows. |
 | `mostly_resident(addr, len) -> Option<bool>` | Whether at least half of such a range is resident. On 64-bit Windows a range above 128 pages with less than a quarter of 128 spread pages resident is `false` after one call. |
@@ -360,7 +360,7 @@ The following platforms are verified by this project's CI and are tested on ever
 - **x86_64 Linux** (Ubuntu, glibc)
 - **x86_64 Windows** (Windows Server)
 - **AArch64 macOS** (Apple Silicon, macos-latest CI)
-- **i686 Linux** (compile-only check via `cargo check --target i686-unknown-linux-gnu` and `cargo check --target i686-unknown-linux-musl`) — musl uses 64-bit `off_t` on all architectures, so 32-bit musl targets (including i686) are safe with this crate's dual-arch `OffT` type.
+- **i686 Linux** (compile-only check via `cargo check --target i686-unknown-linux-gnu` and `cargo check --target i686-unknown-linux-musl`) — musl uses 64-bit `off_t` on all architectures, so 32-bit musl targets (including i686) get the 64-bit arm of this crate's `OffT` type.
 
 ### Reasoned-from-spec targets
 
@@ -377,7 +377,7 @@ The following targets are supported but have not been empirically verified in CI
 
 **The exact support matrix** (task #1106/L3 — this enumeration, not a blanket family claim, is the contract; each arm is enforced by `compile_error!` in `src/os/unix.rs` for anything outside it):
 
-- **Unix, `MAP_ANON = 0x20` arm**: Linux and Android (any architecture except MIPS — see below).
+- **Unix, `MAP_ANON = 0x20` arm**: Linux and Android (any architecture except MIPS — see below). The `mmap` offset is declared 32-bit on 32-bit glibc/uClibc/Android targets and 64-bit on musl, OpenHarmony, riscv32, x32, AArch64 ILP32 and all 64-bit targets. A custom target with another 32-bit architecture whose C library uses a 64-bit `off_t` (for example ARC) is not covered.
 - **Unix, `MAP_ANON = 0x1000` arm**: macOS, iOS, tvOS, watchOS, FreeBSD, NetBSD, OpenBSD, DragonFly BSD.
 - **Unix, everything else** (e.g. Solaris, illumos, AIX, Haiku): **fails compilation** with a diagnostic naming the missing `MAP_ANON` definition — `cfg(unix)` alone is NOT a promise of support.
 - **MIPS** (any Unix OS): **fails compilation** (see the MIPS entry above).
