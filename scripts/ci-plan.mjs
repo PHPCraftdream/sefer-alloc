@@ -578,7 +578,7 @@ function selftest() {
   GA.packages.get('sefer-alloc').deps.add('sefer-alloc-core');
   const GA_GROUPS = { ...CRATE_GROUPS_FIX, 'sefer-alloc-core': 'crate_sefer_alloc_core' };
   eq(on(PG(['crates/core/sefer-alloc-core/src/alloc_core/platform/os.rs'], GA, 'pull_request', GA_GROUPS)), 'always,crate_sefer_alloc_core,fast,os,seam', 'moved platform src keeps os with graph');
-  eq(on(PG(['crates/core/sefer-alloc-core/src/alloc_core/mod.rs'], GA, 'pull_request', GA_GROUPS)), 'always,crate_sefer_alloc_core,fast,seam', 'non-platform alloc-core file does not add os with graph');
+  eq(on(PG(['crates/core/sefer-alloc-core/src/alloc_core/portable_fixture.rs'], GA, 'pull_request', GA_GROUPS)), 'always,crate_sefer_alloc_core,fast,seam', 'non-platform alloc-core file does not add os with graph');
   // P2.3: exercise the metadata-graph branch with a root dependency.
   GA.packages.set('sefer-registry', { dir: 'crates/core/sefer-registry', deps: new Set(), dependents: new Set(['sefer-alloc']) });
   GA.packages.get('sefer-alloc').deps.add('sefer-registry');
