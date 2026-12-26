@@ -30,13 +30,60 @@
 use std::alloc::{GlobalAlloc, Layout};
 use std::time::Instant;
 
-#[cfg(not(rp2_mimalloc))]
-#[global_allocator]
+/// The P664 measurement policy (task #664): the default `Keep` policy with
+/// peak-retention OFF. `peak_retention_bytes(0)` resolves to zero steps, so
+/// `peak_retention_on()` is false, the adaptive small pool limit is the bare
+/// base ceiling, and the peak-retention early guard in
+/// `update_adaptive_small_pool_target` never fires — the `adaptive_scan`
+/// two-window assumption (first empty edge loops, later edges early-return)
+/// then holds in the `production-fast` build too.
+#[cfg(all(p664_measurement, feature = "production", not(rp2_mimalloc)))]
+const P664_CONFIG: sefer_alloc::LargeCacheConfig =
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .peak_retention_bytes(0);
+
+// P664's dedicated measurement build installs the policy singleton; the
+// ordinary #669 arms keep the default constructor.
+#[cfg(all(p664_measurement, feature = "production", not(rp2_mimalloc)))]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(P664_CONFIG);
+#[cfg(not(any(rp2_mimalloc, all(p664_measurement, feature = "production"))))]
+#[cfg_attr(not(p664_measurement), global_allocator)]
 static GLOBAL: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 #[cfg(rp2_mimalloc)]
-#[global_allocator]
+#[cfg_attr(not(p664_measurement), global_allocator)]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+#[cfg(all(
+    p664_measurement,
+    feature = "production",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc),
+    target_os = "windows"
+))]
+#[path = "p669_churn/exit.rs"]
+mod exit;
+#[cfg(all(
+    p664_measurement,
+    feature = "production",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc)
+))]
+#[path = "p669_churn/p664.rs"]
+mod p664;
+
+#[cfg(all(
+    p664_measurement,
+    feature = "production",
+    feature = "internals",
+    feature = "bench-internals",
+    not(rp2_mimalloc),
+    target_os = "linux"
+))]
+#[path = "p669_churn/pools.rs"]
+mod pools;
 
 const LIVE_SHORT: usize = 1024;
 const LIVE_OWNER: usize = 16384;
@@ -196,7 +243,43 @@ fn worker(cell: &str, stream: usize) -> (u64, u64) {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let cell = args.next().expect("cell: short|churn|control|pending");
+    let cell = args.next().expect("cell: short|churn|control|pending|p664");
+    #[cfg(p664_measurement)]
+    {
+        assert_eq!(cell, "p664", "p664_measurement accepts only the p664 mode");
+        assert!(
+            cfg!(any(target_os = "windows", target_os = "linux")),
+            "P664 supports only Windows and Linux"
+        );
+    }
+    if cell == "p664" {
+        #[cfg(all(
+            p664_measurement,
+            feature = "production",
+            feature = "internals",
+            feature = "bench-internals",
+            not(rp2_mimalloc)
+        ))]
+        {
+            let rep: usize = args.next().expect("rep: 1..5").parse().expect("number");
+            assert!((1..=5).contains(&rep));
+            assert!(args.next().is_none(), "unexpected argument");
+            p664::run(rep);
+            #[cfg(target_os = "windows")]
+            exit::run(rep);
+            #[cfg(target_os = "linux")]
+            pools::run(rep);
+            return;
+        }
+        #[cfg(not(all(
+            p664_measurement,
+            feature = "production",
+            feature = "internals",
+            feature = "bench-internals",
+            not(rp2_mimalloc)
+        )))]
+        panic!("p664 requires --cfg p664_measurement, features production internals bench-internals, and no mimalloc");
+    }
     let stream: usize = args
         .next()
         .expect("stream: 0|1|2")

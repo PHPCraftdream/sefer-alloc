@@ -34,6 +34,8 @@ pub mod directory_stats;
 #[path = "facade/flush_lookup_diag.rs"]
 #[doc(hidden)]
 pub mod flush_lookup_diag_impl;
+// Task #664: safe bench hooks for the Linux slab pools (`leaf_slab` counts,
+// sidecar `SpanPool` RESERVE counter); NOT stable API.
 #[cfg(not(feature = "internals"))]
 #[path = "facade/leaf_slab.rs"]
 pub(crate) mod leaf_slab_impl;
@@ -46,6 +48,15 @@ pub mod leaf_slab_impl;
 pub mod node_impl;
 #[path = "facade/platform.rs"]
 pub(crate) mod platform;
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "bench-internals",
+    feature = "internals",
+    target_os = "linux"
+))]
+#[path = "facade/pool_hooks.rs"]
+#[doc(hidden)]
+pub mod pool_hooks;
 #[path = "reservation_state.rs"]
 pub mod reservation_state_impl;
 #[path = "size_classes.rs"]

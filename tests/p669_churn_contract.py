@@ -244,7 +244,10 @@ class TestExampleShape(unittest.TestCase):
         self.assertNotIn("primordial,keeps", self.text)
 
     def test_global_allocator_direct(self):
-        self.assertIn("#[global_allocator]", self.text)
+        # Two allocator declarations, never both in one build: SeferAlloc and mimalloc.
+        self.assertEqual(self.text.count("#[cfg_attr(not(p664_measurement), global_allocator)]"), 2)
+        self.assertIn('#[cfg(not(any(rp2_mimalloc, all(p664_measurement, feature = "production"))))]', self.text)
+        self.assertIn("#[cfg(rp2_mimalloc)]", self.text)
         self.assertIn("GLOBAL.alloc(layout(size))", self.text)
 
     def test_cell_geometries(self):

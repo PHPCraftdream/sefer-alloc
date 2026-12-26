@@ -160,3 +160,84 @@ jobs:
             summary.csv
             digest.md
           if-no-files-found: error
+
+  # #664 producer-to-judge smoke (independent of the p669 jobs above):
+  # build the dedicated p669_churn example per OS in the p664 measurement
+  # configuration and collect fresh reps 1..5 of prereg JSONL in the same
+  # job, then aggregate BOTH OS feeds through the strict fails-closed judge
+  # (scripts/p664_report.mjs, prereg: docs/perf/p664_prereg.md).
+  p664-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { ref: '${{ env.SHA }}' }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build p664 producer
+        run: |
+          set -euo pipefail
+          # measurement cfg + production-fast (implies production) + internals
+          # + bench-internals: exactly the feature set the p664 cell's cfg gate
+          # requires; System is the process allocator under p664_measurement.
+          RUSTFLAGS="--cfg p664_measurement" \
+            cargo build --locked --release \
+            --features "production-fast internals bench-internals" \
+            --example p669_churn --target-dir target-p664
+          src=target-p664/release/examples/p669_churn
+          if [ -f "$src.exe" ]; then cp "$src.exe" ./p664.exe; else cp "$src" ./p664; fi
+      - name: collect fresh p664 reps 1..5 (one process per rep)
+        run: |
+          set -euo pipefail
+          chmod +x p664*
+          BIN=./p664; [ -f ./p664.exe ] && BIN=./p664.exe
+          OUT="p664-$RUNNER_OS.jsonl"
+          : > "$OUT"
+          for rep in 1 2 3 4 5; do
+            "$BIN" p664 "$rep" >> "$OUT"
+          done
+      # Linux-only: the #664 sidecar-geometry regression needs the Linux
+      # sidecar slab pool (the test cfg is target_os = "linux"), the same
+      # feature set as the producer build. Windows smoke coverage of both
+      # exit_trim arms comes from the judge above.
+      - name: sidecar geometry regression (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked --test p664_sidecar_geometry \
+            --features 'production-fast internals bench-internals'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: 'p664-raw-${{ matrix.os }}'
+          path: p664-${{ runner.os }}.jsonl
+          if-no-files-found: error
+  p664-aggregate:
+    needs: p664-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: 'p664-raw-*'
+          merge-multiple: true
+          path: raw
+      - name: strict judge over both OS feeds
+        run: |
+          set -euo pipefail
+          # fails closed: full coverage, exactly REPS reps per cell, both arms
+          node scripts/p664_report.mjs raw/p664-Windows.jsonl raw/p664-Linux.jsonl > p664-summary.csv
+          cat p664-summary.csv
+      - name: p664 contract tests
+        run: node --test tests/p664_workflow_contract.test.mjs tests/p664_report.test.mjs tests/p664_producer_contract.test.mjs tests/p664_pools_contract.test.mjs tests/p664_exit_contract.test.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: p664-summary
+          path: p664-summary.csv
+          if-no-files-found: error

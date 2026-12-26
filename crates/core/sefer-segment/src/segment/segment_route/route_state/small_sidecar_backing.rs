@@ -100,6 +100,15 @@ struct SpanPool {
     refused: bool,
     /// The first slab's discard postcondition was checked successfully.
     zero_probe_complete: bool,
+    /// Task #664: successful slab RESERVE activations only (a fresh
+    /// `reserve_aligned` carved into), NOT free-list takes. Non-atomic on
+    /// purpose: bumped under the pool lock, read under the same lock.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        target_os = "linux"
+    ))]
+    reserves: usize,
 }
 
 // SAFETY: the pointers name process-lifetime slab memory that only this module hands out, always
@@ -113,6 +122,12 @@ static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
     span: 0,
     refused: false,
     zero_probe_complete: false,
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        target_os = "linux"
+    ))]
+    reserves: 0,
 });
 
 static SLAB_ADVICE_REFUSED: AtomicBool = AtomicBool::new(false);
@@ -298,6 +313,14 @@ impl SmallSidecarBacking {
             // Process-lifetime slab: the reservation is deliberately never released.
             let _ = slab.into_parts();
             pool.left = SLAB_BYTES;
+            #[cfg(all(
+                feature = "internals",
+                feature = "bench-internals",
+                target_os = "linux"
+            ))]
+            {
+                pool.reserves += 1;
+            }
         }
         let raw = pool.cur;
         // SAFETY: `left >= span`, so the carve stays inside the slab.
@@ -342,5 +365,18 @@ impl SmallSidecarBacking {
             SLAB_ADVISED_RELEASES.load(Ordering::Relaxed),
             SLAB_MEMSET_FALLBACK_RELEASES.load(Ordering::Relaxed),
         )
+    }
+
+    /// Task #664 bench hook: successful slab reserve activations of the sidecar
+    /// span pool (fresh 2 MiB `reserve_aligned` slabs carved into, NOT free-list
+    /// takes), read under the pool lock. Safe, `bench-internals` + `internals`.
+    #[cfg(all(
+        feature = "internals",
+        feature = "bench-internals",
+        target_os = "linux"
+    ))]
+    pub(crate) fn slab_pool_reserve_counts_for_test() -> usize {
+        let pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        pool.reserves
     }
 }

@@ -903,3 +903,93 @@ impl super::AllocCore {
         PROCESS_CONFIG_CONFLICTS.load(core::sync::atomic::Ordering::Relaxed)
     }
 }
+
+// P664 adaptive-scan branch evidence and per-branch maximum durations.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+mod p664_scan {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Instant;
+    pub(super) static LOOP: AtomicU64 = AtomicU64::new(0);
+    pub(super) static EARLY: AtomicU64 = AtomicU64::new(0);
+    pub(super) static LOOP_NS: AtomicU64 = AtomicU64::new(0);
+    pub(super) static EARLY_NS: AtomicU64 = AtomicU64::new(0);
+    pub(super) fn start() -> Instant {
+        Instant::now()
+    }
+    fn ns(s: Instant) -> u64 {
+        u64::try_from(s.elapsed().as_nanos())
+            .unwrap_or(u64::MAX)
+            .max(1)
+    }
+    pub(super) fn loop_done(s: Instant) {
+        LOOP.fetch_add(1, Ordering::Relaxed);
+        LOOP_NS.fetch_max(ns(s), Ordering::Relaxed);
+    }
+    pub(super) fn early(s: Instant) {
+        EARLY.fetch_add(1, Ordering::Relaxed);
+        EARLY_NS.fetch_max(ns(s), Ordering::Relaxed);
+    }
+}
+#[doc(hidden)]
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+pub fn dbg_p664_adaptive_scan_reset() {
+    use core::sync::atomic::Ordering;
+    p664_scan::LOOP.store(0, Ordering::Relaxed);
+    p664_scan::EARLY.store(0, Ordering::Relaxed);
+    p664_scan::LOOP_NS.store(0, Ordering::Relaxed);
+    p664_scan::EARLY_NS.store(0, Ordering::Relaxed);
+}
+#[doc(hidden)]
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+#[must_use]
+pub fn dbg_p664_adaptive_scan_observations() -> (u64, u64, u64, u64) {
+    use core::sync::atomic::Ordering;
+    (
+        p664_scan::LOOP.load(Ordering::Relaxed),
+        p664_scan::EARLY.load(Ordering::Relaxed),
+        p664_scan::LOOP_NS.load(Ordering::Relaxed),
+        p664_scan::EARLY_NS.load(Ordering::Relaxed),
+    )
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+pub(crate) fn p664_scan_start() -> std::time::Instant {
+    p664_scan::start()
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+pub(crate) fn p664_scan_loop_done(s: std::time::Instant) {
+    p664_scan::loop_done(s);
+}
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+pub(crate) fn p664_scan_early(s: std::time::Instant) {
+    p664_scan::early(s);
+}

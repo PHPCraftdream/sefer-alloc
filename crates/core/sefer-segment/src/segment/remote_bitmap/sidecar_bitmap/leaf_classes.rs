@@ -38,6 +38,19 @@ const PRESENT_WORDS: usize = LEAVES / u64::BITS as usize;
 /// unlink) per segment cycle.
 const CHUNK_LEAVES: usize = 16;
 const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
+/// Bench hook input (task #664): the real chunk geometry this module asks
+/// its pool for (`CHUNK_LEAVES * LEAF_GRANULES`). `pub(crate)` so
+/// `support::pool_hooks` derives its leaf take size from the owning module
+/// instead of a hard-coded stride, so bench geometry cannot drift from
+/// production geometry. Gated on the full `pool_hooks` module gate so it
+/// compiles out everywhere the hook does. NOT stable API.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+pub(crate) const CHUNK_BYTES_FOR_POOL_HOOK: usize = CHUNK_BYTES;
 const CHUNKS: usize = LEAVES / CHUNK_LEAVES;
 /// One `AtomicU16` record per 1 KiB tile (task #256 storage/layout step 1);
 /// a tile is 64 granules (1024 B / MIN_BLOCK), one per pending word.

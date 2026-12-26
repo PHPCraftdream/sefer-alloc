@@ -42,7 +42,10 @@ mod shard_lock;
 #[path = "route_state/small_sidecar.rs"]
 mod small_sidecar;
 #[path = "route_state/small_sidecar_backing.rs"]
-mod small_sidecar_backing;
+// `pub(crate)`, not private `mod`: task #664's `support::pool_hooks` bench
+// hooks reach `SmallSidecarBacking`'s reserve counter and take/recycle
+// drivers from `support/` (crate root), NOT stable API.
+pub(crate) mod small_sidecar_backing;
 #[cfg(all(miri, feature = "internals", feature = "bench-internals"))]
 #[path = "route_protocol/terminal_publication_gate.rs"]
 mod terminal_publication_gate;
