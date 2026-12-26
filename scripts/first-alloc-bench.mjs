@@ -103,7 +103,7 @@ async function buildExample() {
 function exePath() {
   const name = isWin ? `${EXAMPLE}.exe` : EXAMPLE;
   // Respect CARGO_TARGET_DIR (this repo's dev env redirects it to a shared
-  // out-of-tree dir, e.g. D:\dev\rust\.cargo-target). Fall back to the
+  // out-of-tree dir, e.g. a shared CARGO_TARGET_DIR). Fall back to the
   // in-repo `target/` when it is unset.
   const targetDir = process.env.CARGO_TARGET_DIR
     ? process.env.CARGO_TARGET_DIR.replace(/\\/g, '/')

@@ -25,7 +25,7 @@ const LARGE_REGION_TESTS = [
   '--test', 'large_region_heap', '--test', 'large_region_foreign',
   '--test', 'large_region_idle', '--test', 'large_region_gate',
   '--test', 'large_region_layout_pin', '--test', 'large_region_refusals',
-  '--test', 'large_region_threads',
+  '--test', 'large_region_threads', '--test', 'large_region_address_limit',
 ];
 
 // The THP tests return early on a host without THP `madvise`: with this they fail.
@@ -221,8 +221,8 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast virgin-zero-skip internals bench-internals',
     target: { flag: '--test', name: 'small_lane_batch' },
-    extraArgs: ['--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot'],
-    note: 'The u64 virgin mask: zeroed allocation after recycling.',
+    extraArgs: ['--test', 'tcache_heads', '--test', 'g1_k7_depot_overflow', '--test', 'heap_core_depot'],
+    note: 'The u64 virgin mask: zeroed allocation after recycling, and the tcache heads published on the store path.',
   },
   {
     id: 'test-small-lane-batch-commit-faults',
@@ -322,6 +322,38 @@ export const OPTIN_ROWS = [
     note: 'The whole test suite as it is shipped.',
   },
   {
+    id: 'test-production-release',
+    kind: 'test',
+    features: 'production internals bench-internals',
+    extraArgs: ['--profile', 'bench-user'],
+    env: NEEDS_THP,
+    note: 'The whole test suite as it is shipped with `production`.',
+  },
+  {
+    id: 'test-production-fast-hardened-regions-disabled',
+    kind: 'test',
+    features: 'production-fast hardened internals bench-internals',
+    target: { flag: '--test', name: 'large_region_disabled' },
+    extraArgs: [
+      '--test', 'global_alloc', '--test', 'global_alloc_mt',
+      '--test', 'global_alloc_installed',
+      '--test', 'nl7_safe_large_realloc_integrity',
+    ],
+    note: 'Regions stay disabled under `hardened`; the installed GlobalAlloc and the Large realloc integrity still hold.',
+  },
+  {
+    id: 'test-production-fast-numa-regions-disabled',
+    kind: 'test',
+    features: 'production-fast numa-aware internals bench-internals',
+    target: { flag: '--test', name: 'large_region_disabled' },
+    extraArgs: [
+      '--test', 'global_alloc', '--test', 'global_alloc_mt',
+      '--test', 'global_alloc_installed',
+      '--test', 'nl7_safe_large_realloc_integrity',
+    ],
+    note: 'Regions stay disabled under `numa-aware`; the installed GlobalAlloc and the Large realloc integrity still hold.',
+  },
+  {
     id: 'test-advice-capture-native',
     kind: 'test',
     features: 'production alloc-stats internals bench-internals lazy-commit-fault-injection',
@@ -349,8 +381,8 @@ export const OPTIN_ROWS = [
     target: { flag: '--test', name: 'class_run_records_real' },
     extraArgs: ['--test', 'class_run_records_bad_free', '--test', 'class_run_records_core', '--release'],
     note:
-      'Release: the producer checks nothing, so the owner classifies every ' +
-      'foreign free from the run records and aborts on a never-issued address.',
+      'Release: successful publication is consumed by the owner, which drops ' +
+      'the detached zero-class record without reclaiming it.',
   },
   // A `check` row for the same reason as the memo-lane one above.
   {

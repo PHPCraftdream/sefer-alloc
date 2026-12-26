@@ -3,11 +3,11 @@
   "build": null,
   "arms": {
     "off": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/paired_ab_large_cache_extended_off.exe",
+      "command": "target/release/examples/paired_ab_large_cache_extended_off.exe",
       "args": []
     },
     "on": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/paired_ab_large_cache_extended_on.exe",
+      "command": "target/release/examples/paired_ab_large_cache_extended_on.exe",
       "args": []
     }
   },

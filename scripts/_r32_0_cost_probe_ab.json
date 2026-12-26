@@ -3,11 +3,11 @@
   "build": null,
   "arms": {
     "off": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r32_0_cost_probe_alloc_recycled_off.exe",
+      "command": "target/release/examples/r32_0_cost_probe_alloc_recycled_off.exe",
       "args": []
     },
     "on": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r32_0_cost_probe_alloc_recycled_on.exe",
+      "command": "target/release/examples/r32_0_cost_probe_alloc_recycled_on.exe",
       "args": []
     }
   },

@@ -185,6 +185,12 @@ export const PER_PR_ROWS = [
       '(the sol_f1 negative-boundary probe is a deliberate compile-fail).',
   },
   {
+    id: 'clippy-production-fast-virgin-zero-skip',
+    kind: 'clippy',
+    features: 'production-fast virgin-zero-skip internals bench-internals',
+    note: 'Lint magazine heads with virgin zeroing enabled.',
+  },
+  {
     id: 'check-perf-gate-iai-default',
     kind: 'check',
     features: 'production bench-internals internals',

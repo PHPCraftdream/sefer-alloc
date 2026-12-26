@@ -1,9 +1,10 @@
 # Manual-only P651 pair slot (task #590); usage docs/perf/P651_PAIR_SLOT_USAGE.md.
 # Is the build of `head_ref` faster than the build of `base_ref`? One host job =
 # one machine = one CPU class; arms base, base again, head, mimalloc; twelve link
-# orders per build. The tools come from the dispatched ref, the two judges from
-# their own commits. Every input is validated by the plan job and reaches a
-# shell only through an environment variable.
+# orders per build; workload seeds (not linker seeds) spread evenly over the
+# eight launches per arm and round. The tools come from the dispatched ref, the
+# two judges from their own commits. Every input is validated by the plan job
+# and reaches a shell only through an environment variable.
 name: p651-pair-manual
 # the dispatch ledger reads this title; a note starting with "trial" is never evidence
 run-name: p651 ${{ inputs.note }}
@@ -40,6 +41,11 @@ on:
         required: false
         type: string
         default: ""
+      seeds:
+        description: Workload seeds, comma or space separated; distinct positive integers, their count must divide 8 (equal representation per arm and round), and no two may collide under the judge fold seed | 1 (e.g. 2 and 3 are the same workload)
+        required: false
+        type: string
+        default: "1,3,5,7,9,11,13,15"
       os:
         description: Operating system
         required: true
@@ -66,6 +72,7 @@ jobs:
       base_features: ${{ steps.plan.outputs.base_features }}
       head_features: ${{ steps.plan.outputs.head_features }}
       scenarios: ${{ steps.plan.outputs.scenarios }}
+      seeds: ${{ steps.plan.outputs.seeds }}
       hosts: ${{ steps.plan.outputs.hosts }}
       runner: ${{ steps.plan.outputs.runner }}
     steps:
@@ -82,6 +89,7 @@ jobs:
           IN_BASE_FEATURES: ${{ inputs.base_features }}
           IN_HEAD_FEATURES: ${{ inputs.head_features }}
           IN_SCENARIOS: ${{ inputs.scenarios }}
+          IN_SEEDS: ${{ inputs.seeds }}
           IN_OS: ${{ inputs.os }}
           IN_HOSTS: ${{ inputs.hosts }}
         run: |
@@ -113,6 +121,7 @@ jobs:
       BASE_FEATURES: ${{ needs.plan.outputs.base_features }}
       HEAD_FEATURES: ${{ needs.plan.outputs.head_features }}
       SCENARIOS: ${{ needs.plan.outputs.scenarios }}
+      SEEDS: ${{ needs.plan.outputs.seeds }}
       SRC_A: ca
       SRC_B: ${{ needs.plan.outputs.same == 'true' && 'ca' || 'cb' }}
     steps:
@@ -199,7 +208,7 @@ jobs:
               --layouts "$OUT/layouts.txt" --stats "$OUT/layout_stats.jsonl"
           done
           cat "$OUT/layouts.txt"
-      - name: Serial collection (one fresh process per launch; seed 1, scale 1)
+      - name: Serial collection (one fresh process per launch; scheduled workload seed, scale 1)
         run: |
           set -euo pipefail
           $TOOL run --bin-dir "$T/p651-bin" --out "$OUT"

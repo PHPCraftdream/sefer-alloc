@@ -1,0 +1,162 @@
+# p669 short-churn probe: production / production-fast / mi vs diagnostic
+# oracles, 3 fresh hosts per OS. Dispatch-only; follows the shape of
+# docs/perf/p690/p690_probe.yml (build once per OS, fresh process per sample,
+# rotate arms per rep, one diagnostic per arm/cell/stream, host CSV + meta).
+name: p669-churn
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SHA: ${{ github.sha }}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { ref: '${{ env.SHA }}' }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir bin
+          build() { # name features rustflags
+            RUSTFLAGS="$3" cargo build --locked --release --features "$2" --example p669_churn --target-dir "target-$1"
+            src="target-$1/release/examples/p669_churn"
+            if [ -f "$src.exe" ]; then cp "$src.exe" "bin/$1.exe"; else cp "$src" "bin/$1.exe"; fi
+          }
+          build production production ""
+          build production-fast production-fast ""
+          build mi production "--cfg rp2_mimalloc"
+          build diag-production "production internals bench-internals" ""
+          build diag-production-fast "production-fast internals bench-internals" ""
+          (cd bin && sha256sum *)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: 'p669-bin-${{ matrix.os }}', path: bin, if-no-files-found: error }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env:
+      HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with: { name: 'p669-bin-${{ matrix.os }}', path: bin }
+      - name: run
+        run: |
+          set -euo pipefail
+          chmod +x bin/*
+          OUT="$RUNNER_OS-$HOST.csv"
+          META="$RUNNER_OS-$HOST.meta"
+          cpu() {
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              powershell -NoProfile -Command "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name"
+            else
+              lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1
+            fi
+          }
+          CPU=$(cpu)
+          {
+            echo "sha=$SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+            echo "cpu=$CPU"
+            for b in production production-fast mi diag-production diag-production-fast; do
+              echo "$b=$(sha256sum "bin/$b.exe" | cut -d' ' -f1)"
+            done
+          } > "$META"
+          sample() { # rep arm cell stream -- one fresh process, one headerless CSV line
+            local rep=$1 arm=$2 cell=$3 stream=$4 line
+            line=$(./bin/"$arm".exe "$cell" "$stream")
+            # the emitted line must echo the requested arm,cell,stream back
+            case "$line" in
+              "$arm,$cell,$stream,"*) ;;
+              *) echo "BAD SAMPLE rep=$rep arm=$arm cell=$cell stream=$stream: $line" >&2; exit 1 ;;
+            esac
+            # task #674 round 3: short/churn diagnostic rows must report
+            # claims EXACTLY equal to the joined worker count (1/64);
+            # validate the emitted CSV fields via bash before appending.
+            # pending/control claims are recorded, never judged here.
+            case "$arm,$cell" in
+              diag-*,short|diag-*,churn)
+                workers_f=$(printf '%s' "$line" | cut -d, -f4)
+                claims_f=$(printf '%s' "$line" | cut -d, -f8)
+                want=1; [ "$cell" = churn ] && want=64
+                if [ "$workers_f" != "$want" ] || [ "$claims_f" != "$want" ]; then
+                  echo "BAD CLAIMS rep=$rep arm=$arm cell=$cell stream=$stream: workers=$workers_f claims=$claims_f want=$want" >&2
+                  exit 1
+                fi ;;
+            esac
+            echo "$rep,$line" >> "$OUT"
+          }
+          CELLS=(short churn control pending)
+          STREAMS=(0 1 2)
+          # rep 0: diagnostics only — every Sefer arm, all four cells, streams 0/1/2
+          for arm in diag-production diag-production-fast; do
+            for cell in "${CELLS[@]}"; do
+              for stream in "${STREAMS[@]}"; do
+                sample 0 "$arm" "$cell" "$stream"
+              done
+            done
+          done
+          # reps 1..9: rotate timed arms by rep+host; rotate control/pending order by rep parity
+          TIMED_ARMS=(production production-fast mi)
+          for ((rep = 1; rep <= 9; rep++)); do
+            if ((rep % 2 == 1)); then cells=(control pending short churn); else cells=(pending control churn short); fi
+            for i in 0 1 2; do
+              arm=${TIMED_ARMS[((rep + HOST + i) % 3)]}
+              for cell in "${cells[@]}"; do
+                for stream in "${STREAMS[@]}"; do
+                  sample $rep "$arm" "$cell" "$stream"
+                done
+              done
+            done
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: 'p669-h-${{ matrix.os }}-${{ matrix.host }}'
+          path: |
+            ${{ runner.os }}-${{ matrix.host }}.csv
+            ${{ runner.os }}-${{ matrix.host }}.meta
+          if-no-files-found: error
+  aggregate:
+    needs: run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: 'p669-h-*'
+          merge-multiple: true
+          path: logs
+      - name: p669 churn contract tests
+        run: python tests/p669_churn_contract.py
+      - name: aggregate
+        run: |
+          set -euo pipefail
+          python docs/perf/p669_churn/derive.py --logs logs --csv summary.csv --md digest.md
+          python docs/perf/p669_churn/derive.py --logs logs --csv summary.csv --md digest.md --check
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: p669-summary
+          path: |
+            summary.csv
+            digest.md
+          if-no-files-found: error
