@@ -22,6 +22,8 @@ const MIB: usize = 1 << 20;
 const SMALL: usize = 1024;
 const OWN: usize = 2 * MIB;
 const LARGE: usize = 8 * MIB;
+/// Past the largest reserved capacity (64 MiB), so an own Large block moves.
+const OWN_GROWN: usize = 72 * MIB;
 
 /// The refusal hook and the release counter are process-wide.
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -56,6 +58,14 @@ fn free_small_segments_elsewhere(heap: &mut HeapCore) {
 
 const PATHS: [&str; 4] = ["alloc", "alloc_zeroed", "realloc foreign", "realloc own"];
 
+fn target(path: &str) -> usize {
+    if path == "realloc own" {
+        OWN_GROWN
+    } else {
+        LARGE
+    }
+}
+
 fn claim() -> HeapLease {
     let _ = bootstrap::ensure();
     let config = LargeCacheConfig::new(CachedPayloadDecommit::Keep).decay_interval_ms(3_600_000);
@@ -77,7 +87,7 @@ fn source(path: &str, heap: &mut HeapCore, other: &mut HeapCore) -> Option<(*mut
 fn request(path: &str, heap: &mut HeapCore, from: Option<(*mut u8, Layout)>) -> *mut u8 {
     match from {
         // SAFETY: a live block with its layout, moved once.
-        Some((p, l)) => unsafe { heap.realloc(p, l, LARGE) },
+        Some((p, l)) => unsafe { heap.realloc(p, l, target(path)) },
         None if path == "alloc" => heap.alloc(layout(LARGE)),
         None => heap.alloc_zeroed(layout(LARGE)),
     }
@@ -107,7 +117,7 @@ fn a_refused_large_request_collects_remotely_freed_small_segments() {
         );
         assert_eq!(heap.dbg_pooled_count(), 0, "{path}");
         // SAFETY: live, freed once.
-        unsafe { heap.dealloc(p, layout(LARGE)) };
+        unsafe { heap.dealloc(p, layout(target(path))) };
         held.push(lease);
     }
 }
@@ -129,7 +139,7 @@ fn an_accepted_large_request_does_not_collect_small_segments() {
         assert_eq!(AllocCore::segments_released_total(), released, "{path}");
         assert!(heap.dbg_drain_sidecar_ingress() > 0, "{path}: still there");
         // SAFETY: live, freed once.
-        unsafe { heap.dealloc(p, layout(LARGE)) };
+        unsafe { heap.dealloc(p, layout(target(path))) };
         held.push(lease);
     }
 }

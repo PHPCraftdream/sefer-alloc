@@ -25,7 +25,7 @@ use crate::alloc_core::os::Segment;
 use crate::alloc_core::os::SEGMENT;
 #[cfg(feature = "alloc-decommit")]
 use crate::alloc_core::segment_header::SEGMENT_MAGIC;
-use crate::alloc_core::segment_header::{align_up, SegmentHeader, SegmentKind, SegmentMeta};
+use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind, SegmentMeta};
 
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::alloc_core::advise_fresh_large;
