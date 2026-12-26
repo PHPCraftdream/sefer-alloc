@@ -387,7 +387,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
         #[cfg(all(
             feature = "primordial-lazy-commit",
             not(feature = "numa-aware"),
-            windows,
+            any(windows, all(target_os = "linux", aligned_vmem_strict_commit)),
             not(miri)
         ))]
         meta.set_committed_payload_end(Layout::lazy_initial_commit(
@@ -397,7 +397,10 @@ pub(crate) fn primordial() -> Option<Primordial> {
         #[cfg(all(
             feature = "primordial-lazy-commit",
             not(feature = "numa-aware"),
-            any(not(windows), miri)
+            any(
+                not(any(windows, all(target_os = "linux", aligned_vmem_strict_commit))),
+                miri
+            )
         ))]
         meta.set_committed_payload_end(super::super::os::SEGMENT);
         // `primordial-lazy-commit` OFF (only `small-segment-lazy-commit` is

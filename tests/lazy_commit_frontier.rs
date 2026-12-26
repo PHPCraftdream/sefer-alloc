@@ -82,13 +82,23 @@ fn fresh_small_segment_frontier_is_correct() {
     // 3-way stamping — genuine Windows-lazy gets the lazy value; Unix/miri
     // (where `reserve_aligned_lazy` already committed everything) gets
     // `SEGMENT`; `numa-aware` stays eager `SEGMENT` (P2 gate).
-    #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(windows, all(target_os = "linux", aligned_vmem_strict_commit)),
+        not(miri)
+    ))]
     assert_eq!(
         prim_frontier,
         prim_payload_start + a.dbg_lazy_first_chunk(),
         "primordial segment must start with the lazy initial-chunk frontier"
     );
-    #[cfg(all(not(feature = "numa-aware"), any(not(windows), miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(
+            not(any(windows, all(target_os = "linux", aligned_vmem_strict_commit))),
+            miri
+        )
+    ))]
     {
         let _ = prim_payload_start;
         assert_eq!(
@@ -142,7 +152,11 @@ fn fresh_small_segment_frontier_is_correct() {
     //     reserve/commit distinction; miri models no RSS), so R8-5 stamps the
     //     frontier to match that reality instead of running a pointless
     //     logical-grow-on-carve for the segment's whole lifetime.
-    #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(windows, all(target_os = "linux", aligned_vmem_strict_commit)),
+        not(miri)
+    ))]
     {
         let expected = small_meta_end() + 256 * 1024; // LAZY_FIRST_CHUNK = 256 KiB
         assert_eq!(
@@ -152,7 +166,13 @@ fn fresh_small_segment_frontier_is_correct() {
              got {frontier}"
         );
     }
-    #[cfg(all(not(feature = "numa-aware"), any(not(windows), miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(
+            not(any(windows, all(target_os = "linux", aligned_vmem_strict_commit))),
+            miri
+        )
+    ))]
     {
         assert_eq!(
             frontier, SEGMENT,
@@ -318,13 +338,23 @@ fn primordial_frontier_is_correct() {
     // exclusively owned, and its segment is owned by `a`.
     let payload_start = unsafe { a.dbg_payload_start_for(p) };
 
-    #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(windows, all(target_os = "linux", aligned_vmem_strict_commit)),
+        not(miri)
+    ))]
     assert_eq!(
         frontier,
         payload_start + a.dbg_lazy_first_chunk(),
         "primordial segment must start with the lazy initial-chunk frontier"
     );
-    #[cfg(all(not(feature = "numa-aware"), any(not(windows), miri)))]
+    #[cfg(all(
+        not(feature = "numa-aware"),
+        any(
+            not(any(windows, all(target_os = "linux", aligned_vmem_strict_commit))),
+            miri
+        )
+    ))]
     {
         let _ = payload_start;
         assert_eq!(

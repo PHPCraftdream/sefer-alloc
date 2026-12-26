@@ -293,7 +293,8 @@ impl SegmentHeader {
         // SAFETY: caller contract — see `# Safety` above.
         let off = core::mem::offset_of!(SegmentHeader, large_size);
         Node::write_usize(Node::offset(base, off) as *mut usize, size);
-        Self::set_thp_observation_at(base, 0);
+        // SAFETY: the caller has exclusive access to the live, initialized header.
+        unsafe { Self::set_thp_observation_at(base, 0) };
     }
 
     /// F12 (task #498): overwrite the header's `large_align` field only
@@ -460,7 +461,8 @@ impl SegmentHeader {
         // SAFETY: caller contract — see `# Safety` above.
         let off = core::mem::offset_of!(SegmentHeader, span_usable);
         Node::write_usize(Node::offset(base, off) as *mut usize, span_usable);
-        Self::set_thp_observation_at(base, 0);
+        // SAFETY: the caller has exclusive access to the live, initialized header.
+        unsafe { Self::set_thp_observation_at(base, 0) };
     }
 
     /// TEST-ONLY (task #135): overwrite the header's `segment_id` field only

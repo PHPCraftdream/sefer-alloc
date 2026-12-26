@@ -19,7 +19,7 @@
 //! prints its heap's counters after churn.
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Barrier, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -236,6 +236,9 @@ fn replace(r: &mut Rng, v: &mut [Block], ops: usize) {
     }
 }
 
+/// Longest single `dealloc` of any thread's final frees.
+static DRAIN_MAX_NS: AtomicU64 = AtomicU64::new(0);
+
 fn large_dense(r: &mut Rng, t: usize, d: Dense, phases: &Phases) {
     phases.pass();
     let mut v = Vec::new();
@@ -252,7 +255,11 @@ fn large_dense(r: &mut Rng, t: usize, d: Dense, phases: &Phases) {
     replace(r, &mut v, d.ops);
     phases.pass();
     heap_counters(t);
-    v.into_iter().for_each(give);
+    for b in v {
+        let start = Instant::now();
+        give(b);
+        DRAIN_MAX_NS.fetch_max(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
     phases.pass();
 }
 
@@ -355,6 +362,11 @@ fn rss_mib() -> usize {
     (proc_memstat::snapshot().rss >> 20) as usize
 }
 
+/// Commit charge; 0 where the platform has no such counter (all but Windows).
+fn commit_mib() -> usize {
+    (proc_memstat::snapshot().commit_charge.unwrap_or(0) >> 20) as usize
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().expect("mode");
@@ -386,6 +398,7 @@ fn main() {
     let go = Barrier::new(threads + 1);
     let done = AtomicBool::new(false);
     let (mut peak, mut before, mut after) = (0, 0, 0);
+    let mut commit = 0;
     let mut wall = Duration::ZERO;
     std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads)
@@ -422,17 +435,19 @@ fn main() {
         } else {
             while !workers.iter().all(|w| w.is_finished()) {
                 peak = peak.max(rss_mib());
+                commit = commit.max(commit_mib());
                 std::thread::sleep(Duration::from_millis(2));
             }
             wall = start.elapsed();
         }
     });
     println!(
-        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"heap_mib\":{},\"ops\":{},\"warm\":{},\"wall_us\":{},\"peak_mib\":{peak},\"idle_start_mib\":{before},\"idle_end_mib\":{after}{}}}",
+        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"heap_mib\":{},\"ops\":{},\"warm\":{},\"wall_us\":{},\"peak_mib\":{peak},\"peak_commit_mib\":{commit},\"drain_max_us\":{},\"idle_start_mib\":{before},\"idle_end_mib\":{after}{}}}",
         dense.heap >> 20,
         dense.ops,
         dense.warm,
         wall.as_micros(),
+        DRAIN_MAX_NS.load(Ordering::Relaxed) / 1000,
         phases.json(),
     );
     process_counters();

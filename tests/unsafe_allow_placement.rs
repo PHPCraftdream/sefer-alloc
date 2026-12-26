@@ -17,7 +17,7 @@
 //! `crates/core/sefer-segment/src/`, `crates/core/sefer-alloc-core/src/`,
 //! and `crates/core/sefer-registry/src/`.
 //! `sefer-policy` forbids unsafe code; its `unsafe` macro tokens are not its own unsafe code.
-//! `sefer-platform` is a separate OS seam without the allocator crate's deny-and-lift contract.
+//! `sefer-platform` is a separate OS seam crate with its own root `deny`; these guards do not scan it.
 //!
 //! (a) [`no_mod_rs_carries_module_level_allow`] — no `mod.rs` in these
 //!     trees may carry a module-level `#![allow(unsafe_code)]`. `mod.rs` is

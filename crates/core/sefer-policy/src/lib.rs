@@ -56,6 +56,7 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 // The four config-bearing modules keep their `alloc-decommit` gate HERE

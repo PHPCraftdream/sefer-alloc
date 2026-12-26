@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,56 @@ import {
   rustdocRepoPathsExist,
   verificationInventoryMatchesDocs,
 } from '../scripts/verify-doc-inventories.mjs';
+
+const repo = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+test('facade and core require explicit unsafe operations; platform denies unsafe code', () => {
+  const core = ['alloc-api', 'alloc-core', 'policy', 'registry', 'segment'];
+  for (const path of ['src/lib.rs', ...core.map(name => `crates/core/sefer-${name}/src/lib.rs`)]) {
+    assert.match(repo(path), /^#!\[deny\(unsafe_op_in_unsafe_fn\)\]/m, path);
+  }
+  assert.match(repo('crates/platform/sefer-platform/src/lib.rs'), /^#!\[deny\(unsafe_code\)\]/m);
+});
+
+test('unsafe inventory links trusted Node callers; module docs cover payload operations', () => {
+  const inventory = repo('README.md').split(/^### Where `unsafe` lives.*$/m)[1]?.split(/^#{1,3} /m)[0];
+  assert.match(inventory, /\bNode\b/);
+  for (const [file, calls] of [
+    ['small/alloc_core_small_aux/free_group.rs', ['read_u32_unaligned', 'write_u32_unaligned']],
+    ['platform/numa.rs', ['offset']],
+  ]) {
+    const path = `crates/core/sefer-alloc-core/src/alloc_core/${file}`;
+    assert.ok(inventory.includes(`](${path})`), path);
+    const code = repo(path).replace(/\/\/.*$/gm, '');
+    for (const call of calls) assert.ok(code.includes(`Node::${call}(`), `${file}: ${call}`);
+  }
+  const header = repo('crates/core/sefer-segment/src/support/node.rs').split(/^(?!\/\/!)/m)[0];
+  assert.match(header, /Node::zero\b/);
+  assert.match(header, /Node::copy_nonoverlapping\b/);
+});
+
+test('HeapLease documents production visibility and ownership after swapping cores', () => {
+  const claim = repo('crates/core/sefer-registry/src/registry/heap_registry/claim.rs');
+  const docsBefore = item => {
+    assert.ok(claim.includes(item), item);
+    return claim.split(item)[0].trimEnd().split('\n\n').at(-1)
+      .split('\n').filter(line => line.trimStart().startsWith('///')).join('\n');
+  };
+  const lease = docsBefore('pub struct HeapLease');
+  for (const term of ['registry', 'fallback', 'alloc-global', 'doc(hidden)']) assert.ok(lease.includes(term), term);
+  const docs = docsBefore('pub fn core(');
+  assert.match(docs, /internals/);
+  assert.match(docs, /swap/i);
+  const swap = docs.slice(docs.search(/swap/i));
+  for (const topic of [/slot/i, /fallback/i, /maintenance/i, /route.owner/i, /NUMA/, /&mut Depot/, /region/i, /grant|budget/i]) {
+    assert.match(swap, topic);
+  }
+});
+
+test('hook guidance avoids approximate counts and changelog records #676', () => {
+  assert.doesNotMatch(repo('CLAUDE.md'), /~\d[\d,]*\s+(?:hooks|other entries)\b/i);
+  assert.match(repo('CHANGELOG.md'), /#676\b/);
+});
 
 function fixture(run) {
   const root = mkdtempSync(join(tmpdir(), 'verify-doc-inventories-'));
@@ -69,6 +119,7 @@ test('verification_inventory_matches_docs passes and rejects a mutated inventory
 
 test('readme_unsafe_inventory_matches_reality checks exact paths and per-file counts', () => {
   fixture(({ root, put }) => {
+    put('src/lib.rs', '#![deny(unsafe_code)]\n');
     put('src/seam.rs', '  #![allow(unsafe_code)]\n// #[allow(unsafe_code)]\n');
     put('crates/member/site.rs.tmpl', '#[allow(unsafe_code)]\n');
     const readme = [
@@ -90,6 +141,39 @@ test('readme_unsafe_inventory_matches_reality checks exact paths and per-file co
     assert.throws(() => readmeUnsafeInventoryMatchesReality(root), /tier 1 paths or per-file counts drifted/);
     put('README.md', readme.replace('| 1 | — |', '| 2 | — |'));
     assert.throws(() => readmeUnsafeInventoryMatchesReality(root), /tier 1 paths or per-file counts drifted/);
+  });
+});
+
+test('module seams require a local crate deny, unlike whole-crate seams', () => {
+  fixture(({ root, put }) => {
+    const crate = 'crates/platform/member';
+    const seam = `${crate}/src/nested/lib.rs`;
+    const allow = '#![allow(unsafe_code)]\n';
+    put('src/lib.rs', '#![deny(unsafe_code)]\n');
+    put('crates/platform/whole/src/lib.rs', allow);
+    put(seam, allow);
+    put('README.md', [
+      '### Where `unsafe` lives (the complete list)',
+      '#### Tier 1 — module-level seams',
+      '| File | Sites |', '|---|---:|',
+      ...[seam, 'crates/platform/whole/src/lib.rs'].map(path => `| [\`${path}\`](${path}) | 1 |`),
+      '#### Tier 2 — item-scoped allows',
+      '| File | Sites |', '|---|---:|',
+    ].join('\n'));
+    const whole = new Set(['crates/platform/whole/src/lib.rs']);
+    const check = () => readmeUnsafeInventoryMatchesReality(root, whole);
+    put(`${crate}/src/lib.rs`, '#![deny(unsafe_code)]\n');
+    assert.doesNotThrow(check);
+    assert.throws(() => readmeUnsafeInventoryMatchesReality(root, new Set()), /not an approved whole-crate seam/);
+    put(`${crate}/src/lib.rs`, 'mod a {\n    #![deny(unsafe_code)]\n}\n');
+    assert.throws(check, /module allow requires/);
+    put(`${crate}/src/lib.rs`, '// #![deny(unsafe_code)]\n');
+    put(`${crate}/Cargo.toml`, '[lints.rust]\n# unsafe_code = "deny"\n[lints.clippy]\nunsafe_code = "deny"');
+    assert.throws(check, /member\/src\/nested\/lib.rs: module allow requires/);
+    put(`${crate}/Cargo.toml`, '[lints.rust]\r\nunsafe_code = "deny" # required');
+    assert.doesNotThrow(check);
+    put(`${crate}/src/lib.rs`, allow);
+    assert.throws(check, /not an approved whole-crate seam/);
   });
 });
 

@@ -33,5 +33,12 @@
 #[cfg(feature = "lazy-commit")]
 #[cfg_attr(docsrs, doc(cfg(feature = "lazy-commit")))]
 pub const fn lazy_commit_is_honored() -> bool {
-    cfg!(all(windows, not(miri), not(aligned_vmem_mock)))
+    cfg!(all(
+        any(
+            windows,
+            all(target_os = "linux", aligned_vmem_strict_commit)
+        ),
+        not(miri),
+        not(aligned_vmem_mock)
+    ))
 }

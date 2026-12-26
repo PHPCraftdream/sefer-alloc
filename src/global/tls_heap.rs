@@ -77,7 +77,7 @@ use sefer_registry::registry::{bootstrap, HeapCore, HeapRegistry};
 /// O-15 (#663): a bind inside a pthread_key destructor runs after
 /// `__call_tls_dtors` drained std's destructors; this key's destructor
 /// callback (which `__nptl_deallocate_tsd` runs afterwards) releases instead.
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[cfg(all(target_os = "linux", target_env = "gnu", not(any(miri, loom, kani))))]
 mod pthread_dtor {
     #![allow(unsafe_code)]
 
@@ -138,12 +138,12 @@ mod pthread_dtor {
     }
 }
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[cfg(all(target_os = "linux", target_env = "gnu", not(any(miri, loom, kani))))]
 fn pthread_dtor_arm() -> bool {
     pthread_dtor::arm()
 }
 
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+#[cfg(not(all(target_os = "linux", target_env = "gnu", not(any(miri, loom, kani)))))]
 #[inline]
 const fn pthread_dtor_arm() -> bool {
     true

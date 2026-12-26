@@ -140,6 +140,19 @@ mod alloc_core {
 
     pub(crate) use crate::cached_payload_decommit::CachedPayloadDecommit;
 
+    /// Minimal stand-in for the real builder type: opaque, const-built, only
+    /// carried through the init path by the included source.
+    #[cfg(feature = "alloc-decommit")]
+    #[derive(Clone, Copy)]
+    pub(crate) struct LargeCacheConfig;
+
+    #[cfg(feature = "alloc-decommit")]
+    impl LargeCacheConfig {
+        pub(crate) const fn new() -> Self {
+            Self
+        }
+    }
+
     pub(crate) mod segment_header {
         pub const OWNER_ID_FALLBACK: u32 = 0x7FFF_FFFE;
     }
@@ -153,9 +166,29 @@ mod registry {
         include!("../crates/core/sefer-registry/src/registry/fallback_hook.rs");
     }
 
+    pub(crate) mod heap_registry {
+        /// Stand-ins for the process-static fallback hit counters
+        /// (`registry::heap_registry::FALLBACK_TCACHE_HITS` /
+        /// `FALLBACK_LARGE_CACHE_HITS`): opaque stubs, never read here.
+        #[cfg(feature = "fastbin")]
+        pub(crate) static FALLBACK_TCACHE_HITS: () = ();
+        #[cfg(feature = "alloc-decommit")]
+        pub(crate) static FALLBACK_LARGE_CACHE_HITS: () = ();
+    }
+
     /// Stand-in heap: one loom cell every closure writes.
     pub struct HeapCore {
         cell: loom::cell::UnsafeCell<u32>,
+        /// Set by `bind_large_cache_hits` on the init path.
+        #[cfg(feature = "alloc-decommit")]
+        pub(crate) bound_large: bool,
+        /// Set by `bind_tcache_hits` on the init path.
+        #[cfg(feature = "fastbin")]
+        pub(crate) bound_tcache: bool,
+        /// Set by `init_in`: this heap was built straight into `FALLBACK`,
+        /// not returned by value from `new` (the `small-lane-batch` branch).
+        #[cfg(feature = "alloc-decommit")]
+        in_place: bool,
     }
 
     impl HeapCore {
@@ -165,17 +198,81 @@ mod registry {
             crate::INITS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Some(Self {
                 cell: loom::cell::UnsafeCell::new(0),
+                #[cfg(feature = "alloc-decommit")]
+                bound_large: false,
+                #[cfg(feature = "fastbin")]
+                bound_tcache: false,
+                #[cfg(feature = "alloc-decommit")]
+                in_place: false,
             })
+        }
+
+        /// `alloc-decommit` twin of `new` taking the large-cache policy.
+        #[cfg(feature = "alloc-decommit")]
+        pub fn new_with_config(
+            owner: u32,
+            _config: crate::alloc_core::LargeCacheConfig,
+        ) -> Option<Self> {
+            Self::new(owner, crate::alloc_core::CachedPayloadDecommit::Keep)
         }
 
         /// One tracked write; returns how many closures touched this heap.
         pub fn touch(&mut self) -> u32 {
+            // The `alloc-decommit` + `small-lane-batch` row compiles the
+            // in-place branch, so every heap a closure reaches must carry the
+            // marker.
+            #[cfg(all(feature = "alloc-decommit", feature = "small-lane-batch"))]
+            assert!(self.in_place, "heap was not built in place by init_in");
             // SAFETY: loom tracks the access; its exclusivity is the property
             // under test.
             self.cell.with_mut(|p| unsafe {
                 *p += 1;
                 *p
             })
+        }
+
+        /// In-place twin of `new` writing the heap straight into `dst`.
+        #[cfg(feature = "alloc-decommit")]
+        pub fn init_in(
+            owner: u32,
+            dst: &mut core::mem::MaybeUninit<Self>,
+            decommit: crate::alloc_core::CachedPayloadDecommit,
+        ) -> bool {
+            assert_eq!(owner, crate::alloc_core::segment_header::OWNER_ID_FALLBACK);
+            assert!(decommit == crate::alloc_core::CachedPayloadDecommit::Keep);
+            let mut heap = Self::new(owner, decommit).expect("heap");
+            heap.in_place = true;
+            dst.write(heap);
+            true
+        }
+
+        /// `init_in` carrying the requesting large-cache policy.
+        #[cfg(feature = "alloc-decommit")]
+        pub fn init_in_with_config(
+            owner: u32,
+            dst: &mut core::mem::MaybeUninit<Self>,
+            _config: crate::alloc_core::LargeCacheConfig,
+        ) -> bool {
+            let keep = crate::alloc_core::CachedPayloadDecommit::Keep;
+            Self::init_in(owner, dst, keep)
+        }
+
+        /// Plant the stub process-static hit-counter handle.
+        #[cfg(feature = "alloc-decommit")]
+        pub fn bind_large_cache_hits(&mut self, _counter: &'static ()) {
+            self.bound_large = true;
+        }
+
+        /// `fastbin` twin of `bind_large_cache_hits`.
+        #[cfg(feature = "fastbin")]
+        pub fn bind_tcache_hits(&mut self, _counter: &'static ()) {
+            self.bound_tcache = true;
+        }
+
+        /// First-wins policy match (the stand-in keeps every policy).
+        #[cfg(feature = "alloc-decommit")]
+        pub fn live_config_matches(&self, _config: &crate::alloc_core::LargeCacheConfig) -> bool {
+            true
         }
     }
 }
@@ -285,7 +382,30 @@ fn fallback_init_and_lock_on_production_source() {
         );
         assert_eq!(INITS.load(StdOrdering::SeqCst), before_init);
 
+        // The first heap access, cfg-selected: under `alloc-decommit` the
+        // winner builds the heap straight into `FALLBACK` carrying the
+        // requested policy; otherwise plain `with_heap`. Same touch count.
+        #[cfg(feature = "alloc-decommit")]
+        let fallback_touched =
+            fallback::with_heap_config(crate::alloc_core::LargeCacheConfig::new(), |heap| {
+                heap.touch()
+            })
+            .expect("ready fallback");
+        #[cfg(not(feature = "alloc-decommit"))]
         let fallback_touched = fallback::with_heap(|heap| heap.touch()).expect("ready fallback");
+        assert_eq!(fallback_touched, 1);
+        #[cfg(feature = "alloc-decommit")]
+        assert_eq!(fallback::config_conflicts_total(), 0);
+        #[cfg(feature = "alloc-decommit")]
+        fallback::with_heap(|heap| {
+            assert!(heap.bound_large, "large-cache hit counter bound at init");
+        })
+        .expect("ready fallback");
+        #[cfg(feature = "fastbin")]
+        fallback::with_heap(|heap| {
+            assert!(heap.bound_tcache, "tcache hit counter bound at init");
+        })
+        .expect("ready fallback");
         let inits_after_ready = INITS.load(StdOrdering::SeqCst);
         let mut hook_touched = None;
         assert!(registry::fallback_hook::FallbackHook::global()

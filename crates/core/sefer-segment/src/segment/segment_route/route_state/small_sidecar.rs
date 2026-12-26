@@ -488,7 +488,7 @@ impl SmallSidecar {
         pin.entry.small_sidecar()?;
         // SAFETY: caller owns the live reservation; the root comes from the
         // counted descriptor, while address supplied only the lookup key.
-        let meta = crate::alloc_core::segment_header::SegmentMeta::new(pin.entry.root());
+        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(pin.entry.root()) };
         Some((
             meta.bump_of(),
             meta.live_count_of(),

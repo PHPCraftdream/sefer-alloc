@@ -521,7 +521,7 @@ impl AllocCore {
             #[cfg(all(
                 feature = "small-segment-lazy-commit",
                 not(feature = "numa-aware"),
-                windows,
+                any(windows, all(target_os = "linux", aligned_vmem_strict_commit)),
                 not(miri)
             ))]
             meta.set_committed_payload_end(SegLayout::lazy_initial_commit(
@@ -531,7 +531,10 @@ impl AllocCore {
             #[cfg(all(
                 feature = "small-segment-lazy-commit",
                 not(feature = "numa-aware"),
-                any(not(windows), miri)
+                any(
+                    not(any(windows, all(target_os = "linux", aligned_vmem_strict_commit))),
+                    miri
+                )
             ))]
             meta.set_committed_payload_end(SEGMENT);
             // `small-segment-lazy-commit` OFF (only `primordial-lazy-commit`

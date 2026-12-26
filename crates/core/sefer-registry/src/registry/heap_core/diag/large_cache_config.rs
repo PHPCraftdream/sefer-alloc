@@ -139,4 +139,14 @@ impl HeapCore {
     ) -> crate::alloc_core::dense_large_gate_stats::DenseLargeGateStats {
         self.core.dbg_dense_large_gate()
     }
+
+    /// #674 BENCH-ONLY: thin delegation to `AllocCore::dbg_ingress_keep_passes`
+    /// — this heap's `ingress_keep` counter, read-only `&self`. Gated
+    /// `bench-internals` + `internals` (the delegated accessor's own gate).
+    #[doc(hidden)]
+    #[cfg(all(feature = "bench-internals", feature = "internals"))]
+    #[must_use]
+    pub fn dbg_ingress_keep_passes(&self) -> u64 {
+        self.core.dbg_ingress_keep_passes()
+    }
 }

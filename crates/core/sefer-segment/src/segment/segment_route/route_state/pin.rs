@@ -84,7 +84,8 @@ impl RoutePin {
     )]
     #[allow(unsafe_code)]
     pub unsafe fn publish_small(self, offset: u32) -> bool {
-        self.publish_small_borrowed(offset)
+        // SAFETY: the caller transfers the unique allocation at this pin and offset once.
+        unsafe { self.publish_small_borrowed(offset) }
     }
     /// Borrowing variant of [`RoutePin::publish_small`]; the pin stays alive
     /// for the per-thread route pin cache.

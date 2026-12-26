@@ -570,6 +570,11 @@ impl AllocCore {
             #[cfg(all(feature = "bench-internals", feature = "internals", feature = "alloc-decommit"))]
             dbg_reservation_owner_id: DBG_RESERVATION_OWNER_ID_COUNTER
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed),
+            // #669/#674: bench-only per-heap counters (see `alloc_core_impl.rs`).
+            #[cfg(all(feature = "bench-internals", feature = "internals"))]
+            diag_ingress_keep: 0,
+            #[cfg(all(feature = "bench-internals", feature = "internals"))]
+            diag_counted_keep: true,
         })
     }
 }

@@ -67,6 +67,8 @@ mod remote_bitmap {
     pub(crate) use super::bitmap_record::BitmapRecord;
     #[allow(unused_imports)]
     pub(crate) use super::bitmap_scan::BitmapScan;
+    #[cfg(feature = "class-run-records")]
+    pub(crate) use super::sidecar_bitmap::ClassLeaves;
     pub(crate) use super::sidecar_bitmap::SidecarBitmap;
 }
 use loom::sync::Arc;
@@ -74,25 +76,10 @@ use loom::thread;
 use remote_bitmap::SidecarBitmap;
 
 type Id = (u32, u8); // (offset, encoded production class)
-struct Backing {
-    words: Vec<AtomicU64>,
-    classes: Vec<AtomicU8>,
-}
-impl Backing {
-    fn new() -> Self {
-        Self {
-            words: (0..SidecarBitmap::WORDS)
-                .map(|_| AtomicU64::new(0))
-                .collect(),
-            classes: (0..SidecarBitmap::GRANULES)
-                .map(|_| AtomicU8::new(0))
-                .collect(),
-        }
-    }
-    fn map(&self) -> SidecarBitmap<'_> {
-        SidecarBitmap::from_initialized(&self.words, &self.classes).unwrap()
-    }
-}
+mod class_run_backing;
+// Shared two-mode backing: dense class bytes in the baseline run, production
+// `ClassLeaves` run words (`from_leaves`) under `class-run-records`.
+use class_run_backing::Backing;
 // Bound traversal: a production pop mutant that fails to clear cut bits fails promptly.
 fn drain(map: &SidecarBitmap<'_>, limit: usize) -> Vec<Id> {
     let mut scan = map.scan(3 * 64 * 16).unwrap();
@@ -131,8 +118,8 @@ fn actual_cut_races_distinct_word_producers_and_reuses_taken_identity() {
     loom::model(|| {
         let b = Arc::new(Backing::new());
         let m = b.map();
-        assert!(m.issue(0, 0));
-        assert!(m.issue(1024, 1));
+        assert!(b.issue(0, 0));
+        assert!(b.issue(1024, 1));
         let p0 = {
             let b = b.clone();
             thread::spawn(move || {
@@ -162,7 +149,7 @@ fn actual_cut_races_distinct_word_producers_and_reuses_taken_identity() {
         let index = free.iter().position(|id| *id == (1024, 2)).unwrap();
         let reused = free.swap_remove(index);
         credits += 1;
-        assert!(m.issue(reused.0, reused.1 - 1));
+        assert!(b.issue(reused.0, reused.1 - 1));
         assert!(m.publish(reused.0));
         let next = drain(&m, 1);
         commit(&mut free, &mut credits, &next, false);
@@ -176,8 +163,8 @@ fn prepublished_same_word_pair_is_cut_as_two_records() {
     loom::model(|| {
         let b = Backing::new();
         let m = b.map();
-        assert!(m.issue(64, 0));
-        assert!(m.issue(128, 1));
+        assert!(b.issue(64, 0));
+        assert!(b.issue(128, 1));
         assert!(m.publish(64));
         assert!(m.publish(128));
         let actual = drain(&m, 2);
@@ -190,7 +177,7 @@ fn detached_record_keeps_credit_until_owner_insertion() {
     loom::model(|| {
         let b = Backing::new();
         let m = b.map();
-        assert!(m.issue(32, 0));
+        assert!(b.issue(32, 0));
         let mut credits = 1usize;
         assert!(m.publish(32));
         let detached = drain(&m, 1);
@@ -208,7 +195,7 @@ fn modeled_double_retirement_negative_control() {
     loom::model(|| {
         let b = Backing::new();
         let m = b.map();
-        assert!(m.issue(32, 0));
+        assert!(b.issue(32, 0));
         assert!(m.publish(32));
         let detached = drain(&m, 1);
         let mut credits = 1;

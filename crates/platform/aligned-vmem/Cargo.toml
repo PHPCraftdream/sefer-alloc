@@ -181,7 +181,7 @@ bench-internals = []
 # workspace's `loom`/`kani` declaration, which this crate does not inherit —
 # it has no `[lints] workspace = true`).
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(aligned_vmem_mock)', 'cfg(aligned_vmem_page_size_override)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(aligned_vmem_mock)', 'cfg(aligned_vmem_page_size_override)', 'cfg(aligned_vmem_strict_commit)'] }
 
 [dependencies]
 

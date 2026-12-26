@@ -81,8 +81,10 @@ fn timed<A: ArmAlloc>(
         workloads::run_workload::<A>(a, arm, p448_on, scale, r, run, pre_timer, idle_pre);
     // Stop the timer immediately after the scenario workload, before readback/diagnostics, so `wall_ns` measures only the measured region.
     // Idle rows substitute the dense-phase timer; the outer timer spans the pause and is deliberately discarded.
+    // `large_handoff` returns an internal loop timer (P673 semantics) and is
+    // NOT an idle row; every other `Some` override is an idle scenario.
     match idle_wall_ns {
-        Some(ns) => (ns, true),
+        Some(ns) => (ns, a[1] != "large_handoff"),
         None => (t.elapsed().as_nanos(), false),
     }
 }

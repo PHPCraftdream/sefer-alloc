@@ -31,7 +31,7 @@
 //! real integration routes in `tests/class_code_tile_records.rs`. No
 //! reduced-geometry loom harness exists. Full schedules/counterfactuals:
 //! `docs/research/256_implementation_notes.md`.
-#![cfg(loom)]
+#![cfg(all(loom, feature = "internals"))]
 
 // Crate-path alias for the source-included canonical `support/reservation_state.rs`
 // (reads the codec through `crate::segment::segment_header`).

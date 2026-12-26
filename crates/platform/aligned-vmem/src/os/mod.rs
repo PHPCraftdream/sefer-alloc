@@ -7,6 +7,15 @@ mod miri;
 mod release_reservation_checked;
 #[cfg(all(unix, not(miri)))]
 mod unix;
+// Strict-commit test backend (`--cfg aligned_vmem_strict_commit`, Linux).
+#[cfg(all(
+    target_os = "linux",
+    not(miri),
+    not(aligned_vmem_mock),
+    aligned_vmem_strict_commit
+))]
+#[path = "release/strict_commit.rs"]
+mod strict_commit;
 #[cfg(all(windows, not(miri)))]
 mod windows;
 
@@ -26,6 +35,21 @@ pub(crate) use miri::{release_reservation, release_reservation_checked, reserve_
 #[cfg(all(unix, not(miri)))]
 pub(crate) use release_reservation_checked::release_reservation_checked;
 #[cfg(all(
+    target_os = "linux",
+    not(miri),
+    not(aligned_vmem_mock),
+    aligned_vmem_strict_commit,
+    feature = "lazy-commit"
+))]
+pub(crate) use strict_commit::{commit_range_impl, reserve_aligned_lazy_raw};
+#[cfg(all(
+    target_os = "linux",
+    not(miri),
+    not(aligned_vmem_mock),
+    aligned_vmem_strict_commit
+))]
+pub(crate) use strict_commit::{decommit_pages_impl, recommit_pages_impl};
+#[cfg(all(
     unix,
     not(miri),
     not(aligned_vmem_mock),
@@ -41,9 +65,20 @@ pub(crate) use unix::linux_huge_range_is_madvise_eligible;
 pub(crate) use unix::madvise;
 #[cfg(all(unix, not(miri), feature = "huge-pages"))]
 pub(crate) use unix::reserve_aligned_huge_raw;
-#[cfg(all(unix, not(miri), feature = "lazy-commit", not(aligned_vmem_mock)))]
+#[cfg(all(
+    unix,
+    not(miri),
+    not(aligned_vmem_mock),
+    not(all(target_os = "linux", aligned_vmem_strict_commit)),
+    feature = "lazy-commit"
+))]
 pub(crate) use unix::{commit_range_impl, reserve_aligned_lazy_raw};
-#[cfg(all(unix, not(miri), not(aligned_vmem_mock)))]
+#[cfg(all(
+    unix,
+    not(miri),
+    not(aligned_vmem_mock),
+    not(all(target_os = "linux", aligned_vmem_strict_commit))
+))]
 pub(crate) use unix::{decommit_pages_impl, recommit_pages_impl};
 #[cfg(all(unix, not(miri)))]
 pub(crate) use unix::{release_reservation, reserve_aligned_raw, sysconf, _SC_PAGESIZE};

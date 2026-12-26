@@ -1,39 +1,16 @@
-//! `Node` — the **intrusive free-list node seam**: the second confined
-//! `unsafe` module of the Phase 8 substrate.
+//! Raw memory operations for free lists, allocator metadata and payloads.
 //!
-//! This generalizes the `concurrent::epoch::hand` discipline to raw byte spans. A
-//! freed block stores its free-list `next` pointer **inside itself** (the
-//! first word of the freed block), so the allocator's free list needs zero
-//! out-of-band metadata — the free block IS the node. This is exactly how
-//! mimalloc / jemalloc / dlmalloc implement their free lists; the cost is one
-//! irreducible pointer write/read that lives here, behind a safe membrane.
+//! `Node::write_next` and `Node::read_next` use the first word of a freed
+//! block as its free-list link. Other helpers derive pointers within a
+//! reservation and access metadata. `Node::zero` clears payload bytes before
+//! `alloc_zeroed` returns. When `realloc` moves a block,
+//! `Node::copy_nonoverlapping` copies the preserved bytes from the live old
+//! block into a distinct new block before the old one is freed.
 //!
-//! ## What this module IS and is NOT
-//!
-//! - IS: a safe-to-use membrane over the two operations a free list needs:
-//!   `Node::write_next` (store a `*mut u8` into the first word of a free
-//!   block) and `Node::read_next` (load it back), plus `Node::deref` (the
-//!   `(segment, offset) → *mut u8` handoff — turning an integer offset into
-//!   the writable pointer the caller receives). Every `unsafe` block carries a
-//!   `// SAFETY:` proof.
-//! - IS NOT: a way to read or write the *payload* of a live allocation. Live
-//!   blocks are owned by the caller; we touch memory only at free-list node
-//!   time (when the block is in the free list) and at the handoff (handing the
-//!   freshly-allocated pointer to the caller, who then owns it).
-//!
-//! ## Why a SEPARATE seam (and not folded into `os`)
-//!
-//! The two seams have different proof obligations: `os` proves OS-allocation
-//! soundness (the span was reserved by the kernel and is owned by us); `node`
-//! proves bounds + alignment soundness (the offset is within a live segment and
-//! the write does not escape the block). Keeping them separate keeps each proof
-//! small and auditable, and matches §6 of `ALLOC_PLAN.md` which names exactly
-//! these two seams.
-
-// The crate is `#![deny(unsafe_code)]` with `alloc-core` on; this is one of the
-// TWO documented `unsafe` seams of the Phase 8 substrate (the other is
-// [`crate::alloc_core::os`]). `allow` lifts the crate-level `deny` for this file only —
-// `unsafe` anywhere else in the crate is a hard error.
+//! The crate-private `Node` methods have safe signatures, but callers must
+//! establish each operation's bounds, alignment and access rights. The
+//! cross-crate `RootNode` wrappers make those obligations explicit with
+//! `unsafe fn`.
 #![allow(unsafe_code)]
 
 // Used by the root crate via cross-crate path; not referenced inside this crate.
@@ -55,13 +32,7 @@ use crate::support::alloc_core_impl::platform::fatal::fatal;
 /// segment-relative arithmetic (faster) and the write path is one store.
 pub const NODE_SIZE: usize = size_of::<*mut u8>();
 
-/// The intrusive free-list node membrane.
-///
-/// All functions are pure transforms on `*mut u8` and `NonNull<u8>` — they take
-/// the address of a block (already known to be valid for at least
-/// [`NODE_SIZE`] bytes by the caller) and read or write its first word. The
-/// proofs rest on the caller's bounds guarantee; this module never decides
-/// WHICH block is free — that is the safe Cartographer's job.
+/// Internal pointer operations. The caller determines which blocks are free.
 pub(crate) struct Node;
 
 impl Node {

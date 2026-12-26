@@ -21,6 +21,7 @@
 // attributes. Without it, the crate is `forbid(unsafe_code)` empty.
 #![cfg_attr(not(feature = "alloc-core"), forbid(unsafe_code))]
 #![cfg_attr(feature = "alloc-core", deny(unsafe_code))]
+#![deny(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 // R2-17 rationale: mirrors the pointer-width gate in the root `src/lib.rs`

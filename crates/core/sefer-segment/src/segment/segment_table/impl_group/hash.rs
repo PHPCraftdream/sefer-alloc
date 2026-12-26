@@ -727,7 +727,8 @@ impl super::SegmentTable {
             return base.with_addr(routes.payload(slot_id));
         }
         let _ = slot_id;
-        let header = crate::alloc_core::segment_header::SegmentHeader::read_at(base);
+        // SAFETY: unregister requires a live, mapped, readable header at `base`.
+        let header = unsafe { crate::alloc_core::segment_header::SegmentHeader::read_at(base) };
         crate::alloc_core::node::Node::offset(base, header.payload_offset)
     }
 }

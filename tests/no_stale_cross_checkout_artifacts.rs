@@ -3,7 +3,7 @@
 //! another (task #1073).
 //!
 //! The trap: this machine sets a user-global `CARGO_TARGET_DIR`
-//! (`D:\dev\rust\.cargo-target`, HKCU user env var), so EVERY git worktree of
+//! (`a shared CARGO_TARGET_DIR`, HKCU user env var), so EVERY git worktree of
 //! this repo shares ONE cargo artifact cache. Tests like
 //! `tests/ci_clippy_matrix_consistency.rs` read repo files through
 //! `Path::new(env!("CARGO_MANIFEST_DIR"))` — rustc bakes that path INTO the

@@ -509,7 +509,8 @@ impl AllocCore {
     #[allow(unsafe_code)] // task #101 / R4-MS-3: `unsafe fn` boundary.
     pub unsafe fn dbg_unregister(&mut self, ptr: *mut u8) {
         if let Some(base) = self.table.canonical_base_of(os::segment_base_of_ptr(ptr)) {
-            self.table.unregister(base);
+            // SAFETY: caller guarantees exclusive ownership and a live, valid header at the canonical base.
+            unsafe { self.table.unregister(base) };
         }
     }
 
@@ -560,7 +561,9 @@ impl AllocCore {
         // initialized header (table member pre-recycle).
         let cursor_slot = unsafe { SegmentHeader::segment_id_at(base) } as usize;
         self.invalidate_class_cursor_for_slot(cursor_slot);
-        self.table.recycle(base);
+        // SAFETY: recycling requires an exclusively owned, empty Small segment
+        // with a valid header and reservation at the canonical base.
+        unsafe { self.table.recycle(base) };
     }
 
     /// R12-14 (task #265) TEST-ONLY: the process-wide cap on simultaneously

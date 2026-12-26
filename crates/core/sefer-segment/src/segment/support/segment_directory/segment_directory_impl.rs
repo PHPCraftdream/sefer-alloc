@@ -740,7 +740,8 @@ impl SegmentDirectory {
             ) {
                 continue;
             }
-            let meta = SegmentMeta::new(base);
+            // SAFETY: the caller holds exclusive access to this live, mapped segment.
+            let meta = unsafe { SegmentMeta::new(base) };
             let bt = meta.bin_table();
             // R11-6: derive the node bucket from the segment header under
             // numa-aware; non-numa-aware uses bucket 0 (node_id_of is
