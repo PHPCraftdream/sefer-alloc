@@ -26,7 +26,8 @@
       "crates": [],
       "modules": [
         "alloc_core.alloc_core",
-        "advice_release_cause"
+        "advice_release_cause",
+        "alloc_core.p660_diag"
       ]
     },
     {
