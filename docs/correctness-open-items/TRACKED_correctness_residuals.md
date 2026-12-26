@@ -138,7 +138,7 @@ split the same day.)
     - **EXECUTED by task #2119 (2026-10-05):** остаточный долг выше закрыт — legacy-поверхность удалена целиком (`HeapRegistry::claim`, `claim_with_config`, `unsafe fn recycle`, `HeapLease::into_raw`, `lease_into_raw`, inline `mod legacy_semantics`); `unsafe fn` в `src/registry/heap_registry` больше нет. Внешних вызовов не было (grep-подтверждение); unit-тесты legacy-семантики (null/double `recycle` = no-op) удалены вместе с семантикой: `HeapLease` освобождает слот ровно один раз (Drop по значению), null/двойной recycle невыразимы. README «Where unsafe lives» (строка `claim.rs`) обновлён соответственно.
     - **Evidence:** `docs/reviews/2026-10-05-ph4c-narrow-legacy-registry-receipt.md` (Ph4c receipt), task #2107; README «Where unsafe lives (the complete list)», строка `src/registry/heap_registry/claim.rs`.
 
-166. **CLOSED** (2026-12-24, task #613): R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero and the producer drops it (`tests/r6_u21_foreign_free_interior_granule.rs`). Full card in RESOLVED.md.
+166. **CLOSED** (2026-12-24, task #613): R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero. The producer drops it only with `misuse-checks` or debug assertions (`tests/r6_u21_foreign_free_interior_granule.rs`); plain `production` publishes the record and the owner aborts when it meets it. Documented in README "Honest limitations"; whether the owner side should drop instead of abort is an open owner decision. Full card in RESOLVED.md.
 
 201. **[T] Production does not validate Small free-list links (`next`); only `hardened` does.**
 

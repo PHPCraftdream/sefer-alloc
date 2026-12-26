@@ -1,6 +1,6 @@
 # sefer-alloc fuzz targets
 
-libFuzzer harnesses for `sefer-alloc` — Phase 5 hardening. Three structure-aware
+libFuzzer harnesses for `sefer-alloc` — Phase 5 hardening. Five structure-aware
 targets, from the lowest layer to the flagship face:
 
 | Target | Under test | Layer / features | Covers |
@@ -8,6 +8,8 @@ targets, from the lowest layer to the flagship face:
 | `region_ops` | `Region<u64>` | default (single-threaded core) | slotmap membrane invariants I1–I5 |
 | `global_alloc_ops` | `AllocCore` | `alloc-core` | segment substrate M1–M4; align corridor `1 .. <SEGMENT` (2^0..2^21) exercising the #130-hardened `align_up` / `alloc_large` large-align math |
 | `heap_core_ops` | `SeferAlloc` (`GlobalAlloc` face) | `production` | the **fastbin magazine** (tcache) fill / flush / refill + M2 oracles over mixed small size-classes; same M1–M4 + zeroed/realloc invariants |
+| `safe_global_alloc_ops` | `SeferAlloc` installed as `#[global_allocator]` | `production` | safe std collections and cross-thread moves; content of every block is verified |
+| `large_realloc_ops` | `SeferAlloc` installed as `#[global_allocator]` | `production` | `alloc` / `alloc_zeroed` / `realloc` and foreign frees up to 12 MiB |
 
 These are **CI / Linux-only**: libFuzzer requires the nightly toolchain and does
 not run on Windows. The main `cargo build` / `cargo test` in the repository root

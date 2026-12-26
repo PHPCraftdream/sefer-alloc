@@ -22,6 +22,10 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### `malloc-bench-rs` per-thread allocator instances — CLOSED (2026-12-25, task #675)
+
+- **Why closed:** one `Arc<A>` (`A: Sync`) per run replaces the instance per worker, so no block reaches a foreign instance; `crates/bench/malloc-bench-rs/tests/shared_instance.rs` pins it (CI result pending).
+
 ### 231 — CLOSED (2026-12-24, task #631)
 
 - **Why closed:** README "Honest limitations" says that interior cross-thread frees are dropped only with `misuse-checks` or `hardened`, and that `production` and `production-fast` let the owner meet the record later and abort the process on its own thread.
@@ -270,7 +274,7 @@ same-day item-number-range split. The split reversed item 86's
 
 ### 166 — CLOSED (2026-12-24, task #613)
 
-- **Why closed:** R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero and the producer drops it (`tests/r6_u21_foreign_free_interior_granule.rs`).
+- **Why closed:** R6-T28: a class leaf holds a code only in the start granule of an issued block, so an interior pointer reads zero. The producer drops it only with `misuse-checks` or debug assertions (`SidecarBitmap::publish`, `tests/r6_u21_foreign_free_interior_granule.rs`); plain `production` publishes the record and the owner aborts when it meets it (`bitmap_cut.rs`). README "Honest limitations" says so; whether the owner side should drop instead of abort is an open owner decision.
 
 166. **[T] R12-01 остаток — внешнее освобождение внутреннего указателя в ВЫДАННЫЙ блок однородного листа классов всё ещё доводит владельца до `abort()`.** (Filed 2026-10-06, fxx round 12, R12-01; частичный фикс `0228d150`.)
 

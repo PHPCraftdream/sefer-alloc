@@ -153,16 +153,24 @@ The always-on docs-consistency action contains standalone positive Rust harness 
 |---|---|
 | `always` | every change: fmt, commit-prefix-lint, evidence-registry, deny, licenses, docs-consistency |
 | `fast` | `src/**`, `crates/**`, `tests/**`, `benches/**`, `examples/**`, `fuzz/**`, `Cargo.*`, build scripts (`check-matrix`, `run-check-matrix`, `lib`, `check-all`), and any unrecognised path |
-| `seam` | `src/**`, `crates/**`, `Cargo.*`, tests named `*loom*`/`*miri*`/`*kani*` or listed by `scripts/loom.mjs`/`miri*.mjs`, those manifests |
-| `os` | `Cargo.lock`/toolchain/`.cargo`, a root `Cargo.toml` edit that is not only bench/example/test targets, `src/alloc_core/platform/**` (kept only as the deletion trigger of the P2.2 move) and its new location `crates/core/sefer-alloc-core/src/alloc_core/platform/**` (within the sefer-alloc-core crate — not the whole crate), `crates/core/sefer-registry/src/fallback.rs` (Windows exit lock protocol; not the whole registry crate), tests named `*windows*`/`*macos*`/`*numa*`/`*platform*`, the platform crates (`aligned-vmem`, `numa-shim`, `proc-*`, `sefer-platform`) |
+| `seam` | `src/**`, `crates/**`, `Cargo.*`, tests named `*loom*`/`*miri*`/`*kani*` or listed by `scripts/loom.mjs`/`miri*.mjs`, those manifests, root tests and scripts named by a `seam` job |
+| `os` | `Cargo.lock`/toolchain/`.cargo`, a root `Cargo.toml` edit that is not only bench/example/test targets, `src/alloc_core/platform/**` (kept only as the deletion trigger of the P2.2 move) and its new location `crates/core/sefer-alloc-core/src/alloc_core/platform/**` (within the sefer-alloc-core crate — not the whole crate), `crates/core/sefer-registry/src/fallback.rs` (Windows exit lock protocol; not the whole registry crate), tests named `*windows*`/`*macos*`/`*numa*`/`*platform*` or carrying a platform condition, root tests and scripts named by an `os` job, `Cross.toml`, product files with a platform condition or an OS-layer call (below), the platform crates (`aligned-vmem`, `numa-shim`, `proc-*`, `sefer-platform`) |
 | `crate_*` | `crates/<theme>/<name>/**`: the gates of that one workspace crate (its dependents also get `fast`+`seam`) |
 | everything | `schedule`, `workflow_dispatch`, and a `CI: full` trailer in the message of any commit of the range (PR: base..merge commit; push: before..sha) |
+
+A platform condition is a `cfg` naming `windows`, `unix` or `target_os`/`arch`/`pointer_width`/`env`/`vendor`/`family`.
+An OS-layer call is a path into `sefer_platform::os::`, `aligned_vmem::` or `vmem::`, or `os::` followed by a
+reserve, commit, recommit, decommit or release name. Comments and feature names do not count.
+
+A root test (`tests/<name>.rs` or `tests/<name>/**`) and a script also select the group of every job whose
+text (local actions expanded, `npm run` resolved, YAML comments ignored) names it. This adds to the rules
+above and below, never removes from them.
 
 A change to `.github/workflows/ci.yml` or `scripts/ci-plan.mjs` selects `fast` (the planner self-test runs in
 every `changes` job); it no longer selects the full set, and the `full-ci` PR label is gone.
 
-Documents (`docs/**`, `*.md`, `*.csv`, `*.sha256`, `.rush/**`), other workflows and non-matrix scripts
-select `always` only. An unrecognised path selects `fast` (conservative), never nothing. A merge to `main`
+Documents (`docs/**`, `*.md`, `*.csv`, `*.sha256`, `.rush/**`), other workflows and non-matrix scripts that no
+gated job names select `always` only. An unrecognised path selects `fast` (conservative), never nothing. A merge to `main`
 (`push`) runs the diff-selected groups without `seam` and `os`: the heavy groups already ran for its pull
 request and the nightly run re-runs them on `main`.
 
@@ -288,7 +296,7 @@ assumptions; an omitted or stale attribution can limit what the selector knows.
 
 ### Test selection (CI-T1 stage 3)
 
-Job `select-tests` (group `fast`) downloads the maps of the latest successful `test-impact-map` run on `main`
+Job `select-tests` (group `fast`) downloads the maps of the latest successful scheduled `test-impact-map` run on `main`, of an ancestor commit,
 and runs `node scripts/select-tests.mjs select` over the diff (`--base`/`--head` as in `changes`). It never
 fails: a missing map, a failed download or selector error yields `all`. The selection is written to the step
 summary and to the artifact `test-selection`. Rules are conservative for paths the selector cannot attribute:
@@ -485,8 +493,10 @@ disk; the `stages` field uses the same whitelist (comma-separated, no
 duplicates). An invalid or missing `.github/gate-run.json` is a red check with
 an `::error::` message in the log. All runners are GitHub-hosted
 `ubuntu-24.04` machines — nothing here runs self-hosted. The `gate-run` label
-can only be added by a user with triage/write access to the repository, so a
-run cannot be triggered from a fork without a maintainer's participation.
+can only be added by a user with triage/write access to the repository. The
+label is a convenience switch, not an access control: these workflows use no
+secrets and a read-only token, and runs from forks are governed by the
+repository's approval setting for outside contributors.
 
 What you see: a "r20 gate runner" check on the PR, a step summary with the
 environment, `verdict.txt` and (for the prf01 sidecar runner) the acceptance

@@ -23,6 +23,11 @@ Each row is: ID family → one-line meaning → where to read more.
 | **X2 / X7** | Cross-thread-hardening items; **X7** was the per-granule generational ring guard, removed with the ring (historical; no longer a counter-wrap exception). | [FASTBIN_DESIGN.md](FASTBIN_DESIGN.md), `CHANGELOG.md` |
 | **W2–W7** | 0.3.0 work items (the "W" release-hardening series): e.g. W3 = the `alloc-stats` per-hit-counter gate, W4 = batched `carve_batch`. | `CHANGELOG.md` |
 | **A1 / A2 / C2 / R1 / R2 / H1 / MUST-N** | 0.3.0 correctness/robustness work items in `HeapCore` realloc & cross-thread reclaim: A1/A2 reclaim-on-growth, C2 in-place regression fix, MUST-1 realloc-growth reclaim obligation, H1 (task #167) the opt-in `hardened` interior-pointer guard. | `src/registry/heap_core.rs`, `CHANGELOG.md` |
+| **G1** | The speed and memory goal against `mimalloc` and the judge that measures it: direct `GlobalAlloc` calls over a fixed set of scenarios (`large_dense`, `wild`, `phase`, the growth scenarios, ...). `G1-WJ1` is its wild/GiB-scale judge. | [perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md](perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md), [perf/OPEN_ITEMS.md](perf/OPEN_ITEMS.md) |
+| **J13 / J13b** | Work on Large-block huge-page advice; J13b is the adaptive control cadence of the `Auto` mode. | [perf/J13_AUTO_ADAPTIVE_CADENCE_DESIGN.md](perf/J13_AUTO_ADAPTIVE_CADENCE_DESIGN.md) |
+| **J14** | The adaptive Large cache that learns the program's reuse habit (`large-cache-adaptive`). | [perf/J14_ADAPTIVE_LARGE_CACHE_PREREG.md](perf/J14_ADAPTIVE_LARGE_CACHE_PREREG.md) |
+| **B4** | A measurement series on the cost of the small-object hot path (frame cost, state byte, class tiles and others). | `perf/B4_*.md`, e.g. [perf/B4_FRAME_TAX.md](perf/B4_FRAME_TAX.md) |
+| **P4xx – P6xx** | Sequence numbers of documents in `docs/perf/` (designs, preregistrations, results). Unrelated to the **P0–P8** sub-phases above. | `perf/P*.md` |
 | **SEC-N** | Security-review findings (see `docs/security/`). | `docs/security/`, `CHANGELOG.md` |
 | **task #NNN** | A session task id (#103–#217 and up). The authoritative log is `CHANGELOG.md`; task ids also appear in commit messages. Not resolvable from the published tarball alone — this is expected (the tracker is dev-only). | `CHANGELOG.md`, git history |
 

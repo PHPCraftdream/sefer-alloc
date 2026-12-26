@@ -530,6 +530,8 @@ split the same day.)
 8. **[T, filed 2026-07-30, UNVERIFIED-BY-ME findings from the Round 30 full
    independent review (`docs/reviews/2026-07-30-r30-full-review.md` §5
    P2-1/P2-2)]** The following two P2 findings were NOT independently
+   > Note (2026-12-25): `tests/dbg_hook_safety_tripwire.rs`, named below, was removed; the scanner and its tables are in `scripts/verify-dbg-hook-safety.mjs`.
+
    re-verified before filing — flagged here at the review's own
    confidence/severity, for a future round to check and either action or
    dismiss, per this file's own convention (item 5 above is the precedent

@@ -8,7 +8,7 @@ file,crates/platform/aligned-vmem/src/os/unix.rs,1157,grandfathered when the str
 file,crates/platform/aligned-vmem/src/reservation.rs,1574,grandfathered when the structure limits landed (2026-10-12)
 file,crates/platform/aligned-vmem/tests/decommit_capability.rs,1622,grandfathered when the structure limits landed (2026-10-12)
 file,crates/platform/aligned-vmem/tests/smoke.rs,1912,grandfathered when the structure limits landed (2026-10-12)
-file,crates/platform/numa-shim/src/lib.rs,2373,grandfathered when the structure limits landed (2026-10-12)
+file,crates/platform/numa-shim/src/lib.rs,2354,grandfathered when the structure limits landed (2026-10-12)
 file,crates/primitives/size-classes/tests/builder.rs,1546,grandfathered when the structure limits landed (2026-10-12)
 file,crates/primitives/tagged-index-stack/scripts/tis_p3_ab_runner.mjs,2537,grandfathered when the structure limits landed (2026-10-12)
 file,crates/primitives/tagged-index-stack/src/imp.rs,1511,grandfathered when the structure limits landed (2026-10-12)

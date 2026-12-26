@@ -74,8 +74,8 @@ compile time.
 
 ## 3. The three compile-time knobs (`alloc-decommit`)
 
-The large-segment cache is the only piece of the allocator with tunable
-policy. It governs **how aggressively empty large blocks are returned to
+The large-segment cache has tunable policy (so do the small-segment pool, the
+depot, the route cache and huge pages; see the README). The cache policy governs **how aggressively empty large blocks are returned to
 the OS** versus held in a per-shard free-list for reuse. Configuration is
 via `LargeCacheConfig` — a `Copy + Clone + const fn` builder — passed to
 `SeferAlloc::with_config(...)`. `LargeCacheConfig::new(choice)` takes the
@@ -106,7 +106,7 @@ pulls it back.
 
 | Builder method | Default | Meaning |
 |---|---|---|
-| `.decay_interval_ms(n)` | `1000` (1 s) | Minimum wall-clock ms between two consecutive decay ticks. A tick computes the excess over the decay target (`headroom` plus the learned adaptive extra) and releases `excess × rate` back to the OS (at least 75 % of the excess after a quiet interval under adaptive retention). |
+| `.decay_interval_ms(n)` | `1000` (1 s) | Elapsed-time period, in ms, for counting due decay ticks; not a minimum spacing between runs. A tick computes the excess over the decay target (`headroom` plus the learned adaptive extra) and releases `excess × rate` back to the OS (at least 75 % of the excess after a quiet interval under adaptive retention). |
 | `.decay_rate_percent(n)` | `10` (10 %/tick) | Fraction of the excess released on each tick, in integer percent `[1, 100]`. Values outside the range are clamped. |
 
 The model is **self-damping exponential decay**: each tick removes a
@@ -130,8 +130,8 @@ trigger below).
   mobile/embedded/serverless-friendly mode.
 
   `LargeCacheMode` is `#[non_exhaustive]`; the other variant, `IdleRelease`,
-  needs the feature `large-cache-idle-release` and is not available with
-  `production`. A future background-scavenger mode (e.g. a dedicated thread
+  needs the feature `large-cache-idle-release`; with `production` it is
+  accepted and resolves to `Lazy`. A future background-scavenger mode (e.g. a dedicated thread
   visiting idle shards on a timer so a quiescent shard still gets decay)
   may be added as a non-breaking change, but it does not exist today —
   earlier `Background`/`Both` placeholders were never implemented and have

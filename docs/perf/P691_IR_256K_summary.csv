@@ -1,0 +1,14 @@
+cell,profile,delta_ir,base_ir,head_ir,file_function
+multiseg_cold_256k,no-LTO,5723,57192,62915,total
+multiseg_cold_256k,no-LTO,1634,16,1650,"hash.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,1230,486,1716,"flush_lookup_diag.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,788,730,1518,"mod.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,648,210,858,"lookup_diag.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,582,210,792,"lookup_diag.rs:sefer_segment::support::lookup_diag_impl::active"
+multiseg_cold_256k,no-LTO,446,280,726,"segment_table_impl.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,388,140,528,"mod.rs:sefer_segment::support::lookup_diag_impl::active"
+multiseg_cold_256k,no-LTO,-379,946,567,"dealloc_fast.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k"
+multiseg_cold_256k,no-LTO,340,0,340,"hash.rs:perf_gate_iai::multiseg_cold_256k::__iai_callgrind_wrapper_mod::multiseg_cold_256k"
+multiseg_cold_256k,no-LTO,264,6,270,"const_ptr.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
+multiseg_cold_256k,no-LTO,194,70,264,"local.rs:sefer_segment::support::lookup_diag_impl::active"
+multiseg_cold_256k,no-LTO,-132,264,132,"lib.rs:<sefer_alloc_core::alloc_core::alloc_core::alloc_core_impl::AllocCore>::flush_class_internal"
