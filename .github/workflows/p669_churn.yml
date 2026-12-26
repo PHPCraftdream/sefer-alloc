@@ -233,8 +233,6 @@ jobs:
           # fails closed: full coverage, exactly REPS reps per cell, both arms
           node scripts/p664_report.mjs raw/p664-Windows.jsonl raw/p664-Linux.jsonl > p664-summary.csv
           cat p664-summary.csv
-      - name: p664 contract tests
-        run: node --test tests/p664_workflow_contract.test.mjs tests/p664_report.test.mjs tests/p664_producer_contract.test.mjs tests/p664_pools_contract.test.mjs tests/p664_exit_contract.test.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

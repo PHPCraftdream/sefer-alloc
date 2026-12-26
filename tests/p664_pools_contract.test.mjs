@@ -8,8 +8,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const hooks = read('crates/core/sefer-segment/src/support/facade/pool_hooks.rs');
-const supportMod = read('crates/core/sefer-segment/src/support/mod.rs');
+const hooks = read('crates/core/sefer-segment/src/segment/segment_route/pool_hooks.rs');
 const coreMod = read('crates/core/sefer-alloc-core/src/alloc_core/mod.rs');
 const rootMod = read('src/alloc_core/mod.rs');
 const routeMod = read('crates/core/sefer-segment/src/segment/segment_route/mod.rs');
@@ -75,12 +74,12 @@ test('hooks: null chunk never eagerly constructs a guard (lazy then)', () => {
 test('hooks and both re-exports are Linux-only, not Android', () => {
   const linux = /target_os = "linux"/;
   const android = /target_os = "android"/;
-  const segAt = supportMod.indexOf('pub mod pool_hooks;');
-  const segCfg = supportMod.lastIndexOf('#[cfg(', segAt);
-  const segDecl = supportMod.slice(segCfg, supportMod.indexOf('pub mod pool_hooks;', segAt) + 'pub mod pool_hooks;'.length);
-  const coreAt = coreMod.indexOf('pub use sefer_segment::support::pool_hooks;');
+  const segAt = routeMod.indexOf('pub mod pool_hooks;');
+  const segCfg = routeMod.lastIndexOf('#[cfg(', segAt);
+  const segDecl = routeMod.slice(segCfg, segAt + 'pub mod pool_hooks;'.length);
+  const coreAt = coreMod.indexOf('pub use sefer_segment::segment_route::pool_hooks;');
   const coreCfg = coreMod.lastIndexOf('#[cfg(', coreAt);
-  const coreDecl = coreMod.slice(coreCfg, coreMod.indexOf('pub use sefer_segment::support::pool_hooks;', coreAt) + 'pub use sefer_segment::support::pool_hooks;'.length);
+  const coreDecl = coreMod.slice(coreCfg, coreMod.indexOf('pub use sefer_segment::segment_route::pool_hooks;', coreAt) + 'pub use sefer_segment::segment_route::pool_hooks;'.length);
   assert.match(segDecl, linux);
   assert.match(coreDecl, linux);
   assert.doesNotMatch(segDecl, android);
@@ -88,7 +87,7 @@ test('hooks and both re-exports are Linux-only, not Android', () => {
   assert.match(coreDecl, /feature = "bench-internals"/);
   assert.match(coreDecl, /feature = "internals"/);
   for (const [name, decl] of [
-    ['segment support module', segDecl],
+    ['segment route module', segDecl],
     ['alloc-core reexport', coreDecl],
   ]) {
     assert.match(decl, /feature = "alloc-global"/,

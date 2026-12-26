@@ -73,9 +73,12 @@ test('p664-smoke runs the Linux-only sidecar geometry regression', () => {
   assert.ok(smoke.includes("--test p664_sidecar_geometry"), 'step is inside p664-smoke');
 });
 
-test('p664-aggregate runs the p664 node --test contract suite', () => {
-  assert.match(
-    wf,
-    /node --test tests\/p664_workflow_contract\.test\.mjs tests\/p664_report\.test\.mjs tests\/p664_producer_contract\.test\.mjs tests\/p664_pools_contract\.test\.mjs tests\/p664_exit_contract\.test\.mjs/,
+test('the p664 node contract tests run once, in the always-on docs job', () => {
+  // verify-ci-node-tests.mjs: each node test file is selected by exactly one command.
+  const docs = readFileSync(
+    new URL('../.github/actions/ci-docs-consistency/action.yml', import.meta.url),
+    'utf8',
   );
+  assert.match(docs, /ls -1 \*\.test\.mjs/);
+  assert.doesNotMatch(wf, /node --test tests\/p664_/);
 });

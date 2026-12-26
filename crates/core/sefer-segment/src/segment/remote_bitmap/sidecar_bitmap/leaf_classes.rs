@@ -40,7 +40,7 @@ const CHUNK_LEAVES: usize = 16;
 const CHUNK_BYTES: usize = CHUNK_LEAVES * LEAF_GRANULES;
 /// Bench hook input (task #664): the real chunk geometry this module asks
 /// its pool for (`CHUNK_LEAVES * LEAF_GRANULES`). `pub(crate)` so
-/// `support::pool_hooks` derives its leaf take size from the owning module
+/// `segment_route::pool_hooks` derives its leaf take size from the owning module
 /// instead of a hard-coded stride, so bench geometry cannot drift from
 /// production geometry. Gated on the full `pool_hooks` module gate so it
 /// compiles out everywhere the hook does. NOT stable API.

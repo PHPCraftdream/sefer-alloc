@@ -48,15 +48,6 @@ pub mod leaf_slab_impl;
 pub mod node_impl;
 #[path = "facade/platform.rs"]
 pub(crate) mod platform;
-#[cfg(all(
-    feature = "alloc-global",
-    feature = "bench-internals",
-    feature = "internals",
-    target_os = "linux"
-))]
-#[path = "facade/pool_hooks.rs"]
-#[doc(hidden)]
-pub mod pool_hooks;
 #[path = "reservation_state.rs"]
 pub mod reservation_state_impl;
 #[path = "size_classes.rs"]

@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-946 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+958 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 120 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/946 |
-| cache | 18 | 18/946 |
-| counter | 344 | 344/946 |
-| ghost | 24 | 24/946 |
-| id | 8 | 8/946 |
-| kani | 1 | 1/946 |
-| lock-local | 40 | 40/946 |
-| non-atomic | 3 | 3/946 |
-| protocol | 254 | 254/946 |
-| test-hook | 234 | 234/946 |
-| twin | 7 | 7/946 |
-| **claimed** | **946** | 946/946 |
-| unclaimed | 0 | 0/946 |
-| claimed twice | 0 | 0/946 |
+| S | 13 | 13/958 |
+| cache | 18 | 18/958 |
+| counter | 348 | 348/958 |
+| ghost | 24 | 24/958 |
+| id | 8 | 8/958 |
+| kani | 1 | 1/958 |
+| lock-local | 40 | 40/958 |
+| non-atomic | 3 | 3/958 |
+| protocol | 254 | 254/958 |
+| test-hook | 242 | 242/958 |
+| twin | 7 | 7/958 |
+| **claimed** | **958** | 958/958 |
+| unclaimed | 0 | 0/958 |
+| claimed twice | 0 | 0/958 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -476,7 +476,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P19/fallback` | protocol | P19 | 11 | fallback init + lock |
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 203 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 211 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 20 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 5 | resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data |
@@ -484,7 +484,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 262 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 266 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

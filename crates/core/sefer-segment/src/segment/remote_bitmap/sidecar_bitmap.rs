@@ -24,7 +24,7 @@ pub(crate) use leaf_classes::LeafCursor;
     target_os = "linux"
 ))]
 // Task #664 bench-hook input: real leaf-chunk geometry for
-// `support::pool_hooks`; NOT stable API.
+// `segment_route::pool_hooks`; NOT stable API.
 pub(crate) use leaf_classes::CHUNK_BYTES_FOR_POOL_HOOK;
 #[cfg(feature = "class-run-records")]
 #[path = "sidecar_bitmap/run_word.rs"]

@@ -24,7 +24,7 @@ pub(crate) use core::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, O
     target_os = "linux"
 ))]
 // Task #664 bench-hook input: real leaf-chunk geometry for
-// `support::pool_hooks`; NOT stable API.
+// `segment_route::pool_hooks`; NOT stable API.
 pub(crate) use sidecar_bitmap::CHUNK_BYTES_FOR_POOL_HOOK;
 #[cfg_attr(not(feature = "alloc-global"), allow(unused_imports))]
 pub(crate) use sidecar_bitmap::*;

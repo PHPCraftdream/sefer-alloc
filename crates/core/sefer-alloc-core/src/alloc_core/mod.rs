@@ -84,7 +84,7 @@ pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
     target_os = "linux"
 ))]
 #[doc(hidden)]
-pub use sefer_segment::support::pool_hooks;
+pub use sefer_segment::segment_route::pool_hooks;
 /// Group module: the small/medium allocation path — the small
 /// alloc/dealloc/carve hot cluster, directory-accelerated segment lookup,
 /// small-segment reserve, the magazine (tcache) batch ops, cross-thread
