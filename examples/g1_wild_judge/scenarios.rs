@@ -779,7 +779,7 @@ pub(super) fn large_handoff<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64)
         touch_pages(run, p, 0, HANDOFF_SIZE);
         live[i] = p;
         // P673: RSS peak every 100 steps, after the replacement.
-        if run.ops % 100 == 0 {
+        if run.ops.is_multiple_of(100) {
             peak = peak.max(std::hint::black_box(proc_memstat::snapshot().rss));
         }
         run.ops += 1;
