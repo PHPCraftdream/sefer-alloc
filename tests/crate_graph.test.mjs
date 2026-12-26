@@ -53,8 +53,9 @@ assert.equal(pg(['crates/x/devdep/src/lib.rs'], g), 'always,crate_devdep,crate_m
 assert.equal(pg(['crates/brand-new/src/lib.rs'], g), 'always,fast,seam');
 // (f) null-graph regression guard: old behavior exactly (blanket fast+seam+own group).
 assert.equal(pg(['crates/containers/sefer-region/src/lib.rs'], null), 'always,crate_sefer_region,fast,seam');
-// (g) mixed change: crate + src => fast/seam regardless of the root.
-assert.equal(pg(['crates/x/standalone/src/lib.rs', 'src/lib.rs'], g), 'always,crate_standalone,fast,seam');
+// (g) mixed change: crate + src => fast/seam regardless of the root. The src file
+// does not exist: a real one with platform code would also select os (task #681).
+assert.equal(pg(['crates/x/standalone/src/lib.rs', 'src/no_platform_code.rs'], g), 'always,crate_standalone,fast,seam');
 // (h) root Cargo.lock keeps the full surface with a graph present.
 assert.equal(pg(['Cargo.lock'], g), 'always,fast,os,seam');
 // (i) push events still drop seam/os after narrowing.

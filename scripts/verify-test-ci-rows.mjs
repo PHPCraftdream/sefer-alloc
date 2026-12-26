@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Every root `#[test]` must be compiled and run by at least one CI command:
-// a cfg that no row satisfies leaves the test green forever. Static, no cargo.
+// a cfg that no row satisfies leaves the test green forever. An `#[ignore]`d
+// test needs a row with `--ignored` or `--include-ignored`. Static, no cargo.
 //
 // usage: node scripts/verify-test-ci-rows.mjs [--self-test | --explain <target>]
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -18,6 +19,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const EXCEPTIONS = new Map([
   ['huge_page_policy_runtime::runtime_policy_advises_fresh_large_on_android', 'no Android runner'],
   ['r8_global_box_provenance::installed_box_drop_retires_before_terminal_producer_resumes', 'the harness-free miri_global_box_acceptance runs the same body'],
+  // `#[ignore]`d tests.
+  ['dealloc_sublinear::own_thread_free_is_subquadratic', 'ignored on purpose: coarse wall clock, no deterministic replacement (file header)'],
+  ['regression_segment_table_tombstone_rebuild::backshift_no_latency_spike_at_threshold_boundary', 'coarse wall clock; backshift_max_scan_steps_bounded_at_threshold_boundary is the deterministic form'],
+  ['regression_merged::regression_w3_stats_aliasing_miri::old_pattern_is_sb_ub', 'counterfactual: intentional Stacked Borrows violation'],
+  ['r11_p4_1_route_lookup_ab::lookup_cost_one_shard', 'manual timing probe; r11_p4_1_route_shard_moves pins the bound'],
+  ['b4_30_first_alloc_min_stack::b4_30_probe_child', 'child process of the stack budget tests'],
+  ['oxx_r2_02_realloc_lazy_commit_frontier::oxx_r2_02_realloc_lazy_commit_frontier_child', 'child process of the same target'],
+  ['r14_4_promotion_move_leg_reduction::promotion_bounds_child', 'child process of the same target'],
+  ['r1_04_alloc_core_drop_stack_pressure::r1_04_drop_stack_child', 'child process of the same target'],
+  ['r6_fix_p2_fallback_dealloc::fallback_child', 'child process of the same target'],
 ]);
 
 // ---------------------------------------------------------------- cfg
@@ -168,7 +179,7 @@ export function words(command) {
 
 /** Parses the words after `test` into what the command selects. */
 export function parseTestArgs(argv) {
-  const row = { features: [], all: false, noDefault: false, release: false, pkg: [], workspace: false, tests: [], other: false, target: '', filters: [], skips: [], exact: false, ignored: false };
+  const row = { features: [], all: false, noDefault: false, release: false, pkg: [], workspace: false, tests: [], other: false, target: '', filters: [], skips: [], exact: false, ignored: false, includeIgnored: false };
   let harness = false;
   const valued = new Set(['--target-dir', '--manifest-path', '-j', '--jobs', '--color', '--exclude', '--message-format', '--config', '--test-threads', '--partition', '-E']);
   for (let i = 0; i < argv.length; i++) {
@@ -177,7 +188,8 @@ export function parseTestArgs(argv) {
     if (arg === '--') harness = true;
     else if (harness && arg === '--exact') row.exact = true;
     else if (harness && arg === '--skip') row.skips.push(value());
-    else if (harness && (arg === '--ignored' || arg === '--include-ignored')) row.ignored = true;
+    else if (harness && arg === '--ignored') row.ignored = true;
+    else if (harness && arg === '--include-ignored') row.includeIgnored = true;
     else if (arg === '--features' || arg === '-F') row.features.push(...value().split(/[\s,]+/).filter(Boolean));
     else if (arg === '--all-features') row.all = true;
     else if (arg === '--no-default-features') row.noDefault = true;
@@ -255,7 +267,7 @@ export function targetTests(read, file, dir, prefix = [], outer = []) {
   const source = read(file);
   const found = extractInventory(source);
   const cfg = [...outer, ...found.fileCfgs];
-  const out = found.tests.map((t) => ({ path: [...prefix, t.path].join('::'), cfg: [...cfg, ...t.cfg] }));
+  const out = found.tests.map((t) => ({ ...t, path: [...prefix, t.path].join('::'), cfg: [...cfg, ...t.cfg] }));
   const code = stripLiterals(source);
   for (const m of code.matchAll(/((?:#\[[^\n]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?\bmod\s+(\w+)\s*;/g)) {
     const attrs = [...m[1].matchAll(/#\[(.*)\]/g)].map((a) => a[1].trim());
@@ -278,6 +290,17 @@ function selects(row, target, test) {
   return !row.skips.some(hit);
 }
 
+/** Compiled in `env`, and run by `row` given its `#[ignore]` state. */
+function runs(row, env, test) {
+  let ignored = Boolean(test.ignored);
+  for (const attr of test.cfg) {
+    if (attr.startsWith('cfg_attr(') && /,ignore\b/.test(attr)) ignored ||= !attrKeeps(attr, env);
+    else if (!attrKeeps(attr, env)) return false;
+  }
+  if (row.includeIgnored) return true;
+  return ignored ? row.ignored : !row.ignored; // `--ignored` runs only ignored tests
+}
+
 /** Targets with their tests that no row runs. */
 export function unreachable(targets, rows, table) {
   const envs = rows.map((row) => ({ row, env: rowEnv(row, table) }));
@@ -285,8 +308,8 @@ export function unreachable(targets, rows, table) {
   for (const { name, tests, required } of targets) {
     const usable = envs.filter(({ env }) => (required ?? []).every((f) => env.features.has(f)));
     for (const test of tests) {
-      const by = usable.find(({ row, env }) => selects(row, name, test.path) && test.cfg.every((a) => attrKeeps(a, env)));
-      if (!by) missing.push({ target: name, test: test.path, cfg: test.cfg });
+      const by = usable.find(({ row, env }) => selects(row, name, test.path) && runs(row, env, test));
+      if (!by) missing.push({ target: name, test: test.path, cfg: test.cfg, ignored: Boolean(test.ignored) });
     }
   }
   return missing;
@@ -332,6 +355,16 @@ function selfTest() {
   assert.deepEqual(miss(T('t', 'x', 'cfg(not(debug_assertions))')), ['t::x'], 'debug only');
   assert.deepEqual(miss(T('u', 'only', 'cfg(not(debug_assertions))'), T('u', 'other')), ['u::other'], 'filtered out');
   assert.deepEqual(miss(T('v', 'x')), ['v::x'], 'no row names the target');
+  const source = '#[test]\n#[ignore = "why"]\nfn slow() {}\n#[test]\nfn fast() {}\n';
+  const parsed = [{ name: 't', tests: targetTests(() => source, 't.rs', '.') }];
+  const left = (...args) => unreachable(parsed, ciRows(['jobs:', '  j:', '    runs-on: ubuntu-latest', '    steps:',
+    `      - run: cargo test --test t ${args.join(' ')}`, ''].join('\n'), []), table).map((m) => m.test);
+  assert.deepEqual(left(), ['slow'], 'plain run skips an ignored test');
+  assert.deepEqual(left('--', '--ignored'), ['fast'], '--ignored runs only ignored tests');
+  assert.deepEqual(left('--', '--include-ignored'), [], 'both');
+  const attr = T('t', 'x', 'cfg_attr(windows,ignore)');
+  assert.deepEqual(miss(attr), [], 'conditional ignore, inactive');
+  assert.deepEqual(miss(T('t', 'x', 'cfg_attr(unix,ignore)')), ['t::x'], 'conditional ignore, active');
   console.log('[verify-test-ci-rows] self-test OK');
 }
 
@@ -347,7 +380,7 @@ function main(argv) {
     if (key) used.add(key);
     return !key;
   });
-  for (const m of red) console.error(`NO CI ROW  ${m.target}::${m.test}  ${m.cfg.join(' ')}`);
+  for (const m of red) console.error(`NO CI ROW  ${m.target}::${m.test}${m.ignored ? '  #[ignore]' : ''}  ${m.cfg.join(' ')}`);
   const stale = [...EXCEPTIONS.keys()].filter((k) => !used.has(k));
   for (const k of stale) console.error(`STALE EXCEPTION  ${k}: a CI row runs it now, or it is gone`);
   if (red.length || stale.length) {

@@ -298,7 +298,8 @@ export function extractInventory(srcRaw) {
         const isTest = attrs.some((a) => a.inner === 'test');
         const cfgs = [...modCfgs, ...attrs.filter((a) => a.cfg).map((a) => normCfg(a.inner))];
         if (isTest) {
-          tests.push({ path: [...modPath, name].join('::'), cfg: cfgs });
+          const ignored = attrs.some((a) => /^ignore\b/.test(a.inner));
+          tests.push({ path: [...modPath, name].join('::'), cfg: cfgs, ...(ignored && { ignored }) });
           if (!insideMod) directDefs++;
         }
         if (attrs.some((a) => a.inner.startsWith('test_case'))) {

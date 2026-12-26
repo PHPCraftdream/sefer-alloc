@@ -62,9 +62,10 @@ const ALLOC_CORE_PLATFORM_RE = /^crates\/core\/sefer-alloc-core\/src\/alloc_core
 // The extracted fallback owns the Windows exit lock protocol even though
 // sefer-platform provides the OS probe. Do not select os for the whole registry.
 const REGISTRY_FALLBACK_PATH = 'crates/core/sefer-registry/src/fallback.rs';
-// Any other product file with a condition on the operating system counts too.
+// Any other product file with a platform condition, or a call into the OS layer, counts too.
+const stripComments = text => text.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 export function hasOsCondition(text) {
-  const code = text.replace(/\/\/.*$/gm, '');
+  const code = stripComments(text);
   for (const m of code.matchAll(/\bcfg(?:_attr)?!?\s*\(/g)) {
     let i = m.index + m[0].length;
     const from = i;
@@ -73,12 +74,21 @@ export function hasOsCondition(text) {
       else if (code[i] === ')') depth--;
     }
     // Feature names such as "windows-64k-pages" are strings, not conditions.
-    if (/\b(?:windows|unix|target_os)\b/.test(code.slice(from, i).replace(/feature\s*=\s*"[^"]*"/g, ''))) return true;
+    if (/\b(?:windows|unix|target_(?:os|arch|pointer_width|env|vendor|family))\b/.test(code.slice(from, i).replace(/feature\s*=\s*"[^"]*"/g, ''))) return true;
   }
   return false;
 }
+const OS_PATH_RE = /\b(?:sefer_platform::os|aligned_vmem|vmem)::/;
+const OS_VERB_RE = /\bos::(?:\{[^}]*?\b)?(?:try_)?(?:reserve|commit|decommit|recommit|release)(?![a-z])/;
+export function callsOsLayer(text) {
+  const code = stripComments(text.replace(/'"'/g, "' '")).replace(/"(?:\\.|[^"\\\n])*"/g, '""');
+  return OS_PATH_RE.test(code) || OS_VERB_RE.test(code);
+}
 const readSource = path => (/^(?:crates\/[^/]+\/[^/]+\/)?src\/.*\.rs$/.test(path) && existsSync(path) ? readFileSync(path, 'utf8') : '');
-const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH || hasOsCondition(readSource(path));
+const isOsSource = text => hasOsCondition(text) || callsOsLayer(text);
+// Tests take the platform condition only: many of them call the OS layer just to observe it.
+const readTest = path => (/^(?:crates\/[^/]+\/[^/]+\/)?tests\/.*\.rs$/.test(path) && existsSync(path) ? readFileSync(path, 'utf8') : '');
+const isOsCratePath = (crate, path) => OS_CRATES.has(crate) || ALLOC_CORE_PLATFORM_RE.test(path) || path === REGISTRY_FALLBACK_PATH || isOsSource(readSource(path)) || hasOsCondition(readTest(path));
 
 // Edits of the workflow and of this planner run the build/test group (and the planner self-test);
 // the full set needs an explicit `CI: full` trailer, a manual dispatch or the schedule.
@@ -92,13 +102,49 @@ export function hasFullTrailer(message) {
 const FAST_SCRIPTS = new Set(['check-matrix.mjs', 'check-matrix-optin.mjs', 'run-check-matrix.mjs', 'lib.mjs', 'check-all.mjs']);
 const SEAM_SCRIPTS = new Set(['loom.mjs', 'miri.mjs', 'miri-matrix.mjs']);
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+let workflow;
+/** ci.yml with local actions expanded, its jobs, and each job's text without YAML comments. */
+function loadWorkflow() {
+  if (workflow) return workflow;
+  const expanded = effectiveWorkflow(REPO_ROOT);
+  const jobs = parseJobs(expanded.text);
+  const scripts = JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')).scripts;
+  const texts = new Map(jobs.map(job => [job.id, '']));
+  let id = null, inJobs = false;
+  for (const line of expanded.text.split('\n')) {
+    if (/^jobs:\s*$/.test(line)) inJobs = true;
+    const m = inJobs && /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) id = m[1];
+    if (!id || /^\s*#/.test(line)) continue;
+    const npm = [...line.matchAll(/\bnpm run ([\w:-]+)/g)].map(x => scripts[x[1]] ?? '');
+    texts.set(id, `${texts.get(id)}${[line, ...npm].join(' ')}\n`);
+  }
+  return (workflow = { expanded, jobs, texts });
+}
+
+/** Groups of the jobs whose text names this root test target or script. */
+function namedByJobs(p) {
+  const test = /^tests\/([^/]+?)(?:\.rs$|\/)/.exec(p);
+  if (!test && !/^scripts\/.*\.(?:mjs|js|sh|py)$/.test(p)) return [];
+  const escape = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = test
+    ? new RegExp(`--test[ =]+${escape(test[1])}(?![\\w-])|(?<![\\w/-])tests/${escape(test[1])}(?:\\.rs(?![\\w-])|/)`)
+    : new RegExp(`(?<![\\w-])${escape(p)}(?![\\w-])`);
+  const { jobs, texts } = loadWorkflow();
+  return jobs.filter(job => re.test(texts.get(job.id)) && GROUPS.includes(job.group)).map(job => job.group);
+}
+
 /** Groups selected by one path. `seamTests` = test basenames named by the loom/miri manifests. */
 export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false) {
   const p = path.replace(/\\/g, '/');
+  return new Set([...classifyByPath(p, seamTests, cargoBenchOnly), ...namedByJobs(p)]);
+}
+
+function classifyByPath(p, seamTests, cargoBenchOnly) {
   if (FAST_FILES.has(p)) return new Set(['fast']);
   if (p.startsWith('.github/actions/') || p.startsWith('scripts/ci/') || p === 'scripts/verify-ci-decomposition.mjs') {
-    const expanded = effectiveWorkflow(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
-    const jobs = parseJobs(expanded.text);
+    const { expanded, jobs } = loadWorkflow();
     // A deleted action still selects its job after the body moves back inline.
     const owners = expanded.dependencies.get(p) ?? new Set(jobs
       .filter(job => p === `.github/actions/ci-${job.id}/action.yml`).map(job => job.id));
@@ -115,7 +161,7 @@ export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false
     return g;
   }
   if (/^src\/alloc_core\/platform\//.test(p)) return new Set(['fast', 'seam', 'os']);
-  if (/^src\//.test(p)) return new Set(hasOsCondition(readSource(p)) ? ['fast', 'seam', 'os'] : ['fast', 'seam']);
+  if (/^src\//.test(p)) return new Set(isOsSource(readSource(p)) ? ['fast', 'seam', 'os'] : ['fast', 'seam']);
   // A root Cargo.toml edit that only adds/removes [[bench]]/[[example]]/[[test]] targets changes no
   // dependency, feature or MSRV surface: it only needs the build/test groups.
   if (p === 'Cargo.toml' && cargoBenchOnly) return new Set(['fast']);
@@ -126,9 +172,10 @@ export function classifyPath(path, seamTests = new Set(), cargoBenchOnly = false
     const g = new Set(['fast']);
     const name = basename(p).replace(/\.rs$/, '');
     if (/(loom|miri|kani)/.test(name) || seamTests.has(name)) g.add('seam');
-    if (/(windows|macos|numa|platform|_os_)/.test(name)) g.add('os');
+    if (/(windows|macos|numa|platform|_os_)/.test(name) || hasOsCondition(readTest(p))) g.add('os');
     return g;
   }
+  if (p === 'Cross.toml') return new Set(['fast', 'os']); // read by the cross jobs
   if (/^(benches|examples|fuzz)\//.test(p)) return new Set(['fast']);
   // Cargo-free script packages (module-graph lint, classify-tests) consumed by
   // always-group jobs: no cargo group exercises them, and their top-level
@@ -377,8 +424,8 @@ function selftest() {
   eq(on(P(['crates/platform/aligned-vmem/src/lib.rs'])), 'always,crate_aligned_vmem,fast,os,seam', 'platform crate');
   eq(on(P(['crates/platform/sefer-platform/src/os.rs'])), 'always,crate_sefer_platform,fast,os,seam', 'sefer-platform crate');
   eq(on(P(['crates/platform/proc-probe/src/lib.rs', 'crates/platform/proc-memstat/src/lib.rs'])), 'always,crate_proc,fast,os,seam', 'proc');
-  eq(on(P(['crates/core/sefer-segment/src/lib.rs'])), 'always,crate_sefer_segment,fast,seam', 'sefer-segment crate');
-  eq(on(P(['crates/core/sefer-alloc-core/src/lib.rs'])), 'always,crate_sefer_alloc_core,fast,seam', 'sefer-alloc-core crate');
+  eq(on(P(['crates/core/sefer-segment/src/plain.rs'])), 'always,crate_sefer_segment,fast,seam', 'sefer-segment crate');
+  eq(on(P(['crates/core/sefer-alloc-core/src/plain.rs'])), 'always,crate_sefer_alloc_core,fast,seam', 'sefer-alloc-core crate');
   // An operating-system condition anywhere in a product file adds os.
   eq(hasOsCondition('#[cfg(all(\n    feature = "x",\n    any(windows, target_os = "linux"),\n))]'), true, 'nested multi-line cfg');
   eq(hasOsCondition('if cfg!(windows) {}'), true, 'cfg! macro');
@@ -391,7 +438,7 @@ function selftest() {
   eq(on(P(['scripts/check-matrix.mjs'])), 'always,fast', 'check-matrix');
   eq(on(P(['.github/actions/ci-check-matrix/action.yml'])), 'always,fast', 'check-matrix composite selects its owning job group fast');
   eq(on(P(['scripts/loom.mjs'])), 'always,fast,seam', 'loom script');
-  eq(on(P(['scripts/verify-structure-limits.mjs'])), 'always', 'verify script');
+  eq(on(P(['scripts/verify-structure-limits.mjs'])), 'always,fast', 'verify script run by check-matrix');
   eq(on(P(['scripts/module-graph/graph.mjs'])), 'always', 'module-graph package');
   eq(on(P(['scripts/classify-tests/discover.mjs'])), 'always', 'classify-tests package');
   // unknown top-level path: fast (never nothing).
@@ -448,7 +495,7 @@ function selftest() {
   for (const g of heavy) eq(push[g], false, `push ${g}`);
   eq(on(P(['docs/a.md'], 'push')), 'always', 'push docs');
   // an ordinary PR never silently drops a group a path asked for.
-  const mixed = P(['docs/a.md', 'tests/x.rs', 'src/lib.rs', 'crates/platform/numa-shim/src/lib.rs']);
+  const mixed = P(['docs/a.md', 'tests/x.rs', 'src/plain.rs', 'crates/platform/numa-shim/src/lib.rs']);
   for (const g of ['always', 'fast', 'seam', 'os', 'crate_numa_shim']) eq(mixed[g], true, `mixed ${g}`);
   // Cargo.toml: only [[bench]]/[[example]]/[[test]] edits are fast-only; anything else keeps the full surface.
   const benchAdd = '@@ -1 +1,5 @@\n+\n+[[bench]]\n+name = "x"\n+harness = false\n+required-features = ["a"]\n';
@@ -492,7 +539,7 @@ function selftest() {
   // (f) regression guard: null graph + crates path = old behavior exactly.
   eq(on(P(['crates/containers/sefer-region/src/lib.rs'])), 'always,crate_sefer_region,fast,seam', 'null graph old behavior');
   // (g) mixed change: crate file + src file => fast/seam regardless of root.
-  eq(on(plan({ files: ['crates/x/standalone/src/lib.rs', 'src/lib.rs'], event: 'pull_request', seamTests: seam, crateGraph: G, crateGroups: CRATE_GROUPS_FIX })), 'always,crate_standalone,fast,seam', 'mixed change keeps fast/seam');
+  eq(on(plan({ files: ['crates/x/standalone/src/lib.rs', 'src/plain.rs'], event: 'pull_request', seamTests: seam, crateGraph: G, crateGroups: CRATE_GROUPS_FIX })), 'always,crate_standalone,fast,seam', 'mixed change keeps fast/seam');
   // (h) root Cargo.lock still the full fast+seam+os surface with a graph present.
   eq(on(plan({ files: ['Cargo.lock'], event: 'pull_request', seamTests: seam, crateGraph: G, crateGroups: CRATE_GROUPS_FIX })), 'always,fast,os,seam', 'Cargo.lock with graph');
   // (i) push event still drops seam/os after narrowing.
@@ -550,6 +597,48 @@ function selftest() {
     eq(on(PG([path], graph, 'pull_request', CRATE_GROUPS)), want, `${crate} proofs with graph`);
   }
   eq(on(P(['.github/actions/ci-kani/action.yml'])), 'always,seam', 'Kani composite selects seam');
+  // Platform conditions beyond the operating system.
+  for (const key of ['target_arch', 'target_pointer_width', 'target_env', 'target_vendor', 'target_family']) {
+    eq(hasOsCondition(`#[cfg(all(miri, ${key} = "x"))]`), true, `${key} is a platform condition`);
+    eq(hasOsCondition(`/// cfg(${key} = "x")\n#[cfg(feature = "${key}")]`), false, `${key} in a doc comment or feature name`);
+  }
+  eq(hasOsCondition('/* #[cfg(windows)] */'), false, 'block comment');
+  // Calls into the OS layer.
+  for (const code of ['sefer_platform::os::commit_depot_overflow(a)', 'aligned_vmem::try_decommit(p)', 'vmem::reserve_aligned(a)',
+    'os::decommit_pages(p)', 'crate::alloc_core::os::release_segment(s)', 'os::try_release_segment(s)', 'use crate::alloc_core::os::{self, commit_pages};']) {
+    eq(callsOsLayer(code), true, `OS call: ${code}`);
+  }
+  for (const code of ['os::segment_base_of_ptr(p)', 'os::segments_released_total()', 'use std::os::raw::c_void;', 'use os::{self, SEGMENT};',
+    '/// calls os::release_segment\nfn f() {}', '#[cfg(feature = "aligned_vmem::x")]', 'panic!("os::commit_pages failed")']) {
+    eq(callsOsLayer(code), false, `not an OS call: ${code}`);
+  }
+  eq(callsOsLayer(`let q = '"'; os::commit_pages(p); let r = "x";`), true, 'a quote character literal does not hide code');
+  eq(on(P(['crates/core/sefer-registry/src/registry/heap_core/state/depot_overflow.rs'])), 'always,crate_sefer_registry,fast,os,seam', 'depot commit selects os');
+  eq(on(P(['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/prefetch_for_write.rs'])), 'always,crate_sefer_alloc_core,fast,os,seam', 'arch-only assembly selects os');
+  // Tests and scripts select the groups of the jobs that name them.
+  const has = (path, ...groups) => { const r = P([path]); for (const g of groups) eq(r[g], true, `${path} selects ${g}`); };
+  has('tests/race_repro.rs', 'fast', 'seam');
+  has('tests/tcache_heads.rs', 'fast', 'os');
+  has('tests/con01_exit_stranded_lock.rs', 'os');
+  has('scripts/verify-dbg-hook-safety.mjs', 'fast');
+  has('scripts/verify-test-ci-rows.mjs', 'fast');
+  has('scripts/ghost_zero_cost.mjs', 'fast');
+  eq(on(P(['tests/race.rs'])), 'always,fast', 'a prefix of a named test has no owners');
+  eq(on(P(['scripts/not-in-any-job.mjs'])), 'always', 'unnamed script');
+  eq(on(P(['Cross.toml'])), 'always,fast,os', 'Cross.toml feeds the cross jobs');
+  // Near misses of the named product files: same directory, no platform dependence.
+  eq(on(P(['crates/core/sefer-registry/src/registry/heap_core/state/depot.rs'])), 'always,crate_sefer_registry,fast,seam', 'depot.rs: neighbour of the depot commit');
+  eq(on(P(['crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/free_group.rs'])), 'always,crate_sefer_alloc_core,fast,seam', 'free_group.rs: neighbour of the arch-only assembly');
+  // A platform condition in a test selects os; an OS call alone does not.
+  eq(on(P(['tests/class_run_records_bad_free.rs'])), 'always,fast,os', 'root test with a platform condition');
+  eq(on(P(['crates/core/sefer-alloc-api/tests/contract.rs'])), 'always,crate_sefer_alloc_api,fast,os,seam', 'crate test with a platform condition');
+  eq(on(P(['crates/core/sefer-alloc-api/tests/miri_zst.rs'])), 'always,crate_sefer_alloc_api,fast,seam', 'crate test without one');
+  eq(P(['tests/race.rs']).seam, false, 'seam owner: near miss of race_repro');
+  eq(P(['tests/tcache.rs']).os, false, 'os owner: near miss of tcache_heads');
+  eq(P(['scripts/verify-dbg-hook.mjs']).fast, false, 'script owner: near miss of verify-dbg-hook-safety');
+  eq(P(['Cross.toml.md']).os, false, 'near miss of Cross.toml');
+  // A crate job's own `tests/compile_fail` directory is not the root one.
+  eq(P(['tests/compile_fail/x/src/main.rs']).crate_tagged_index_stack, false, 'crate-relative test directory is not an owner');
   console.log(JSON.stringify({ version: 1, status: 'PASS', scope: 'ci-plan selftest', checks: n }));
 }
 

@@ -18,11 +18,14 @@ for (const [file, owners] of expanded.dependencies) {
 assert.deepEqual(classifyPath('.github/actions/ci-unknown/action.yml'), new Set(['fast']));
 assert.deepEqual(classifyPath('.github/actions/ci-globalalloc-model-miri/action.yml'), new Set(['crate_globalalloc_model']),
   'deleting an action to restore its job inline must still select that job');
-const workflow = `jobs:
+const sha = 'a'.repeat(40);
+const workflow = `permissions:
+  contents: read
+jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@${sha}
       - uses: ./.github/actions/ci-fixture
 `;
 const action = `name: fixture
@@ -30,7 +33,7 @@ description: fixture
 runs:
   using: composite
   steps:
-    - uses: owner/nested@v1
+    - uses: owner/nested@${sha}
 `;
 const files = {
   '.github/workflows/ci.yml': workflow,

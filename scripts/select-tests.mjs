@@ -8,6 +8,7 @@
 //   node scripts/select-tests.mjs select --maps m1.json [m2.json ...] --base <sha> --head <sha> [--full] --out sel.json
 //   node scripts/select-tests.mjs args --selection sel.json --features "<f>"|all [--no-default-features]
 //       prints the cargo test selectors for a row: "" for all, else "--lib --test a --test b"
+//   MAP_RUN=<gh run list entry> node scripts/select-tests.mjs map-run --head <sha>
 //   node scripts/select-tests.mjs --selftest
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -59,6 +60,14 @@ export function mapSetProblem(maps, expectedSha) {
   if (maps.some(map => map.sha !== expectedSha)) {
     return `test-impact map SHA mismatch: maps must match selected run head SHA ${expectedSha}`;
   }
+  return null;
+}
+
+/** Why a `gh run list` entry may not supply the maps, or null: a scheduled run of an ancestor of the head. */
+export function mapRunProblem(run, isAncestor) {
+  if (!run?.databaseId || !/^[0-9a-f]{40}$/.test(run.headSha ?? '')) return 'no successful scheduled test-impact-map run on main';
+  if (run.event !== 'schedule') return 'test-impact-map run is not a scheduled run';
+  if (!isAncestor(run.headSha)) return 'test-impact-map run commit is not an ancestor of the head';
   return null;
 }
 
@@ -223,6 +232,16 @@ function selectCmd(args) {
   console.log(sel.mode === 'all' ? `select-tests: all ${targets.length} tests (${sel.reason})` : `select-tests: ${sel.tests.length} of ${targets.length} tests`);
 }
 
+// Prints "<run id> <sha>" for the run in MAP_RUN, or the refusal reason with exit 1.
+function mapRunCmd(args) {
+  const head = arg(args, '--head');
+  let entry = null;
+  try { entry = JSON.parse(process.env.MAP_RUN || 'null'); } catch { entry = null; }
+  const problem = mapRunProblem(entry, sha => spawnSync('git', ['merge-base', '--is-ancestor', sha, head]).status === 0);
+  console.log(problem ?? `${entry.databaseId} ${entry.headSha}`);
+  if (problem) process.exit(1);
+}
+
 function argsCmd(args) {
   const sel = JSON.parse(readFileSync(arg(args, '--selection'), 'utf8'));
   const meta = metadata();
@@ -364,6 +383,14 @@ function selftest() {
   assert.deepEqual(select({ files: ['crates/t/standalone/src/lib.rs'], maps: [allMapped], targets: noReaderTargets, sources: noReaderSources, full: false, crateGraph: soloGraph }), { mode: 'subset', reason: 'crate-only change: standalone (+0 dependents) does not affect the root crate', tests: [], why: {}, crateOnly: { crates: ['standalone'] } });
   // (h) dev-dependency edge: root test-only dep on the crate => root affected => ALL
   assert.match(names(graphSel(['crates/t/dep/src/lib.rs'], soloGraph)), /^ALL:/);
+  const scheduled = { databaseId: 1, headSha: 'a'.repeat(40), event: 'schedule' };
+  assert.equal(mapRunProblem(scheduled, () => true), null);
+  assert.match(mapRunProblem({ ...scheduled, event: 'pull_request' }, () => true), /not a scheduled run/);
+  assert.match(mapRunProblem(scheduled, () => false), /not an ancestor/);
+  assert.match(mapRunProblem(null, () => true), /no successful/);
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.match(ci, /test-impact-map\.yml --branch main --event schedule /);
+  assert.match(ci, /select-tests\.mjs map-run --head "\$HEAD_SHA"/);
   console.log('select-tests selftest: ok');
 }
 
@@ -371,7 +398,8 @@ function main(args) {
   if (args[0] === '--selftest') return selftest();
   if (args[0] === 'select') return selectCmd(args);
   if (args[0] === 'args') return argsCmd(args);
-  console.error('usage: select-tests.mjs select|args|--selftest');
+  if (args[0] === 'map-run') return mapRunCmd(args);
+  console.error('usage: select-tests.mjs select|args|map-run|--selftest');
   process.exit(2);
 }
 

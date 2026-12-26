@@ -1,4 +1,6 @@
 name: p669-longest-call
+permissions:
+  contents: read
 on:
   workflow_dispatch:
   push:

@@ -7,8 +7,8 @@
 # only when the dependency set changed, see docs/CI_TIERS.md). This file is the
 # config both jobs run against; editing it re-runs the `licenses` check.
 #
-# Verified to PASS against the current dependency tree (Cargo.lock as of task
-# #202) on cargo-deny 0.19.9.
+# CI installs the cargo-deny version pinned by taiki-e/install-action in
+# .github/actions/ci-deny; the job log prints it.
 
 [graph]
 # Exercise the full feature matrix so every optional dependency
@@ -22,11 +22,14 @@ version = 2
 # Keep this checker's database separate from cargo-deny's default cache; the
 # workflow fetches it once, records that checkout's HEAD, then checks offline.
 db-path = "$CARGO_HOME/advisory-dbs-sefer"
+# The default scope of both is direct dependencies only.
+unsound = "all"
+unmaintained = "all"
 # The ignore list is intentionally narrow: each entry names a specific RustSec
 # advisory ID with a documented rationale. Do NOT add an ID here without a
 # comment explaining why suppressing it is correct and what would un-suppress
-# it. A blanket `unmaintained = "none"` would hide FUTURE unmaintained
-# advisories too; the per-ID ignore keeps new ones visible.
+# it. With the `"all"` scopes above, a new advisory on any locked crate,
+# direct or transitive, fails the job until it is fixed or listed here.
 ignore = [
     # RUSTSEC-2025-0141 — `bincode` 1.3.3 is permanently unmaintained (the
     # upstream team ceased development). Reaches this workspace ONLY through
@@ -49,6 +52,13 @@ ignore = [
     # exists inside `iai-callgrind 0.14.x`. Same human-decision deferral as
     # RUSTSEC-2025-0141 above.
     "RUSTSEC-2026-0173",
+
+    # RUSTSEC-2026-0486 — `rustix` 1.1.4, unsound, fixed in 1.1.6. Locked
+    # only in the root Cargo.lock, through `proptest`/`rusty-fork` ->
+    # `tempfile`: test tooling (a dev-dependency, and the optional `proptest`
+    # feature of `globalalloc-model`), not the allocator's runtime tree.
+    # Remove this entry when the lock file moves to rustix >= 1.1.6.
+    "RUSTSEC-2026-0486",
 
     # RUSTSEC-2026-0204 — `crossbeam-epoch`'s pre-0.9.20 `fmt::Display` impl
     # dereferenced a raw pointer that could be a `Shared::null()`/

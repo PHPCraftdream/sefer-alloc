@@ -65,6 +65,18 @@ export function actionUses(workflows) {
   return uses;
 }
 
+/** Third-party `uses:` not pinned by a 40-digit commit, as "file:line ref". */
+export function unpinnedUses(workflows) {
+  const out = [];
+  for (const [file, body] of Object.entries(workflows)) {
+    text(body).split('\n').forEach((l, i) => {
+      const m = /^\s*(?:-\s+)?uses:\s*['"]?([^'"\s#]+)/.exec(l);
+      if (m && !m[1].startsWith('./') && !/@[0-9a-f]{40}$/.test(m[1])) out.push(`${file}:${i + 1} ${m[1]}`);
+    });
+  }
+  return out;
+}
+
 /** Problems for `files` = { path: content } of every tracked Cargo.toml, Cargo.lock and workflow. */
 export function problems({ files, deny, actions = ACTIONS }) {
   const out = [];
@@ -76,11 +88,20 @@ export function problems({ files, deny, actions = ACTIONS }) {
   }
   const workflows = Object.fromEntries(Object.entries(files).filter(([p]) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p)));
   for (const [file, body] of Object.entries(workflows)) {
+    if (!/^permissions:/m.test(text(body))) out.push(`workflow without a top-level permissions block: ${file}`);
+  }
+  for (const [file, body] of Object.entries(workflows)) {
     if (!body.includes('./.github/actions/ci-')) continue;
     workflows[file] = effectiveWorkflow('.', { source: file, read: path => {
       assert(Object.hasOwn(files, path), `missing local action source: ${path}`);
       return text(files[path]);
     } }).text;
+  }
+  for (const at of unpinnedUses(workflows)) out.push(`action not pinned by commit: ${at}`);
+  for (const body of Object.values(workflows)) {
+    for (const [line] of text(body).matchAll(/^.*cargo install .*\bkani-verifier\b.*$/gm)) {
+      if (!/--version[ =]\d+\.\d+\.\d+/.test(line)) out.push('kani-verifier installed without a pinned version');
+    }
   }
   const uses = actionUses(workflows);
   for (const [repo, at] of uses) {
@@ -105,7 +126,8 @@ export function trackedFiles() {
 
 function selftest() {
   const deny = '[licenses]\nversion = 2\nallow = [\n    "Apache-2.0",\n    "MIT", # comment\n]\n\n[bans]\nallow = ["GPL-3.0"]\n';
-  const wf = 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v5\n      - uses: owner/tool/sub@abc # pin\n      - uses: ./local\n';
+  const sha = 'a'.repeat(40);
+  const wf = `permissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@${sha}\n      - uses: owner/tool/sub@${sha} # pin\n      - uses: ./local\n`;
   const base = {
     'Cargo.toml': '[package]\nname = "r"\n\n[workspace]\nmembers = []\n',
     'Cargo.lock': 'x',
@@ -125,7 +147,11 @@ function selftest() {
   const noLock = { ...base };
   delete noLock['fuzz/Cargo.lock'];
   t(red, problems({ files: noLock, deny, actions }), /uncovered workspace: fuzz\/Cargo\.toml/, 'workspace without lock');
-  t(red, run({ '.github/workflows/x.yml': '      - uses: evil/action@v1\n' }), /action not in ACTIONS: evil\/action/, 'unknown action');
+  t(red, run({ '.github/workflows/x.yml': `      - uses: evil/action@${sha}\n` }), /action not in ACTIONS: evil\/action/, 'unknown action');
+  t(red, run({ '.github/workflows/ci.yml': wf.replace(`checkout@${sha}`, 'checkout@v5') }), /not pinned by commit: .* actions\/checkout@v5/, 'tag instead of commit');
+  t(red, run({ '.github/workflows/ci.yml': wf.replace('permissions:\n  contents: read\n', '') }), /without a top-level permissions block/, 'no permissions');
+  t(red, run({ '.github/workflows/ci.yml': `${wf}      - run: cargo install --locked kani-verifier\n` }), /without a pinned version/, 'unpinned kani');
+  t(assert.deepEqual, run({ '.github/workflows/ci.yml': `${wf}      - run: cargo install --locked --version 0.69.0 kani-verifier\n` }), [], 'pinned kani');
   t(red, run({}, { ...actions, 'owner/tool': 'GPL-3.0' }), /license not allowed by deny\.toml: owner\/tool/, 'disallowed action license');
   t(red, run({}, { ...actions, 'actions/cache': 'MIT' }), /stale ACTIONS entry \(no workflow uses it\): actions\/cache/, 'stale entry');
   t(assert.equal, spdxAllowed('MIT AND NCSA', new Set(['MIT'])), false, 'AND needs every term');

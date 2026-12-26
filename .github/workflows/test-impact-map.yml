@@ -2,7 +2,7 @@ name: test-impact-map
 
 # CI-T1 stage 2 (docs/CI_TIERS.md): nightly map "integration test -> repository files its instrumented
 # binary executes", published as the artifacts test-impact-map-<row>.json. This workflow only generates and
-# validates. The `select-tests` job of ci.yml reads the latest successful run of it on main (selection is
+# validates. The `select-tests` job of ci.yml reads the latest successful scheduled run of it on main, of an ancestor commit (selection is
 # enforced when the repository variable TEST_SELECTION is `enforce`): it takes the run's head SHA from the run
 # it downloaded and requires exactly one `production internals` map and one `all` map whose embedded SHA
 # equals it; anything else selects every test. Two rows: `production internals` and `--all-features`. A test the

@@ -88,10 +88,9 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           fallback() { printf '{"mode":"all","reason":"%s","total":0}\n' "$1" > selection.json; }
-          run=$(gh run list --workflow test-impact-map.yml --branch main --status success --limit 1 --json databaseId,headSha -q '.[0]' || true)
-          run_id=$(printf '%s' "$run" | jq -r '.databaseId // empty' 2>/dev/null)
-          run_sha=$(printf '%s' "$run" | jq -r '.headSha // empty' 2>/dev/null)
-          if [ -z "$run_id" ] || [ -z "$run_sha" ]; then fallback "no successful test-impact-map run on main"; exit 0; fi
+          run=$(gh run list --workflow test-impact-map.yml --branch main --event schedule --status success --limit 1 --json databaseId,headSha,event -q '.[0]' || true)
+          picked=$(MAP_RUN="$run" node scripts/select-tests.mjs map-run --head "$HEAD_SHA") || { fallback "${picked:-map run check failed}"; exit 0; }
+          read -r run_id run_sha <<< "$picked"
           gh run download "$run_id" --pattern 'test-impact-map-*' --dir maps || { fallback "map download failed"; exit 0; }
           full=""; [ "$FULL" = true ] && full="--full"
           node scripts/select-tests.mjs select --maps maps/*/*.json --base "$BASE" --head "$HEAD_SHA" --expected-sha "$run_sha" $full --summary --out selection.json >> "$GITHUB_STEP_SUMMARY" || fallback "selector failed"
@@ -393,7 +392,7 @@ jobs:
   evidence-registry:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - uses: ./.github/actions/ci-evidence-registry

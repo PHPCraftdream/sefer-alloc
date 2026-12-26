@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fail a release unless the exact full-CI job set has succeeded on its SHA.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { OPTIONAL_GROUPS, parseJobs, plan } from './ci-plan.mjs';
@@ -167,7 +168,51 @@ export function releaseCiProblems(run, jobs, expectedSha) {
   return problems;
 }
 
+const TAG = /^([a-z0-9]+(?:-[a-z0-9]+)*)-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+
+/** Crate and dry-run flag of a release run; the crate must be in release.yml's manual choice. */
+export function releaseTarget({ event, ref, inputCrate, inputDryRun }, releaseYml) {
+  const choice = /options:\n((?:\s*- [\w-]+\n)+)/.exec(releaseYml.replace(/\r\n/g, '\n'))?.[1] ?? '';
+  const crates = [...choice.matchAll(/- ([\w-]+)/g)].map((m) => m[1]);
+  const manual = event === 'workflow_dispatch';
+  const name = manual ? inputCrate : TAG.exec(ref ?? '')?.[1];
+  if (!name) throw new Error('release tag is not <crate>-v<major>.<minor>.<patch>[-<pre>]');
+  if (!crates.includes(name)) throw new Error('release crate is not in the list of release.yml');
+  return { name, dryRun: manual && String(inputDryRun) === 'true' };
+}
+
+/** True if `sha` is `main` or one of its ancestors. */
+export function commitInMain(sha, main = 'origin/main', cwd = undefined) {
+  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) return false;
+  return spawnSync('git', ['merge-base', '--is-ancestor', sha, main], { cwd }).status === 0;
+}
+
+function targetSelftest() {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const tag = (ref) => releaseTarget({ event: 'push', ref }, yml);
+  assert.deepEqual(tag('sefer-alloc-v0.3.0'), { name: 'sefer-alloc', dryRun: false });
+  assert.deepEqual(tag('numa-shim-v1.2.3-rc.1'), { name: 'numa-shim', dryRun: false });
+  assert.throws(() => tag("sefer-alloc-v0.3.0';x"), /release tag/);
+  assert.throws(() => tag('sefer-alloc-vnext'), /release tag/);
+  assert.throws(() => tag('other-v1.0.0'), /not in the list/);
+  assert.deepEqual(releaseTarget({ event: 'workflow_dispatch', inputCrate: 'sefer-region', inputDryRun: 'true' }, yml), { name: 'sefer-region', dryRun: true });
+  assert.throws(() => releaseTarget({ event: 'workflow_dispatch', inputCrate: 'other' }, yml), /not in the list/);
+  const git = (...args) => spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
+  const head = git('rev-parse', 'HEAD');
+  assert.equal(commitInMain(head, head), true);
+  // A child is not an ancestor of its parent.
+  assert.equal(commitInMain(head, `${head}~1`), false);
+  assert.equal(commitInMain(git('rev-parse', 'HEAD~1'), head), true);
+  // release.yml: no tag, input or step output is expanded inside a script, and both checks run.
+  for (const block of yml.matchAll(/^( +)run: \|\n((?:\1 .*\n|\n)+)/gm)) {
+    assert.doesNotMatch(block[2], /\$\{\{\s*(github\.ref|inputs\.|steps\.|needs\.)/, 'expression inside a release script');
+  }
+  assert.match(yml, /run: node scripts\/release-ci-guard\.mjs --target\n/);
+  assert.match(yml, /node scripts\/release-ci-guard\.mjs --in-main "\$GITHUB_SHA"\n/);
+}
+
 function selftest() {
+  targetSelftest();
   const ciWorkflowPath = resolve(dirname(fileURLToPath(import.meta.url)), '../.github/workflows/ci.yml');
   const ciWorkflow = readFileSync(ciWorkflowPath, 'utf8');
   const actualNames = assertJobListMatchesWorkflow(ciWorkflow);
@@ -231,6 +276,21 @@ function main(args) {
   const ciWorkflow = readFileSync(ciWorkflowPath, 'utf8');
   assertJobListMatchesWorkflow(ciWorkflow);
   if (args.length === 1 && args[0] === '--selftest') return selftest();
+  if (args.length === 1 && args[0] === '--target') {
+    const { EVENT_NAME: event, TAG_REF: ref, INPUT_CRATE: inputCrate, INPUT_DRY_RUN: inputDryRun } = process.env;
+    const releaseYml = readFileSync(resolve(dirname(ciWorkflowPath), 'release.yml'), 'utf8');
+    const { name, dryRun } = releaseTarget({ event, ref, inputCrate, inputDryRun }, releaseYml);
+    appendFileSync(process.env.GITHUB_OUTPUT, `name=${name}\ndry_run=${dryRun}\n`);
+    console.log(`Target crate: ${name}  (dry-run: ${dryRun})`);
+    return;
+  }
+  if (args.length === 2 && args[0] === '--in-main') {
+    if (!commitInMain(args[1])) {
+      console.error('[release-ci-guard] the release commit is not in origin/main');
+      process.exitCode = 1;
+    }
+    return;
+  }
   assert.equal(args.length, 4, 'usage: node scripts/release-ci-guard.mjs --check <run.json> <jobs.json> <sha>');
   assert.equal(args[0], '--check', 'expected --check');
   const run = JSON.parse(readFileSync(args[1], 'utf8'));
