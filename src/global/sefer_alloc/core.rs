@@ -321,6 +321,24 @@ impl SeferAlloc {
         Self { config }
     }
 
+    /// Live retention limits of the CURRENT thread's heap: the resolved
+    /// Large-cache byte budget and the baseline pool segment cap.
+    ///
+    /// Reads the heap this thread is bound to right now — not the config
+    /// this `SeferAlloc` instance was built with. Outer `None`: the thread
+    /// has no bound heap yet. Inner `None` (budget): the Large cache is
+    /// unbounded. The segment cap is the BASELINE (non-adaptive) pool cap;
+    /// under `small-pool-adaptive` the adaptive target may rise above it.
+    #[cfg(feature = "alloc-decommit")]
+    #[must_use]
+    pub fn current_retention_limits(&self) -> Option<(Option<usize>, usize)> {
+        let heap = crate::global::tls_heap::current_for_trim()?;
+        // SAFETY: current_for_trim yields only this thread's live owned HeapCore;
+        // `retention_limits` is a read-only accessor and the pointer is not stored.
+        #[allow(unsafe_code)]
+        Some(unsafe { (*heap).retention_limits() })
+    }
+
     /// Construct the allocator with a [`Profile`](crate::alloc_core::Profile)
     /// — a small builder over two independent, named, measured axes
     /// (R30-7, task #456; reworked into two axes R31-9, task #473):

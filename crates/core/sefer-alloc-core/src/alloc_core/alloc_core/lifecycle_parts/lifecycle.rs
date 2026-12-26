@@ -407,6 +407,16 @@ impl AllocCore {
         self.pool_cap == pool_cap
     }
 
+    /// Resolved Large byte budget and baseline pool segment cap.
+    #[doc(hidden)]
+    #[cfg(feature = "alloc-decommit")]
+    pub fn retention_limits(&self) -> (Option<usize>, usize) {
+        (
+            self.large_cache_effective_budget(),
+            (self.pool_cap & !Self::POOL_FLOOR) as usize,
+        )
+    }
+
     /// Inner bootstrap: reserve the primordial segment and hand-carve its
     /// self-hosted metadata. All feature-gated fields are set to their
     /// defaults here; `new_with_config` then overwrites the decommit knobs.

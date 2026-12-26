@@ -761,7 +761,7 @@ pub(crate) mod pages_64k {
         fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
     }
 
-    /// Null: not resolved yet. [`OFF`]: absent or refused, for good.
+    /// Null: not resolved yet. [`OFF`]: absent or refused.
     static VIRTUAL_ALLOC2_ENTRY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
     const OFF: *mut c_void = core::ptr::without_provenance_mut(1);
     /// Refusals that describe a shortage of memory, quota or system resources
@@ -770,19 +770,14 @@ pub(crate) mod pages_64k {
         matches!(code, Some(8 | 14 | 1450..=1455 | 1816))
     }
 
-    /// The `VirtualAlloc2` address, or [`OFF`]. No lock of its own and no heap
-    /// allocation: racing threads resolve the same value. `kernelbase.dll` is
-    /// always loaded, so nothing is loaded here.
-    fn entry() -> *mut c_void {
-        let cached = VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed);
-        if !cached.is_null() {
-            return cached;
-        }
+    /// Resolves `VirtualAlloc2` once, from a `.CRT$XCU` startup initializer.
+    /// `kernelbase.dll` is always loaded, so nothing is loaded here.
+    unsafe extern "C" fn resolve_at_crt_startup() {
         let mut name = [0u16; 15];
         for (to, from) in name.iter_mut().zip(b"kernelbase.dll") {
             *to = u16::from(*from);
         }
-        // SAFETY: both names are NUL-terminated; a NULL module is checked.
+        // SAFETY: the name is NUL-terminated; a NULL module is checked.
         let found = unsafe {
             let module = GetModuleHandleW(name.as_ptr());
             if module.is_null() {
@@ -792,15 +787,21 @@ pub(crate) mod pages_64k {
             }
         };
         let found = if found.is_null() { OFF } else { found };
-        // Never overwrites a refusal published meanwhile.
-        match VIRTUAL_ALLOC2_ENTRY.compare_exchange(
-            core::ptr::null_mut(),
-            found,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        ) {
-            Ok(_) => found,
-            Err(current) => current,
+        VIRTUAL_ALLOC2_ENTRY.store(found, Ordering::Relaxed);
+    }
+
+    #[used]
+    #[link_section = ".CRT$XCU"]
+    static RESOLVE_AT_CRT_STARTUP: unsafe extern "C" fn() = resolve_at_crt_startup;
+
+    /// The `VirtualAlloc2` address, or [`OFF`]. Cache-only: the lookup runs
+    /// once at CRT startup, never on a reservation or availability path.
+    fn entry() -> *mut c_void {
+        let cached = VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed);
+        if cached.is_null() {
+            OFF
+        } else {
+            cached
         }
     }
 

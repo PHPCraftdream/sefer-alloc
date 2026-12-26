@@ -1,8 +1,8 @@
 //! Owner-written class codes in 4 KiB leaves. A class code is stored ONLY in
 //! the start granule of an issued block; interior and never-issued granules
-//! read 0, so a producer's terminal publication (Acquire, before the
-//! pending-bit RMW) drops foreign frees of interior pointers without reading
-//! segment state. Producers never write them.
+//! read 0. With `misuse-checks` the producer rejects such a publication; debug
+//! builds without it terminate; otherwise the owner drops the bit while draining.
+//! Producers never write class codes.
 //!
 //! # Construction contract
 //! The directory constructs the backing in place with `initialize_at`,

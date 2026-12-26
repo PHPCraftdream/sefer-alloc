@@ -1,7 +1,8 @@
 //! A foreign free of an address that was never issued inside a carved page: an
 //! interior address of a run, the gap between two runs and the uncarved tail.
-//! With `misuse-checks` the producer drops it; without, the process aborts (at
-//! publish with debug assertions, at the owner's drain in release). Holds with
+//! With `misuse-checks` the producer drops it. Debug builds without the feature
+//! reject it at publish; release builds without the feature publish it, then
+//! the owner drops the zero-class bit without reclaiming anything. Holds with
 //! and without `class-run-records`; with it, red if the run lookup drops the
 //! divisibility check or either bound.
 #![cfg(all(
@@ -60,8 +61,14 @@ fn child(case: &str) {
         assert!(!published, "{case}: a never-issued address was published");
         assert_eq!(core.dbg_drain_sidecar_ingress(), 0);
         println!("P641_DROPPED");
+    } else if cfg!(debug_assertions) {
+        panic!("{case}: debug producer unexpectedly returned");
     } else {
-        core.dbg_drain_sidecar_ingress();
+        assert!(
+            published,
+            "{case}: release build must publish to owner drain"
+        );
+        assert_eq!(core.dbg_drain_sidecar_ingress(), 0);
         println!("P641_SURVIVED");
     }
 }
@@ -108,15 +115,13 @@ fn bad_foreign_frees_are_dropped_or_abort() {
         if cfg!(feature = "misuse-checks") {
             assert!(output.status.success(), "{case}: {stdout}\n{stderr}");
             assert!(stdout.contains("P641_DROPPED"), "{case}: {stdout}");
-        } else {
+        } else if cfg!(debug_assertions) {
             assert!(!output.status.success(), "{case} must abort: {stdout}");
             assert!(!stdout.contains("P641_SURVIVED"), "{case}: {stdout}");
-            let why = if cfg!(debug_assertions) {
-                "unissued granule"
-            } else {
-                "invalid sidecar class encoding"
-            };
-            assert!(stderr.contains(why), "{case}: {stderr}");
+            assert!(stderr.contains("unissued granule"), "{case}: {stderr}");
+        } else {
+            assert!(output.status.success(), "{case}: {stdout}\n{stderr}");
+            assert!(stdout.contains("P641_SURVIVED"), "{case}: {stdout}");
         }
     }
 }

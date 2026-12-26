@@ -523,6 +523,13 @@ impl HeapCore {
         self.core.live_config_matches(requested)
     }
 
+    /// Resolved Large byte budget and baseline pool segment cap.
+    #[cfg(feature = "alloc-decommit")]
+    #[doc(hidden)]
+    pub fn retention_limits(&self) -> (Option<usize>, usize) {
+        self.core.retention_limits()
+    }
+
     /// R11-5: invalidate the cached `current_node()` value on this heap's
     /// `AllocCore`. Called by `HeapRegistry::claim_lease` /
     /// `claim_lease_with_config` immediately before handing the freshly-claimed

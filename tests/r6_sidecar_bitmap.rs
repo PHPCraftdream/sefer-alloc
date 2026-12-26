@@ -444,6 +444,37 @@ mod tests {
     }
 
     #[test]
+    fn r6_owner_drops_zero_class_and_continues_to_valid_record() {
+        let (words, classes) = backing();
+        let map = SidecarBitmap::from_initialized(&words, &classes).unwrap();
+        assert!(map.issue(0, 2));
+        assert!(map.issue(64, 2));
+        assert_eq!(classes[0].load(Ordering::Acquire), 3);
+        assert_eq!(classes[4].load(Ordering::Acquire), 3);
+        let before = super::remote_bitmap::BitmapCut::unissued_drops();
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                #[cfg(not(any(feature = "misuse-checks", debug_assertions)))]
+                assert!(map.publish(16));
+                #[cfg(any(feature = "misuse-checks", debug_assertions))]
+                words[0].fetch_or(1 << 1, Ordering::SeqCst);
+                assert!(map.publish(64));
+            });
+        });
+
+        let mut cut = map.scan(128).unwrap().next_cut().unwrap();
+        let record = cut.pop().expect("valid class after zero-class bit");
+        assert_eq!(record.offset, 64);
+        assert_eq!(record.class, 2);
+        assert!(cut.pop().is_none());
+        assert_eq!(
+            super::remote_bitmap::BitmapCut::unissued_drops(),
+            before + 1
+        );
+    }
+
+    #[test]
     fn r6_reuse_bit_and_republish_class() {
         let (words, classes) = backing();
         let map = SidecarBitmap::from_initialized(&words, &classes).unwrap();
@@ -468,12 +499,10 @@ mod tests {
             let map = SidecarBitmap::from_initialized(&words, &classes).unwrap();
             match mode.as_str() {
                 "pre:255" => classes[1].store(u8::MAX, Ordering::Relaxed),
-                // The class is cleared after a valid publication: the owner's own
-                // check still rejects the record.
-                "post:0" => {
+                "post:255" => {
                     classes[1].store(1, Ordering::Relaxed);
                     assert!(map.publish(16));
-                    classes[1].store(0, Ordering::Relaxed);
+                    classes[1].store(u8::MAX, Ordering::Relaxed);
                 }
                 "hold:park" | "return:normal" => {}
                 other => panic!("unknown child mode {other}"),
@@ -523,7 +552,7 @@ mod tests {
         let executable = std::env::current_exe().unwrap();
         let runner = child_runner()
             .unwrap_or_else(|error| panic!("invalid-class child runner misconfiguration: {error}"));
-        for mode in ["pre:255", "post:0"] {
+        for mode in ["pre:255", "post:255"] {
             let nonce = mint_nonce();
             let dir = reserve_ack_dir(&nonce).unwrap_or_else(|error| {
                 panic!("could not reserve exclusive invalid-class launch directory: {error}")

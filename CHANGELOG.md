@@ -20,6 +20,22 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Windows reservation startup and Linux thread cleanup, task #663 (2026-12-26)
+
+- [fix] Windows 64 KiB reservations use a cached `VirtualAlloc2` address resolved at CRT startup. Earlier reservations use plain pages.
+- [fix] Linux glibc uses a pthread key to return heap slots first claimed after native TLS cleanup, subject to remaining destructor passes.
+### Document optional allocator settings and test features, task #665 (2026-12-26)
+
+- [docs] docs.rs now builds with `production` + `large-region` + `windows-64k-pages`, so `LargeRegionConfig` and the Windows knobs are visible in the rendered API (the docs CI job derives this exact list from `Cargo.toml`).
+- [docs] README ("Reading the settings back") marks `numa-aware-mock`, `lazy-commit-fault-injection` and `page-map-diag` as test-only fixtures, not public API.
+- [api] Under `alloc-decommit`: `LargeCacheConfig::low_memory(choice)` sets the Large-cache budget and the empty-small-segment pool limits to zero, and `SeferAlloc::current_retention_limits()` reads the live Large byte budget and baseline pool segment cap of the current thread's heap without `internals` / `bench-internals`.
+### Linux commit protection in tests, task #682 (2026-12-26)
+
+- [test] New `crates/platform/aligned-vmem/tests/strict_commit.rs` under the `aligned_vmem_strict_commit` cfg (Linux x86_64): child processes must take a SIGSEGV writing into uncommitted, adjacent and decommitted lazy-reservation pages, and in-parent controls write after the initial commit, after `commit_range`, and after `decommit` + `recommit`. CI runs it, and the same cfg over `g1_k7_depot_overflow`, `lazy_commit_frontier`, `large_region_heap`, `large_region_idle`.
+### Remote bitmap owner drops detached records with no class, task #656 (2026-12-26)
+
+- [fix] The owner now drops detached records with a zero class and continues processing valid records. Nonzero out-of-range class encodings remain fatal; the producer-side early check is unchanged.
+
 ### malloc-bench-rs: one allocator instance per run, task #675 (2026-12-25)
 
 - [fix] Every worker built its own allocator instance, and a handed-off block was freed by another one. With per-instance state that broke the `GlobalAlloc::dealloc` contract from safe code. The factory is now called once per run and the instance is shared (`Arc<A>`). The workload loop is unchanged: it gets a `&A`, which now points at the shared instance.

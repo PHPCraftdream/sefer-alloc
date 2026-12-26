@@ -66,19 +66,88 @@
 //! directly. Binding or fallback setup may fail, so allocation callers must
 //! handle allocation failure.
 
-// The crate is `#![deny(unsafe_code)]` with `alloc-global` on (see
-// `src/lib.rs`). Since Ph4b (#2092) core access is safe through
-// `HeapLease::core`, and since R6-T37 this module is fully safe: its sole
-// remaining `unsafe` is the `bench-internals`-gated `dbg_restore_local_for_test`
-// hook below, confined by an item-level `#[allow(unsafe_code)]` (tier 2,
-// same pattern as `registry::heap_core::diag::diag_probes`). Its caller must
-// provide a valid live `HeapCore` binding for this thread.
+// Unsafe code is confined to glibc key registration and the test-only binding hook.
 
 use super::heap_slot;
 use core::cell::Cell;
 
 use sefer_registry::registry::heap_registry::HeapLease;
 use sefer_registry::registry::{bootstrap, HeapCore, HeapRegistry};
+
+/// O-15 (#663): a bind inside a pthread_key destructor runs after
+/// `__call_tls_dtors` drained std's destructors; this key's destructor
+/// callback (which `__nptl_deallocate_tsd` runs afterwards) releases instead.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod pthread_dtor {
+    #![allow(unsafe_code)]
+
+    use core::cell::Cell;
+    use core::ffi::{c_int, c_uint, c_void};
+
+    use super::LeaseReleaseGuard;
+
+    /// glibc's `pthread_key_t` is `unsigned int`.
+    type Key = c_uint;
+
+    unsafe extern "C" {
+        fn pthread_key_create(
+            key: *mut Key,
+            dtor: Option<unsafe extern "C" fn(*mut c_void)>,
+        ) -> c_int;
+        fn pthread_setspecific(key: Key, value: *const c_void) -> c_int;
+    }
+
+    /// `None` until the key exists and on libc creation failure.
+    static DTOR_KEY: std::sync::OnceLock<Option<Key>> = std::sync::OnceLock::new();
+
+    /// Marker stored under the key while a bind is armed. Non-null; never
+    /// dereferenced.
+    const ARMED: usize = 1;
+
+    /// `Some` once the key exists, `None` on libc failure (the caller rolls
+    /// the bind back). `pthread_key_create` allocates nothing.
+    fn key() -> Option<Key> {
+        *DTOR_KEY.get_or_init(|| {
+            let mut k: Key = 0;
+            // SAFETY: valid local pointer; plain extern "C" fn; no argument
+            // outlives the call.
+            if unsafe { pthread_key_create(core::ptr::addr_of_mut!(k), Some(dtors)) } == 0 {
+                Some(k)
+            } else {
+                None
+            }
+        })
+    }
+
+    pub(super) fn arm() -> bool {
+        let Some(k) = key() else { return false };
+        // SAFETY: key from `pthread_key_create`; opaque non-null marker.
+        unsafe { pthread_setspecific(k, ARMED as *const c_void) == 0 }
+    }
+
+    /// POSIX clears the value before invoking this destructor; no disarm
+    /// needed. Releasing when the lease is already gone is a no-op.
+    unsafe extern "C" fn dtors(_value: *mut c_void) {
+        let _ = super::GUARD.try_with(|g| {
+            if let Some(lease) = g.lease.take() {
+                drop(LeaseReleaseGuard {
+                    lease: Cell::new(Some(lease)),
+                });
+            }
+        });
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn pthread_dtor_arm() -> bool {
+    pthread_dtor::arm()
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+#[inline]
+const fn pthread_dtor_arm() -> bool {
+    true
+}
 
 /// Sentinel value stamped into [`LOCAL`] by [`mark_local_torn`] the instant
 /// this thread's [`LeaseReleaseGuard`] starts tearing down (before the slot is
@@ -634,14 +703,16 @@ fn finish_bind(lease: Option<HeapLease>) -> CurrentHeap {
     // is only moved when the closure actually runs (on `try_with` `Err` the
     // closure never executes and ownership stays with the caller).
     let mut lease = Some(lease);
-    let armed = GUARD
-        .try_with(|g| {
-            let old = g.lease.take();
-            debug_assert!(old.is_none());
-            drop(old); // normal operation: None, no-op
-            g.lease.set(lease.take());
-        })
-        .is_ok();
+    // A failed key registration uses the same rollback as unavailable TLS.
+    let armed = pthread_dtor_arm()
+        && GUARD
+            .try_with(|g| {
+                let old = g.lease.take();
+                debug_assert!(old.is_none());
+                drop(old); // normal operation: None, no-op
+                g.lease.set(lease.take());
+            })
+            .is_ok();
     let Some(lease) = lease else {
         heap_slot::set(heap);
         return CurrentHeap::Own(heap);

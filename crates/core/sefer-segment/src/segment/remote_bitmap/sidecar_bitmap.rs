@@ -137,16 +137,13 @@ impl<'a> SidecarBitmap<'a> {
         }
     }
 
-    /// Producer terminal AcqRel RMW. No header or reservation access; the
-    /// class map is read (Acquire) once BEFORE the RMW, only under `misuse-checks`
-    /// or debug assertions (other builds skip the check), to drop a granule
-    /// that was never issued (segment metadata, uncarved tail) instead of
-    /// publishing a record the owner's `BitmapCut::pop` would abort on. The
-    /// leaf class map carries a class code only in an issued block's start
-    /// granule, so this check also drops 16-aligned interior pointers into
-    /// larger issued blocks; a re-registered route gets a freshly zeroed
-    /// sidecar, so no stale class code survives a segment reset. This pending
-    /// RMW is the linearization point and
+    /// Producer terminal SeqCst RMW. No header or reservation access; the
+    /// class map is read (Acquire) before the pending RMW, under misuse checks
+    /// or debug assertions, to reject unissued/interior pointers before they
+    /// publish. In production, a zero class can reach the owner; its cut drops
+    /// the bit and counts it diagnostically instead of aborting. The leaf map
+    /// stores codes only at issued block starts. The pending RMW is the
+    /// linearization point and
     /// last producer access to the reclaimable reservation and ledger. Afterwards
     /// only a discovery-summary bit in the SAME sidecar may be set, using an
     /// address obtained before this RMW while RoutePin is held, then the pin

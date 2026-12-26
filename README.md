@@ -762,7 +762,10 @@ minimum of two numbers; values are clamped, rounded or ignored on a recycled hea
 `internals` the effective values are observable through the real `#[global_allocator]`:
 `SeferAlloc::dbg_current_pool_cap()` (pool), `dbg_current_depot_overflow()` (depot), `dbg_current_large_cache_budget()`
 (large cache) and `RoutePin::dbg_route_pin_cache_slots()` (route cache); `LargeCacheConfig::dbg_resolved_*` resolve a
-config without allocating (including `dbg_resolved_decommit_cached_payload()`); `SeferAlloc::dbg_current_large_cache_runtime_config()` exposes the resolved `decommit_cached_payload` (`CachedPayloadDecommit`) field of the bound heap; the resolved `resolved_decommit_cached_payload()` / `dbg_resolved_decommit_cached_payload()` bool maps `Keep` -> `false` and `Release` -> `true`. A benchmark that sweeps a setting must report these read-backs per arm.
+config without allocating (including `dbg_resolved_decommit_cached_payload()`); `SeferAlloc::dbg_current_large_cache_runtime_config()` exposes the resolved `decommit_cached_payload` (`CachedPayloadDecommit`) field of the bound heap; the resolved `resolved_decommit_cached_payload()` / `dbg_resolved_decommit_cached_payload()` bool maps `Keep` -> `false` and `Release` -> `true`. A benchmark that sweeps a setting must report these read-backs per arm. Without those features, `SeferAlloc::current_retention_limits()` (public, `alloc-decommit`) reports the live Large-cache byte budget and the baseline pool segment cap of the current thread's heap, and `LargeCacheConfig::low_memory(choice)` is a preset that sets both the Large-cache budget and the empty-small-segment pool limits to zero.
+
+**Test-only features.** `numa-aware-mock`, `lazy-commit-fault-injection`
+and `page-map-diag` are test fixtures, not part of the public API.
 
 The model is **"allocate fast, release slowly"**: each tick removes a
 constant fraction of the current excess, so the cache approaches the
@@ -1121,6 +1124,7 @@ safe protocol and re-export layer over `proc-memstat`.
 |---|---:|---|
 | [`src/global/heap_slot.rs`](src/global/heap_slot.rs) | 1 | Windows x86-64: this thread's heap pointer in a `TlsAlloc` slot of the thread block. `unsafe`: the OS TLS functions and one `gs:` load; the `thread_local!` cell stays the truth. |
 | [`src/global/sefer_alloc/batch.rs`](src/global/sefer_alloc/batch.rs) | 1 | The `batch-api` `alloc_batch`/`dealloc_batch` `unsafe fn` boundary pair — resolves the per-thread heap once, delegates to `HeapCore::alloc_batch`/`dealloc_batch` |
+| [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | Linux glibc only: the nested `pthread_dtor` module registers a key whose destructor releases the heap bound inside another key's destructor (task #663). `unsafe`: `pthread_key_create`, `pthread_setspecific` and the `extern "C"` destructor. |
 | [`src/global/sefer_alloc/global_alloc.rs`](src/global/sefer_alloc/global_alloc.rs) | 1 | The `unsafe impl GlobalAlloc` alloc-face seam — the trait obligation + pointer handoff to the `HeapCore` (the registry-resident per-thread heap) |
 | [`crates/bench/malloc-bench-rs/src/lib.rs`](crates/bench/malloc-bench-rs/src/lib.rs) | 1 | Raw allocate/free and mailbox-drain helpers for allocator benchmarks. |
 | [`crates/containers/sefer-concurrent/src/epoch/hand.rs`](crates/containers/sefer-concurrent/src/epoch/hand.rs) | 1 | The legacy epoch-tier `AtomicSlot<T>` (older experimental concurrent tier, extracted to the `sefer-concurrent` crate and re-exported through sefer-alloc under `experimental`/`pinning`; superseded by `alloc-xthread` for the global allocator path; **deprecated**) |
@@ -1162,9 +1166,10 @@ safe protocol and re-export layer over `proc-memstat`.
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for SeferAlloc. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
 | [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 6 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
+| [`src/global/sefer_alloc/core.rs`](src/global/sefer_alloc/core.rs) | 1 | `current_retention_limits` (task #665): one scoped `unsafe` deref of this thread's bound `HeapCore` under the `current_for_trim` contract, read-only. |
 | [`src/global/sefer_alloc/current_heap_diag.rs`](src/global/sefer_alloc/current_heap_diag.rs) | 3 | TEST-ONLY `dbg_current_peak_retention` (`peak-retention`), `dbg_current_dense_large_gate` (`dense-large-huge`) and `dbg_current_large_region` (`large-region`), all also `bench-internals` + `internals` gated: one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
 | [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 17 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers, plus the P0-3 cache-mode diagnostic accessor `dbg_current_large_cache_mode` (call-site block into `dbg_large_cache_mode`, mirroring `dbg_current_large_cache_runtime_config`). |
-| [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved the file out of tier 1. |
+| [`src/global/tls_heap.rs`](src/global/tls_heap.rs) | 1 | `dbg_restore_local_for_test` (R29-7/task #438, gated `bench-internals`) — `unsafe fn` boundary: installs a caller-supplied raw pointer as THIS thread's live TLS `LOCAL` binding; the single-writer contract lives in its `# Safety` doc. R6-T37 moved this item out of tier 1; the file's tier-1 row is the `pthread_dtor` module. |
 | [`src/alloc_core/public_alloc_core.rs`](src/alloc_core/public_alloc_core.rs) | 2 | The root `AllocCore` without `internals`: its `dealloc` / `realloc` `unsafe fn` pair, forwarding the caller-pointer contract to the engine. |
 | [`src/global/sefer_alloc/maintenance/flush_ablate_diag.rs`](src/global/sefer_alloc/maintenance/flush_ablate_diag.rs) | 1 | P461/P427 flush-ablation end/replay probe (`bench-internals` + `fastbin` gated): one scoped `unsafe` deref of this thread's owned `HeapCore` to invoke `dbg_flush_ablation_end_and_replay` (same exclusive-owner current-thread contract as `src/global/sefer_alloc/diag.rs`). |
 | [`src/registry/p496_route_diag.rs`](src/registry/p496_route_diag.rs) | 1 | P496/task #436 route-outcome observer (`bench-internals` + `fastbin` + `not(hardened)` gated): one scoped `unsafe` deref of this thread's owned `HeapCore` via `current_for_trim` to call the read-only `dbg_p496_route_probe` (same exclusive-owner current-thread contract as the sibling `dbg_current_*` observers). |
@@ -2841,8 +2846,8 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   `dealloc` included, may change them. Some OS queries are made lazily inside an
   allocation: under `dense-large-huge` on Linux a heap's first Large check opens
   `/sys/kernel/mm/transparent_hugepage/enabled` (a seccomp filter must allow
-  it), and under `windows-64k-pages` the first eligible reservation looks up
-  `VirtualAlloc2`.
+  it). With `windows-64k-pages`, CRT startup resolves `VirtualAlloc2`; earlier
+  requests use plain pages.
 
 - **One TLS slot per loaded copy (Windows x86-64).** The allocator takes one
   `TlsAlloc` index at its first thread bind and never frees it, so each load and
@@ -2850,16 +2855,16 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   slots of the thread block are used; without one the allocator works through
   `thread_local!`.
 
-- **Cross-thread frees of interior pointers are dropped only with
-  `misuse-checks` (or `hardened`).** The terminal sidecar records a block's size
-  class only in the block's start granule, so those builds drop a foreign
-  `dealloc` of a 16-aligned interior offset into a live block at the producer and
-  count it in `foreign_or_unroutable_frees`. `production` and `production-fast`
-  do not check: the owner meets the record later and aborts the process, on its
-  own thread. Such a free breaks the `GlobalAlloc` contract in every build. Residual: a
-  granule-aligned foreign free whose offset equals a live block's start is
-  indistinguishable from a valid remote free of that block and is honored
-  (block starts carry no owner-thread identity).
+- **Cross-thread frees of interior pointers in Small blocks.** The
+  sidecar's zero class is the signal. Only with `misuse-checks` does the
+  producer reject it recoverably; with debug assertions and without
+  `misuse-checks`, the producer aborts. In unchecked release `production` and
+  `production-fast`, the owner drops and counts each detached zero-class bit
+  and continues processing valid records. A nonzero class outside the supported
+  range remains fatal. Such a free breaks the `GlobalAlloc` contract in every
+  build. Residual: a granule-aligned foreign free whose offset equals a live
+  block's start is indistinguishable from a valid remote free of that block and
+  is honored (block starts carry no owner-thread identity).
 
 - **Own-thread small frees are not checked in `production`.** A wrong pointer
   or layout goes into the magazine and is issued again. `misuse-checks` (part of

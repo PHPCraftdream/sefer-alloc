@@ -288,7 +288,8 @@
       ],
       "invariants": [
         "I1 every published offset is cut exactly once",
-        "I2 publish is fetch_or SeqCst (P23 I2) after the class store Release; cut is swap AcqRel"
+        "I2 publish is fetch_or SeqCst (P23 I2) after the class store Release; cut is swap AcqRel",
+        "I3 the owner skips and counts each detached zero-class bit without reclaim credit; remaining bits continue, and a nonzero out-of-range class is fatal"
       ],
       "class": "A",
       "loom": [
@@ -6496,7 +6497,7 @@
         "publish",
         "return"
       ],
-      "reason": "a producer sets the pending bit only after the early return for a granule whose class was never issued, so a cut never yields a record without a class; the early return is compiled with misuse-checks or debug assertions (NL-11), the loom mutant runs with misuse-checks",
+      "reason": "a producer sets the pending bit only after the early return for a granule whose class was never issued when misuse-checks or debug assertions are enabled; production omits this check and may publish the bit, which the owner skips/counts as an unissued drop without reclaim credit. The loom mutant runs with misuse-checks.",
       "tests": [
         "tests/loom_sidecar_bitmap_actual.rs"
       ],
