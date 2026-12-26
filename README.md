@@ -1175,6 +1175,7 @@ crate boundary.
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for SeferAlloc. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
 | [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 6 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
+| [`src/registry/p660_ranges_diag.rs`](src/registry/p660_ranges_diag.rs) | 2 | TEST-ONLY (`bench-internals` + `internals`): the bounded-trim experiment and the release counters of task #660, one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
 | [`src/global/sefer_alloc/core.rs`](src/global/sefer_alloc/core.rs) | 1 | `current_retention_limits` (task #665): one scoped `unsafe` deref of this thread's bound `HeapCore` under the `current_for_trim` contract, read-only. |
 | [`src/global/sefer_alloc/current_heap_diag.rs`](src/global/sefer_alloc/current_heap_diag.rs) | 4 | TEST-ONLY `dbg_current_peak_retention` (`peak-retention`), `dbg_current_dense_large_gate` (`dense-large-huge`), `dbg_current_large_region` (`large-region`) and `dbg_current_ingress_keep_passes` (task #669), all also `bench-internals` + `internals` gated: one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
 | [`src/global/sefer_alloc/diag.rs`](src/global/sefer_alloc/diag.rs) | 17 | Exclusive current-heap trim and diagnostic delegation sites, including Task #222's pool reuse, occupancy, and adaptive-ceiling observers, plus the P0-3 cache-mode diagnostic accessor `dbg_current_large_cache_mode` (call-site block into `dbg_large_cache_mode`, mirroring `dbg_current_large_cache_runtime_config`). |
@@ -1199,7 +1200,7 @@ crate boundary.
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/alloc_core_large_cache_eviction.rs) | 5 | Cached Large metadata observation and exclusive eviction access. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs) | 6 | J14 (`large-cache-adaptive`): `adaptive_ext` / `adaptive_ref` — the two call-site blocks into `deref_large_cache_extension[_mut]` through which every learned-retention hook reaches the sidecar state `peak-retention`: four owner-only accesses (share read, trim and teardown take on the own sidecar; header reads of the own registered segments). |
 | [`crates/core/sefer-alloc-core/src/alloc_core/large/region/region_block.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/region/region_block.rs) | 8 | `large-region`: route registration and table removal of a run, its header and terminal words, the zeroed set sidecar and owner-only accesses to it. |
-| [`crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs) | 14 | `large-region`: owner-only accesses to the set sidecar and the one `try_decommit` of pages without a live slot. |
+| [`crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs`](crates/core/sefer-alloc-core/src/alloc_core/large/region/region_retention.rs) | 17 | `large-region`: owner-only accesses to the set sidecar and the one `try_decommit` of pages without a live slot. Three of them are the `bench-internals` release counters of task #660. |
 | [`crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/register_run.rs`](crates/core/sefer-segment/src/segment/segment_table/impl_group/routing/register_run.rs) | 1 | `large-region`: `register_run`, the `unsafe fn` that registers a run without a hash entry. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs`](crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs) | 2 | Test-only raw large allocation boundary; registration of a fresh reservation with one retry. |
 | [`crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs`](crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/alloc_core_small_impl.rs) | 14 | Small allocation metadata and state-array access during freelist and bump issue. |
@@ -2012,10 +2013,10 @@ acceptance; the historical throughput tables above are not a fresh GO verdict.
 ## Verification evidence
 
 This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **602 integration test files**
+needs its acceptance run. The present tree contains **603 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
-**111 example binaries**, **31 benches**, and **29 root Loom models**
+**112 example binaries**, **31 benches**, and **29 root Loom models**
 in `tests/`, plus two member-crate
 real-type suites; **5 libFuzzer targets** in `fuzz/`
 (`region_ops`, `global_alloc_ops`, `heap_core_ops`).
@@ -2024,8 +2025,8 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (602 files) |
-| Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (111 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (603 files) |
+| Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (112 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (31 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
 | `loom` | Bounded protocol interleavings; see `scripts/loom.mjs` for selected configurations | **Root (29 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`, `tests/loom_class_run_records.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |
