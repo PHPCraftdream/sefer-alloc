@@ -510,6 +510,37 @@ pub(crate) fn primordial_huge_page() -> bool {
     PRIMORDIAL_THP.load(core::sync::atomic::Ordering::Relaxed) == 1
 }
 
+/// P693 measurement readback: the process-wide primordial THP flag in
+/// force, read from the allocator. `true` only once a config with
+/// `LargeCacheConfig::primordial_huge_page(true)` won (or agreed with)
+/// the first-wins publication and at least one heap has been
+/// materialised (the first config publishes BEFORE its primordial
+/// reservation, so the first materialisation is enough). This reads the
+/// SAME static the bootstrap advice reads (`primordial_huge_page`), so
+/// a `true` here means the advice path the P693B harness times is in
+/// force. ATTEMPT oracle: the kernel may still refuse the hint; it says
+/// nothing about THP acceptance or residency. A plain Relaxed atomic
+/// load: no allocation, no locking, no raw-pointer metadata access.
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+impl super::AllocCore {
+    #[must_use]
+    pub fn primordial_thp_published() -> bool {
+        primordial_huge_page()
+    }
+}
+
+/// Fallback: the flag (and the whole mechanism) do not exist without
+/// `alloc-decommit` or under `numa-aware` — it is never in force, so the
+/// readback stays `false` instead of disappearing from the API.
+#[cfg(any(not(feature = "alloc-decommit"), feature = "numa-aware"))]
+impl super::AllocCore {
+    /// Always `false`: the mechanism is compiled out of this build.
+    #[must_use]
+    pub fn primordial_thp_published() -> bool {
+        false
+    }
+}
+
 /// P693 (bench-internals): primordial segments the huge-page hint was issued
 /// for. Counts ADVICE ATTEMPTS at bootstrap, not kernel acceptance or
 /// residency — the same attempt semantics as `THP_HINTED_SMALL_SEGMENTS`,

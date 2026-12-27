@@ -24,6 +24,8 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [api] `LargeCacheConfig::primordial_huge_page(true)` advises the primordial segment `MADV_HUGEPAGE` on Linux, off by default. A fresh heap slot serves a short-lived thread from that segment, which was never advised: one attribution run counted 427 minor faults against 1 for mimalloc (`docs/perf/P693_SHORT_THREAD_RESULTS.md`). Cost: under 4 MiB of extra resident memory per fresh slot. No speedup is measured yet.
 
+- [api] `SeferAlloc::primordial_thp_published()` (with the `AllocCore` twin) reads back the process-wide first-wins primordial-THP flag, so a measurement harness can prove the opt-in resolved as labelled. An attempt oracle: it says nothing about kernel acceptance. A plain atomic load.
+
 ### One-block refill for a moving realloc under `small-lane-batch`, tasks #692 #697 (2026-12-27)
 
 - [fix] A growing `realloc` into a size class with an empty magazine now refills one block instead of the class depth, up to 64 blocks that the chain never popped. Builds without `small-lane-batch` are unaffected. No speedup is measured yet.

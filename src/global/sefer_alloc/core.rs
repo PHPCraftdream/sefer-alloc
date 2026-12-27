@@ -470,6 +470,21 @@ impl SeferAlloc {
         #[cfg(not(feature = "numa-aware"))]
         sefer_alloc_core::alloc_core::policy::large_thp_runtime::runtime_policy::ThpPolicyRuntime::snapshot()
     }
+
+    /// P693 measurement readback: the process-wide primordial THP flag in
+    /// force (`LargeCacheConfig::primordial_huge_page`'s first-wins
+    /// publication), read back from the allocator itself.
+    ///
+    /// `false` before the first heap materialisation, whenever no config
+    /// set the knob to `true`, and wherever the mechanism is compiled out
+    /// (`numa-aware` included). ATTEMPT oracle: it proves the advice path
+    /// is in force, not that the kernel granted huge pages. Availability
+    /// mirrors [`huge_page_policy`](Self::huge_page_policy); under
+    /// `numa-aware` it always reads `false`. A plain atomic load: no
+    /// allocation, no locking, no raw-pointer metadata access.
+    pub fn primordial_thp_published() -> bool {
+        sefer_alloc_core::alloc_core::AllocCore::primordial_thp_published()
+    }
 }
 
 impl SeferAlloc {}

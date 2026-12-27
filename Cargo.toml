@@ -142,6 +142,12 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # the process global allocator for its dedicated `p664` mode (set via
     # `RUSTFLAGS="--cfg p664_measurement"`; see docs/perf/p664_prereg.md).
     'cfg(p664_measurement)',
+    # P693B measurement-only arm cfg (task #693): builds the
+    # `examples/p669_churn.rs` production arm with the opt-in
+    # `LargeCacheConfig::primordial_huge_page(true)` knob flipped on (set
+    # via `RUSTFLAGS="--cfg p693b_primordial_thp"`; see
+    # docs/perf/P693B_PREREG.md and the p669_churn.yml p693b path).
+    'cfg(p693b_primordial_thp)',
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.

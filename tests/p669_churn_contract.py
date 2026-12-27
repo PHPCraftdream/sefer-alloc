@@ -244,9 +244,17 @@ class TestExampleShape(unittest.TestCase):
         self.assertNotIn("primordial,keeps", self.text)
 
     def test_global_allocator_direct(self):
-        # Two allocator declarations, never both in one build: SeferAlloc and mimalloc.
-        self.assertEqual(self.text.count("#[cfg_attr(not(p664_measurement), global_allocator)]"), 2)
-        self.assertIn('#[cfg(not(any(rp2_mimalloc, all(p664_measurement, feature = "production"))))]', self.text)
+        # Three allocator declarations, never more than one in one build:
+        # SeferAlloc (default), the #693B primordial-THP measurement arm
+        # (pinned in detail by tests/p693b_contract.py), and mimalloc.
+        self.assertEqual(self.text.count("#[cfg_attr(not(p664_measurement), global_allocator)]"), 3)
+        # the default Sefer static must exclude BOTH other arms' cfgs
+        self.assertTrue(re.search(
+            r"#\[cfg\(not\(any\(\s*rp2_mimalloc,\s*"
+            r"p693b_primordial_thp,\s*"
+            r'all\(p664_measurement, feature = "production"\)\s*\)\)\)',
+            self.text), "the default static gate must exclude "
+            "rp2_mimalloc and p693b_primordial_thp")
         self.assertIn("#[cfg(rp2_mimalloc)]", self.text)
         self.assertIn("GLOBAL.alloc(layout(size))", self.text)
 

@@ -31,6 +31,9 @@ runs:
       shell: bash
     - run: python -B tests/p693_probe_contract.py
       shell: bash
+    # P693B series contract tests: stdlib Python, cargo-free, same suite.
+    - run: python -B tests/p693b_contract.py
+      shell: bash
     - run: node scripts/verify-ci-node-tests.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}

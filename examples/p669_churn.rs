@@ -37,6 +37,35 @@
 //! last read taken as late as possible inside the worker. Snapshot reads are
 //! pure observers: no allocation, no heap binding, no writes.
 //!
+//! P693B (task #693) timed mode `p693b <stream>` (Linux-only): the exact
+//! `short` workload (1024 blocks through the same `p693_*` phase wrappers),
+//! once, inside ONE scoped worker, with per-phase minor-fault snapshots
+//! (`getrusage(RUSAGE_THREAD)`, worker only) AND clocks: `wall_ns` is the
+//! whole sample spawn-through-join, `thread_ns` the worker's alloc+free
+//! loop (the P669 `work_ns` window). After the worker joins, the process
+//! reports its end RSS (`VmRSS`) and peak RSS (`VmHWM`) from
+//! `/proc/self/status` (read through a stack buffer: no allocation before
+//! the measurement). One headerless data line
+//! `p693b,<arm>,<stream>,1,1024,<wall_ns>,<thread_ns>,<minflt_vec>,
+//! <minflt_alloc>,<minflt_free>,<minflt_drop>,<rss_end_kib>,<rss_peak_kib>`
+//! followed by one MECHANISM line `mech,<arm>,<flavor>,<detail>` that
+//! proves the labelled mechanism ran, read back from the allocator:
+//! `mech,production,sefer,primordial_thp=off` /
+//! `mech,production-thp,sefer,primordial_thp=on` (the process-wide
+//! first-wins flag read via `SeferAlloc::primordial_thp_published()`,
+//! asserted equal to the compiled-in cfg — the sample PANICS, i.e. fails,
+//! on any mismatch) or `mech,mi,mimalloc,mi_version=<n>` (direct
+//! `extern "C"` `mi_version()` > 0, asserted). One process per sample by
+//! construction: the workflow spawns the binary once per sample.
+//!
+//! Three P693B arms, one binary built three ways: `production` (the
+//! default arm, knob off), `production-thp` (`RUSTFLAGS="--cfg
+//! p693b_primordial_thp"` — the SAME `Keep` policy with
+//! `LargeCacheConfig::primordial_huge_page(true)` flipped on) and `mi`
+//! (as above). All three arms run the identical worker above; only the
+//! global allocator static differs, and the cfgs below are mutually
+//! exclusive (never more than one static per build).
+//!
 //! Five process arms, one binary built five ways: `production`,
 //! `production-fast`, `mi` (`RUSTFLAGS="--cfg rp2_mimalloc"`),
 //! `diag-production` and `diag-production-fast` (add
@@ -71,10 +100,30 @@ const P664_CONFIG: sefer_alloc::LargeCacheConfig =
 // ordinary #669 arms keep the default constructor.
 #[cfg(all(p664_measurement, feature = "production", not(rp2_mimalloc)))]
 static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(P664_CONFIG);
-#[cfg(not(any(rp2_mimalloc, all(p664_measurement, feature = "production"))))]
+#[cfg(not(any(
+    rp2_mimalloc,
+    p693b_primordial_thp,
+    all(p664_measurement, feature = "production")
+)))]
 #[cfg_attr(not(p664_measurement), global_allocator)]
 static GLOBAL: sefer_alloc::SeferAlloc =
     sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
+/// P693B (task #693) measurement arm: the SAME `Keep` policy as the
+/// default arm with the single opt-in knob flipped
+/// (`LargeCacheConfig::primordial_huge_page(true)`), selected by
+/// `--cfg p693b_primordial_thp`. Mutually exclusive with the two statics
+/// above by cfg; requires `alloc-decommit` (the knob's own gate).
+#[cfg(all(
+    p693b_primordial_thp,
+    feature = "alloc-decommit",
+    not(rp2_mimalloc),
+    not(p664_measurement)
+))]
+#[cfg_attr(not(p664_measurement), global_allocator)]
+static GLOBAL: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
+    sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep)
+        .primordial_huge_page(true),
+);
 #[cfg(rp2_mimalloc)]
 #[cfg_attr(not(p664_measurement), global_allocator)]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -113,6 +162,10 @@ mod pools;
 #[cfg(target_os = "linux")]
 #[path = "p669_churn/native.rs"]
 mod native;
+
+#[cfg(target_os = "linux")]
+#[path = "p669_churn/p693b.rs"]
+mod p693b;
 
 const LIVE_SHORT: usize = 1024;
 const LIVE_OWNER: usize = 16384;
@@ -390,7 +443,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let cell = args
         .next()
-        .expect("cell: short|churn|control|pending|p664|p693");
+        .expect("cell: short|churn|control|pending|p664|p693|p693b");
     #[cfg(p664_measurement)]
     {
         assert_eq!(cell, "p664", "p664_measurement accepts only the p664 mode");
@@ -483,6 +536,16 @@ fn main() {
             let _ = native_on;
             unreachable!("p693 asserts Linux above");
         }
+    }
+    if cell == "p693b" {
+        assert!((0..3).contains(&stream), "stream: 0|1|2");
+        if !cfg!(target_os = "linux") {
+            panic!("p693b is Linux-only");
+        }
+        assert!(args.next().is_none(), "unexpected argument");
+        #[cfg(target_os = "linux")]
+        p693b::run(stream);
+        return;
     }
     assert!(["short", "churn", "control", "pending"].contains(&cell.as_str()));
     assert!((0..3).contains(&stream));
