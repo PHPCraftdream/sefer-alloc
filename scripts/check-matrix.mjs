@@ -304,6 +304,20 @@ export const PER_PR_ROWS = [
     note: 'P332a/task #332 stage A: the ONLY row that compiles+runs tests/p332a_medium_promotion_reallocmove.rs — the actual HeapCore try_promote_to_large destination must submit exactly one ReallocMove advice attempt (and no Alloc attempt). Deliberately NOT exact-span-large/numa-aware: the promotion leg is compiled out there (medium_promotion_reachable gate); alloc-global/alloc-decommit come via production.',
   },
   {
+    id: 'test-aligned-medium-classes',
+    kind: 'test',
+    features: 'production-fast aligned-medium-classes batch-api internals bench-internals',
+    target: { flag: '--test', name: 'aligned_medium_classes' },
+    note: 'Task #698: medium classes only for alignment above 16.',
+  },
+  {
+    id: 'test-aligned-medium-classes-hardened',
+    kind: 'test',
+    features: 'hardened alloc-decommit aligned-medium-classes internals',
+    target: { flag: '--test', name: 'aligned_medium_classes' },
+    note: 'The same without the fast free lane and without promotion.',
+  },
+  {
     id: 'test-r6-t40-sidecar-system-alloc',
     kind: 'test',
     features: 'production internals bench-internals',
