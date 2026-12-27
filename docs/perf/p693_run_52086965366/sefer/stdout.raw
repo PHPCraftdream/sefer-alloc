@@ -1,0 +1,5 @@
+p693,production,0,1,1024,0
+faults,vec,13,0
+faults,alloc,427,0
+faults,free,4,0
+faults,drop,0,0

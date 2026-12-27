@@ -1,0 +1,3 @@
+role,tid,mmap,mprotect,mremap,madvise,munmap
+main,8236,0,0,0,0,0
+worker,8237,4,2,0,1,3

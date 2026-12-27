@@ -1,0 +1,6 @@
+p693,diag-production,0,1,1024,1
+faults,vec,14,0
+faults,alloc,427,0
+faults,free,4,0
+faults,drop,0,0
+paths,1024,1024,65,0,0
