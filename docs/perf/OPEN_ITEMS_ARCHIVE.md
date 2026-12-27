@@ -3514,3 +3514,12 @@ harness measures that, and the follow-up the card asked for was not run. The car
     > - **Next trigger:** run the perf follow-up (lock wait and contention
     >   peak) and confirm on native CI before closing the card.
     > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
+
+## A308 — closed 2026-12-27 (task #693)
+
+Filed from P669 (commit `08d72b956`): `short` 2.3 to 3.1 times mimalloc on
+Linux. P693 attributed the minor faults of a fresh slot's first segment; the
+opt-in `primordial_huge_page` shipped (upstream PR 702). P693C on
+`14139dd6c`: `production` 0.91 to 1.18 of mimalloc on `short`, 0.51 to 0.55 on
+`churn`; with the option 0.25 to 0.62 and 0.38 to 0.44, 1 to 3 MiB more. The
+P669 gap does not reproduce; which change removed it is not established.
