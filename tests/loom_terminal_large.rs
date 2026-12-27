@@ -4,17 +4,24 @@
 //! segment_header_impl/terminal_words.rs`) compiled onto loom atomics. Replaces the earlier shadow
 //! model, so a mutant in either production file reddens this test.
 //! Run with `RUSTFLAGS="--cfg loom" cargo test --release --features
-//! "alloc-core alloc-xthread tagged-index-stack/loom" --test loom_terminal_large`.
+//! "alloc-core alloc-xthread alloc-decommit tagged-index-stack/loom"
+//! --test loom_terminal_large` (audit 648 §N5: `alloc-decommit` compiles in
+//! the reuse transitions the scenario below exercises).
 //!
 //! # Seams (import- and declaration-level; no production statement changed)
-//! - `reservation_state.rs` takes `AtomicU64`/`Ordering` from `super`, the
-//!   crate root here, which re-exports loom's.
+//! - The loom-bound copy of `reservation_state.rs` is mounted at the crate
+//!   root (`mod modeled_state`); its `super` re-exports loom's
+//!   `AtomicU64`/`Ordering`.
+//! - The `alloc-decommit` reuse wrappers of `terminal_words.rs` are
+//!   hard-wired to `crate::reservation_state` and CORE atomics, so under
+//!   `alloc-decommit` a second, core-atomic copy of `reservation_state.rs`
+//!   is mounted (`mod core_state`, re-exported as `crate::reservation_state`)
+//!   purely for compilation; no test calls into it.
 //! - `terminal_words.rs` needs `fatal`, `Node`, `SegmentHeader`, `SegmentMeta`
-//!   and `align_up_const`: compile-only shims. They back the header-word
-//!   accessors (`init_*_terminal`, `large_state_atomic`), which no test calls;
-//!   the codec (`pack_large_state`, `large_phase`, `large_generation`,
-//!   `next_large_generation`) is the real code. `alloc-decommit` is off in
-//!   this row, so the reuse helpers that bind a header word are compiled out.
+//!   and `align_up_const`: compile-only shims (the header-word accessors,
+//!   including `Node::atomic_u32_at`, are never called). The codec
+//!   (`pack_large_state`, `large_phase`, `large_generation`,
+//!   `next_large_generation`) is real code.
 //!
 //! # Oracles
 //! - Of two racing terminal publications of one LIVE generation exactly one
@@ -29,7 +36,8 @@
 use loom::sync::Arc;
 use loom::thread;
 
-// Atomic seam: the included `reservation_state.rs` resolves these via `super`.
+// Atomic seam: the included `reservation_state.rs` resolves these via `super`
+// — loom's.
 pub(crate) use loom::sync::atomic::{AtomicU64, Ordering};
 
 // The included production file records `crate::ghost::ghost_event!`; cfg(loom)
@@ -69,6 +77,12 @@ mod alloc_core {
             ) -> &'a core::sync::atomic::AtomicU64 {
                 unreachable!("compile-only shim")
             }
+            pub(crate) fn atomic_u32_at<'a>(
+                _base: *mut u8,
+                _off: usize,
+            ) -> &'a core::sync::atomic::AtomicU32 {
+                unreachable!("compile-only shim")
+            }
         }
     }
 
@@ -78,10 +92,6 @@ mod alloc_core {
         pub(crate) use crate::terminal_words::{
             large_generation, large_phase, next_large_generation, pack_large_state, LargePhase,
         };
-    }
-
-    pub(crate) mod large {
-        pub(crate) use crate::reservation_state;
     }
 }
 
@@ -105,8 +115,29 @@ mod terminal_words;
 // shim): `reservation_state.rs` resolves `super::{AtomicU64, Ordering}` —
 // loom's, above. The moved file reads the codec through the crate path
 // `crate::segment::segment_header`; alias it to the harness shim below.
+#[allow(dead_code)]
 #[path = "../crates/core/sefer-segment/src/support/reservation_state.rs"]
-mod reservation_state;
+mod modeled_state;
+
+// CORE-atomic copy of `reservation_state.rs`, compiled in only under
+// `alloc-decommit`: the reuse wrappers of the included `terminal_words.rs`
+// reach their `LargeReservationState` through `crate::reservation_state` and
+// are hard-wired to `core::sync::atomic::Ordering`, which no loom atomic
+// accepts. Compile-only: the wrappers are never called (the header-word
+// accessors behind them are shims); the racing transitions are loom-modeled
+// on `mod modeled_state`, the identical shipping code. The `#[path = "."]`
+// mount anchors the nested `#[path]` at the `tests/` directory; the extra
+// `..` in the inner path climbs back to the repo root.
+#[cfg(feature = "alloc-decommit")]
+#[allow(dead_code)]
+#[path = "."]
+mod core_state {
+    pub(crate) use core::sync::atomic::{AtomicU64, Ordering};
+    #[path = "../crates/core/sefer-segment/src/support/reservation_state.rs"]
+    pub(crate) mod reservation_state;
+}
+#[cfg(feature = "alloc-decommit")]
+pub(crate) use core_state::reservation_state;
 
 // Crate-path aliases for the source-included P2.1-moved files.
 pub(crate) mod segment {
@@ -119,7 +150,7 @@ pub(crate) mod node {
 }
 
 use alloc_core::segment_header::{pack_large_state, LargePhase};
-use reservation_state::LargeReservationState;
+use modeled_state::LargeReservationState;
 
 const GENERATION: u64 = 11;
 
@@ -160,6 +191,55 @@ fn producer_owner_cut_and_duplicate_admission() {
         );
         assert_eq!(first_claim.or(late_claim), Some(GENERATION));
         assert_eq!(state.load(Ordering::Acquire), word(LargePhase::Consuming));
+        assert_eq!(
+            ledger(&state) - at_start,
+            0,
+            "every terminal publication is claimed exactly once"
+        );
+    });
+}
+
+/// Audit 648 §N5: the reuse scenario was compiled out while `alloc-decommit`
+/// was absent from the `loom_terminal_large` row. The owner consumes the
+/// terminal publication, caches the reservation and reissues it from the
+/// cache (`Cached(g) -> Initializing(g+1) -> Live(g+1)`), while a producer
+/// races a stale `publish_pending` for the OLD generation against the
+/// pipeline. A mutant that compares phases without generations turns these
+/// assertions red.
+#[test]
+#[cfg(feature = "alloc-decommit")]
+fn cached_reissue_rejects_late_publication() {
+    let mut builder = loom::model::Builder::new();
+    builder.preemption_bound = Some(3);
+    builder.check(|| {
+        let state = Arc::new(AtomicU64::new(word(LargePhase::Live)));
+        let at_start = ledger(&state);
+        // The terminal publication the owner is about to consume.
+        assert!(LargeReservationState::new(&state).publish_pending(GENERATION));
+        let owner = Arc::clone(&state);
+        let a = thread::spawn(move || {
+            let state = LargeReservationState::new(&owner);
+            state.claim_pending().is_some_and(|generation| {
+                state.cache_consumed(generation)
+                    && state.begin_reuse() == Some(GENERATION + 1)
+                    && state.finish_reuse(GENERATION + 1)
+            })
+        });
+        let late = Arc::clone(&state);
+        let b =
+            thread::spawn(move || LargeReservationState::new(&late).publish_pending(GENERATION));
+        assert!(a.join().unwrap(), "owner consumes, caches and reissues");
+        assert!(
+            !b.join().unwrap(),
+            "a stale old-generation publication must lose to the reissued word"
+        );
+        // The reissued word admits a fresh publication and claim at exactly
+        // the next generation, leaving the ledger balanced.
+        assert!(LargeReservationState::new(&state).publish_pending(GENERATION + 1));
+        assert_eq!(
+            LargeReservationState::new(&state).claim_pending(),
+            Some(GENERATION + 1)
+        );
         assert_eq!(
             ledger(&state) - at_start,
             0,

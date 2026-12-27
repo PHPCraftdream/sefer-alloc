@@ -39,7 +39,7 @@ mod alloc_core {
         pub struct SizeClasses;
         impl SizeClasses {
             pub const fn block_size(idx: usize) -> usize {
-                16 * (idx + 1)
+                MIN_BLOCK * (idx + 1)
             }
             #[cfg(feature = "class-run-records")]
             pub const fn divides(idx: usize, off: usize) -> bool {
@@ -69,34 +69,20 @@ mod remote_bitmap {
     pub(crate) use super::bitmap_cut::BitmapCut;
     pub(crate) use super::bitmap_record::BitmapRecord;
     pub(crate) use super::bitmap_scan::BitmapScan;
+    #[cfg(feature = "class-run-records")]
+    pub(crate) use super::sidecar_bitmap::ClassLeaves;
     pub(crate) use super::sidecar_bitmap::SidecarBitmap;
 }
 use loom::cell::UnsafeCell;
 use loom::sync::Arc;
 use loom::thread;
-use remote_bitmap::SidecarBitmap;
 use sefer_alloc::registry::heap_slot::SlotState;
 
 type Id = (u32, u8);
-struct Backing {
-    words: Vec<AtomicU64>,
-    classes: Vec<AtomicU8>,
-}
-impl Backing {
-    fn new() -> Self {
-        Self {
-            words: (0..SidecarBitmap::WORDS)
-                .map(|_| AtomicU64::new(0))
-                .collect(),
-            classes: (0..SidecarBitmap::GRANULES)
-                .map(|_| AtomicU8::new(0))
-                .collect(),
-        }
-    }
-    fn map(&self) -> SidecarBitmap<'_> {
-        SidecarBitmap::from_initialized(&self.words, &self.classes).unwrap()
-    }
-}
+mod class_run_backing;
+// Shared two-mode backing: dense class bytes in the baseline run, production
+// `ClassLeaves` run words (`from_leaves`) under `class-run-records`.
+use class_run_backing::Backing;
 struct OwnerState {
     free: UnsafeCell<Vec<Id>>,
     credits: UnsafeCell<usize>,
@@ -205,8 +191,8 @@ fn teardown_credit_survives_cut_then_cross_thread_owner_drains_and_reuses_taken_
             credits: UnsafeCell::new(2),
             state: AtomicU8::new(SlotState::Live as u8),
         });
-        assert!(b.map().issue(0, 0));
-        assert!(b.map().issue(1024, 1));
+        assert!(b.issue(0, 0));
+        assert!(b.issue(1024, 1));
         let producer = {
             let b = b.clone();
             thread::spawn(move || {
@@ -262,7 +248,7 @@ fn teardown_credit_survives_cut_then_cross_thread_owner_drains_and_reuses_taken_
         let (free_after_take, credits_after_take) = snapshot(&s);
         assert!(free_after_take.is_empty());
         assert_eq!(credits_after_take, 2);
-        assert!(b.map().issue(reused.0, reused.1 - 1));
+        assert!(b.issue(reused.0, reused.1 - 1));
         assert!(b.map().publish(reused.0));
         drain_owner(&b, &s);
         let (reused_free, reused_credits) = snapshot(&s);
@@ -281,8 +267,8 @@ fn prepublished_same_word_pair_preserves_both_outstanding_credits() {
             credits: UnsafeCell::new(2),
             state: AtomicU8::new(SlotState::Live as u8),
         };
-        assert!(b.map().issue(64, 0));
-        assert!(b.map().issue(128, 1));
+        assert!(b.issue(64, 0));
+        assert!(b.issue(128, 1));
         assert!(b.map().publish(64));
         assert!(b.map().publish(128));
         let lease = Lease { state: &s };

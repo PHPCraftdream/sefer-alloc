@@ -20,7 +20,8 @@
         feature = "alloc-stats",
         feature = "experimental",
         feature = "pinning",
-        feature = "batch-api"
+        feature = "batch-api",
+        feature = "virgin-zero-skip"
     ))
 ))]
 
@@ -28,13 +29,14 @@ use sefer_alloc::alloc_core::AllocCore;
 use sefer_alloc::registry::HeapCore;
 
 // Pinned again for P669: the decay counter became `u8` + `u8` + `u16`.
+// Task #669: the `bench-internals` Large-notification counter joined `AllocCore`.
 const CORE: [usize; 28] = [
-    0, 840, 1328, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1434, 1264, 1272, 1280, 1288, 1320,
-    1324, 1428, 1430, 1432, 1296, 672, 1304, 784, 1436, 728, 1488,
+    0, 840, 1336, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1443, 1264, 1272, 1280, 1288, 1328,
+    1332, 1436, 1438, 1440, 1296, 672, 1304, 784, 1445, 728, 1496,
 ];
 // Pinned again for P674: the magazine depths moved into one array.
 // P682: the magazine heads array, 400 bytes.
-const HEAP: [usize; 9] = [0, 1488, 1504, 1512, 52432, 52452, 52440, 52448, 52456];
+const HEAP: [usize; 9] = [0, 1496, 1512, 1520, 52440, 52460, 52448, 52456, 52464];
 
 const fn same(a: &[usize], b: &[usize]) -> bool {
     let mut i = 0;

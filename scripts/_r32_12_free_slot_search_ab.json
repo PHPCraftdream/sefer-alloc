@@ -3,11 +3,11 @@
   "build": null,
   "arms": {
     "before": {
-      "command": "D:/dev/rust/.cargo-target-r32-12-before/release/examples/r32_12_large_cache_free_slot_search_isolation.exe",
+      "command": "target-r32-12-before/release/examples/r32_12_large_cache_free_slot_search_isolation.exe",
       "args": []
     },
     "after": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r32_12_large_cache_free_slot_search_isolation.exe",
+      "command": "target/release/examples/r32_12_large_cache_free_slot_search_isolation.exe",
       "args": []
     }
   },

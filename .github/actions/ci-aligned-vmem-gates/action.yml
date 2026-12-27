@@ -285,3 +285,26 @@ runs:
 
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    # Task #682: Linux x86_64 strict-commit gate.
+    # Require named results from the Linux protection tests.
+    - run: |
+        set -o pipefail
+        cargo test --locked -p aligned-vmem --features lazy-commit --test strict_commit 2>&1 | tee "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_is_reported_as_honored ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_initial_commit_is_writable ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_commit_range_makes_tail_writable ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_decommit_then_recommit_is_writable ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_uncommitted_page_sigsegv ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_adjacent_page_sigsegv ... ok" "$RUNNER_TEMP/strict-commit.log"
+        grep -F "test strict_commit_decommitted_page_sigsegv ... ok" "$RUNNER_TEMP/strict-commit.log"
+      shell: bash
+      env:
+        RUSTFLAGS: "--cfg aligned_vmem_strict_commit"
+    # Task #682: the same cfg through the root crate's lazy-commit surface.
+    - run: |
+        set -o pipefail
+        cargo test --locked -p sefer-alloc --features 'production-fast internals bench-internals small-segment-lazy-commit' --test g1_k7_depot_overflow --test lazy_commit_frontier --test large_region_heap --test large_region_idle 2>&1 | tee "$RUNNER_TEMP/strict-commit-root.log"
+        test "$(grep -Ec 'test result: ok\. [1-9][0-9]* passed' "$RUNNER_TEMP/strict-commit-root.log")" -eq 4
+      shell: bash
+      env:
+        RUSTFLAGS: "--cfg aligned_vmem_strict_commit"

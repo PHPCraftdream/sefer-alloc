@@ -12,7 +12,7 @@ the tier.
 
 **Criterion for this file:** A card belongs here if it is about whether an existing test, oracle, or guard script actually RUNS under some gate (npm run check and/or a CI job) -- wiring, dead scripts, missing feature/profile rows, sentinel-guard scope -- as opposed to whether the underlying OS behavior is platform-verified or proof-verified (the two categories above).
 
-**Card count:** 35 numbered records (re-derived 2026-11-17 after filing items 281–283; items 107 and 175 are CLOSED and not current records here, and item 275 is now a CLOSED pointer retained for lookup — full closure records in `RESOLVED.md`). 36 numbered records after item 284 was filed 2026-11-17 (P0.2 verdict round; nothing closed). P2.5 adds items 285–288 and moves closed item 284 to `RESOLVED.md`: 39 numbered records (including the retained item 275 pointer). 40 numbered records after item 289 was filed 2026-11-22 (P2.5 CI-infrastructure observation; nothing closed). 39 numbered records after item 281 moved to `RESOLVED.md` (2026-11-25, `TEST_SELECTION=enforce` set). 42 numbered records after items 301–303 were filed (task #406, 2026-12-12; nothing closed). 41 numbered records after item 301 moved to `RESOLVED.md` (2026-12-13, task #406 follow-up: the PR 512 `test windows (production)` run executed every named fault scenario). 39 numbered records after items 302 and 303 moved to `RESOLVED.md` (2026-12-14, task #430: the PR 526 check-matrix receipt executed the card-302 positive rescue-retry test, and the PR 520 ghost-guard/evidence-registry CI confirmed the card-303 corrected rule).
+**Card count:** 35 numbered records (re-derived 2026-11-17 after filing items 281–283; items 107 and 175 are CLOSED and not current records here, and item 275 is now a CLOSED pointer retained for lookup — full closure records in `RESOLVED.md`). 36 numbered records after item 284 was filed 2026-11-17 (P0.2 verdict round; nothing closed). P2.5 adds items 285–288 and moves closed item 284 to `RESOLVED.md`: 39 numbered records (including the retained item 275 pointer). 40 numbered records after item 289 was filed 2026-11-22 (P2.5 CI-infrastructure observation; nothing closed). 39 numbered records after item 281 moved to `RESOLVED.md` (2026-11-25, `TEST_SELECTION=enforce` set). 42 numbered records after items 301–303 were filed (task #406, 2026-12-12; nothing closed). 41 numbered records after item 301 moved to `RESOLVED.md` (2026-12-13, task #406 follow-up: the PR 512 `test windows (production)` run executed every named fault scenario). 39 numbered records after items 302 and 303 moved to `RESOLVED.md` (2026-12-14, task #430: the PR 526 check-matrix receipt executed the card-302 positive rescue-retry test, and the PR 520 ghost-guard/evidence-registry CI confirmed the card-303 corrected rule). 41 numbered records after items 305–306 were filed (task #650, 2026-12-26; nothing closed).
 
 **Why split by theme, not by item-number range (task #1222, 2026-08-20):**
 task #1221 (same day) split the former single `TRACKED.md` into four
@@ -446,5 +446,19 @@ Item 260 is CLOSED (2026-11-09); the accepted two-phase proof and full history a
 302. **[T, filed 2026-12-12, task #406] The positive-progress rescue-retry arm of the carve-first outer rescue has a static reachability path; a dedicated test is now IMPLEMENTED but has no runtime receipt yet (awaiting CI).** — **CLOSED** (2026-12-14, task #430: the CI receipt for check-matrix row `test-p302-positive-rescue-retry` landed on PR 526, run `49177079472`, job `151281064477`; merge commit `49c8f0ef5`). See "Recently resolved" in RESOLVED.md.
 
 303. **[T, filed 2026-12-12, task #406; RESOLVED 2026-12-13, task #424/card 303 — drop-tests-entry option; CLOSED 2026-12-14, task #430 with the PR 520 CI confirmation of the corrected ghost rule and regenerated inventory (run `49126533547`).]** The `p388/default-false-if-unset` rule listed `tests/p388_carve_first_flag.rs` as its test, but that test does not execute `publish_carve_first_if_unset`; the default-false settle behavior was covered only by the ghost-lint fixture plus the fallback-chain call sites. — See "Recently resolved" in RESOLVED.md.
+
+305. **[T, filed 2026-12-26, task #650] N2 Production release layout on Linux, Windows and macOS.**
+
+    - **Status:** OPEN — pending CI.
+    - **Current-number-or-verdict:** Linux selects the full `production` suite under `bench-user`, which inherits `release`. Windows and macOS each select eight integration test targets with `--release`.
+    - **Next trigger:** await green CI; record the receipt before any disposition.
+    - **Evidence:** `scripts/check-matrix-optin.mjs` (`test-production-release`), `.github/actions/ci-test-windows/action.yml`, `.github/actions/ci-test-macos/action.yml`.
+
+306. **[T, filed 2026-12-26, task #650] N4 production-fast hardened and numa-aware separate short rows assert regions off.**
+
+    - **Status:** OPEN — pending CI.
+    - **Current-number-or-verdict:** the production-fast hardened and numa-aware compositions are wired as separate short check-matrix rows, each asserting large regions off via `tests/large_region_disabled.rs`; no CI receipt yet.
+    - **Next trigger:** await green CI; record the receipt before any disposition.
+    - **Evidence:** `scripts/check-matrix-optin.mjs`; `tests/large_region_disabled.rs`.
 
 Item 268 is CLOSED (2026-11-08); the exact-source Loom invocation and pipeline repair evidence is in `RESOLVED.md`.

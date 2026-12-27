@@ -640,6 +640,16 @@ impl LargeCacheConfig {
         profile.to_config(choice)
     }
 
+    /// Set the Large cache budget and empty small-segment pool limits to zero.
+    #[must_use]
+    #[inline]
+    pub const fn low_memory(choice: CachedPayloadDecommit) -> Self {
+        let pool = SmallSegmentPoolConfig::new()
+            .pool_segments(0)
+            .pool_byte_cap(0);
+        Self::new(choice).budget_bytes(0).pool(pool)
+    }
+
     /// Set the empty-small-segment hysteresis pool config (Mechanism 2, task
     /// #51). Default: [`SmallSegmentPoolConfig::DEFAULT`] (pool enabled,
     /// 4 segments / 16 MiB). Pass

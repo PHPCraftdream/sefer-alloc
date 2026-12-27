@@ -14,8 +14,8 @@ import { dirname, resolve } from 'node:path';
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Convert a Windows path (`D:\dev\rust\sefer-alloc`) to its WSL mount path
- * (`/mnt/d/dev/rust/sefer-alloc`). We do this in JS rather than shelling out to
+ * Convert a Windows path (`C:\src\project`) to its WSL mount path
+ * (`/mnt/c/src/project`). We do this in JS rather than shelling out to
  * `wslpath` because `wslpath` needs careful backslash escaping through two
  * shell layers and silently mangles the path if it is wrong.
  */

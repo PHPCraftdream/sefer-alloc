@@ -244,7 +244,7 @@ impl SegmentTable {
         if let Some(routes) = &self.routes {
             let class = u8::try_from(class_idx)
                 .unwrap_or_else(|_| fatal(b"segment_table: small class index exceeds u8\n"));
-            let index = SegmentHeader::segment_id_at(base) as usize;
+            let index = unsafe { SegmentHeader::segment_id_at(base) } as usize; // SAFETY: live header.
             if self.base_at(index) != base {
                 fatal(b"segment_table: issue base is not the segment base\n");
             }
@@ -270,7 +270,7 @@ impl SegmentTable {
         if let Some(routes) = &self.routes {
             let class = u8::try_from(class_idx)
                 .unwrap_or_else(|_| fatal(b"segment_table: small class index exceeds u8\n"));
-            let index = SegmentHeader::segment_id_at(base) as usize;
+            let index = unsafe { SegmentHeader::segment_id_at(base) } as usize; // SAFETY: live header.
             if self.base_at(index) != base {
                 fatal(b"segment_table: prepare base is not the segment base\n");
             }
@@ -298,7 +298,7 @@ impl SegmentTable {
         if let Some(routes) = &self.routes {
             let class = u8::try_from(class_idx)
                 .unwrap_or_else(|_| fatal(b"segment_table: small class index exceeds u8\n"));
-            let index = SegmentHeader::segment_id_at(base) as usize;
+            let index = unsafe { SegmentHeader::segment_id_at(base) } as usize; // SAFETY: live header.
             if self.base_at(index) != base {
                 fatal(b"segment_table: prepare base is not the segment base\n");
             }
@@ -494,7 +494,8 @@ impl SegmentTable {
     /// table must remain initialized and exclusively owner-accessed.
     #[allow(unsafe_code)]
     pub unsafe fn unregister(&mut self, base: *mut u8) {
-        let id = crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base);
+        // SAFETY: the caller guarantees a live, readable header at `base`.
+        let id = unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) };
         let slot_id = if self.base_at(id as usize) == base {
             id as usize
         } else {
@@ -515,12 +516,17 @@ impl SegmentTable {
         };
         let slot = Self::slot_ptr(self.slots, slot_id);
         // Not from the header: it lies next to the user's bytes.
-        let key = crate::alloc_core::os::segment_base_of_ptr(self.payload_of(slot_id, base));
+        // SAFETY: the verified slot still owns the live base under exclusive table access.
+        let key =
+            crate::alloc_core::os::segment_base_of_ptr(unsafe { self.payload_of(slot_id, base) });
         #[cfg(feature = "alloc-global")]
         if let Some(routes) = &mut self.routes {
             routes.remove(slot_id);
         }
-        ActiveKindIndex::clear(self.active_kind, slot_id, SegmentHeader::kind_at(base));
+        // SAFETY: route removal leaves the caller's mapped header readable.
+        ActiveKindIndex::clear(self.active_kind, slot_id, unsafe {
+            SegmentHeader::kind_at(base)
+        });
         // NULL the slot — the OS reservation is NOT released here.
         crate::alloc_core::node::Node::write_struct::<*mut u8>(slot, core::ptr::null_mut());
         // OPT-B: remove from hash table via backward-shift deletion (R4-8/N3:
@@ -637,12 +643,9 @@ impl SegmentTable {
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return;
         }
-        // `base` is confirmed live in the hash table, so (by the table's own
-        // invariant — the ONLY way to leave the hash is `hash_remove`, always
-        // paired with a real release) its metadata pages are still mapped.
-        // Safe to read the header now. The metadata pages (which host the
-        // header at offset 0) are NEVER decommitted — only the payload is.
-        let hdr = crate::alloc_core::segment_header::SegmentHeader::read_at(base);
+        // SAFETY: hash membership confirms the header remains mapped: hash_remove
+        // accompanies release, and only payload pages can be decommitted.
+        let hdr = unsafe { crate::alloc_core::segment_header::SegmentHeader::read_at(base) };
         let reservation = hdr.reservation;
         let reservation_len = hdr.reservation_len;
         let id = hdr.segment_id as usize;

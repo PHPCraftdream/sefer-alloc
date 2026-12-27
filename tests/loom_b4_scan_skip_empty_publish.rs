@@ -96,6 +96,8 @@ mod remote_bitmap {
     pub(crate) use super::bitmap_cut::BitmapCut;
     pub(crate) use super::bitmap_record::BitmapRecord;
     pub(crate) use super::bitmap_scan::BitmapScan;
+    #[cfg(feature = "class-run-records")]
+    pub(crate) use super::sidecar_bitmap::ClassLeaves;
     pub(crate) use super::sidecar_bitmap::SidecarBitmap;
 }
 
@@ -113,42 +115,24 @@ const OFFSET: u32 = 1024;
 const CLASS: u8 = 7;
 const HIGH_WATER: usize = 2 * 64 * 16; // covers both words
 
-struct Backing {
-    words: Vec<AtomicU64>,
-    classes: Vec<AtomicU8>,
-}
-
-impl Backing {
-    fn new() -> Self {
-        Self {
-            words: (0..SidecarBitmap::WORDS)
-                .map(|_| AtomicU64::new(0))
-                .collect(),
-            classes: (0..SidecarBitmap::GRANULES)
-                .map(|_| AtomicU8::new(0))
-                .collect(),
-        }
-    }
-
-    fn bitmap(&self) -> SidecarBitmap<'_> {
-        SidecarBitmap::from_initialized(&self.words, &self.classes).unwrap()
-    }
-}
+mod class_run_backing;
+// Shared two-mode backing: dense class bytes in the baseline run, production
+// `ClassLeaves` run words (`from_leaves`) under `class-run-records`.
+use class_run_backing::Backing;
 
 #[test]
 fn loom_b4_publish_racing_zero_word_skip_found_by_later_scan() {
     loom::model(move || {
         assert_eq!(SidecarBitmap::WORDS, 2);
         let backing = Arc::new(Backing::new());
-        let map = backing.bitmap();
-        assert!(map.issue(OFFSET, CLASS), "granule 1024 must issue");
+        assert!(backing.issue(OFFSET, CLASS), "granule 1024 must issue");
 
         // Scanner: word 0 (zero → skip), then word 1 (may or may not find the
         // concurrently published bit, depending on the interleaving).
         let scanner = {
             let backing = Arc::clone(&backing);
             thread::spawn(move || {
-                let mut scan = backing.bitmap().scan_from(HIGH_WATER, 0).unwrap();
+                let mut scan = backing.map().scan_from(HIGH_WATER, 0).unwrap();
                 let mut cut0 = scan.next_cut().unwrap();
                 assert!(
                     cut0.is_empty() && cut0.pop().is_none(),
@@ -162,7 +146,7 @@ fn loom_b4_publish_racing_zero_word_skip_found_by_later_scan() {
         // Publisher: publishes the (already issued) word-1 granule.
         let publisher = {
             let backing = Arc::clone(&backing);
-            thread::spawn(move || assert!(backing.bitmap().publish(OFFSET)))
+            thread::spawn(move || assert!(backing.map().publish(OFFSET)))
         };
 
         let first_word1 = scanner.join().unwrap();
@@ -170,7 +154,7 @@ fn loom_b4_publish_racing_zero_word_skip_found_by_later_scan() {
 
         // Second scan after the publisher has run: whatever the first scan
         // missed MUST be found here.
-        let mut rescan = backing.bitmap().scan_from(HIGH_WATER, 0).unwrap();
+        let mut rescan = backing.map().scan_from(HIGH_WATER, 0).unwrap();
         // Word 0 again: still zero, still an empty cut.
         let mut cut0 = rescan.next_cut().unwrap();
         assert!(
@@ -198,7 +182,7 @@ fn loom_b4_publish_racing_zero_word_skip_found_by_later_scan() {
 
         // Fully drained: a third scan over the whole bank finds nothing and
         // both consumed words read back as zero.
-        let mut drain = backing.bitmap().scan_from(HIGH_WATER, 0).unwrap();
+        let mut drain = backing.map().scan_from(HIGH_WATER, 0).unwrap();
         assert!(drain.next_cut().unwrap().is_empty(), "word 0 drained");
         assert!(
             drain.next_cut().unwrap().is_empty(),

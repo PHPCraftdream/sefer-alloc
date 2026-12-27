@@ -389,6 +389,8 @@ jobs:
         run: cargo clippy --lib --features "numa-aware internals" -- -D warnings
       - name: clippy (--features "alloc-global alloc-xthread")
         run: cargo clippy --lib --features "alloc-global alloc-xthread" -- -D warnings
+      - name: clippy (--features "production-fast virgin-zero-skip internals bench-internals")
+        run: cargo clippy --all-targets --features "production-fast virgin-zero-skip internals bench-internals" -- -D warnings
   evidence-registry:
     runs-on: ubuntu-latest
     steps:

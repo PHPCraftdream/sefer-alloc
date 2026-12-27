@@ -1,0 +1,95 @@
+name: p689-windows-region-time
+on:
+  workflow_dispatch:
+  push:
+    branches: ['probe-p689']
+permissions:
+  contents: read
+env:
+  # The commit before the trial, and the trial.
+  BASE: 87601c3bc6a0b8fda75a7dca13eedbbc42e623e5
+  HEAD: 34056bb1459baf80cc5c99f6ca94a23330ffcfb0
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: '${{ env.HEAD }}', path: head }
+      - uses: actions/checkout@v5
+        with: { ref: '${{ env.BASE }}', path: base }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir bin
+          # One judge for every arm.
+          cp head/examples/p675_mt_g1.rs base/examples/p675_mt_g1.rs
+          DIAG="production-fast internals bench-internals alloc-stats"
+          build() { # name source-folder features rustflags
+            (cd "$2" && RUSTFLAGS="$4" cargo build --locked --release --features "$3" --example p675_mt_g1 --target-dir "$GITHUB_WORKSPACE/target-$1")
+            cp "target-$1/release/examples/p675_mt_g1.exe" "bin/$1.exe"
+          }
+          build base base production-fast ""
+          build head head production-fast ""
+          build mi head production "--cfg rp2_mimalloc"
+          build basediag base "$DIAG" ""
+          build headdiag head "$DIAG" ""
+          (cd bin && sha256sum *.exe)
+      - uses: actions/upload-artifact@v4
+        with: { name: p689-bin, path: bin, if-no-files-found: error }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        host: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    env:
+      HOST: ${{ matrix.host }}
+      REPS: 21
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: p689-bin, path: bin }
+      - name: run
+        run: |
+          set -euo pipefail
+          exec > >(tee p689.log) 2>&1
+          echo "P689RUN $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $HOST"
+          echo "P689CPU $(powershell -c "(Get-CimInstance Win32_Processor).Name")"
+          echo "P689SRC head $HEAD base $BASE"
+          for b in base head mi basediag headdiag; do
+            echo "P689BIN $b $(sha256sum bin/$b.exe | cut -d' ' -f1)"
+          done
+          # cell: stream and judge arguments
+          CELLS=("four256t0 0 large_dense 4" "four256t4 4 large_dense 4" "four256t8 8 large_dense 4"
+                 "four256t12 12 large_dense 4" "four256t16 16 large_dense 4"
+                 "one256 0 large_dense 1 256 1250 0" "one1024 0 large_dense 1"
+                 "four256warm 0 large_dense 4 256 5000 2500")
+          run() { # rep arm cell stream args...
+            local rep=$1 arm=$2 cell=$3 stream=$4; shift 4
+            local out
+            out=$(P678_THREAD=$stream ./bin/$arm.exe "$@")
+            while IFS= read -r line; do echo "P689 $rep $cell $arm $line"; done <<<"$out"
+          }
+          # Evidence that regions served the blocks; not measured.
+          for c in "${CELLS[@]}"; do
+            read -r -a w <<<"$c"
+            for arm in basediag headdiag; do run 0 $arm "${w[@]}"; done
+          done
+          ARMS=(base head mi)
+          for ((rep = 1; rep <= REPS; rep++)); do
+            for c in "${CELLS[@]}"; do
+              read -r -a w <<<"$c"
+              for i in 0 1 2; do
+                run $rep ${ARMS[(rep + HOST + i) % 3]} "${w[@]}"
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'p689-h${{ matrix.host }}', path: p689.log, if-no-files-found: error }

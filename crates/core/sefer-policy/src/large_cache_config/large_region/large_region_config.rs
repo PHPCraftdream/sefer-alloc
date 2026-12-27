@@ -15,7 +15,10 @@ pub struct LargeRegionConfig {
     pub mode: Option<LargeRegionMode>,
     /// Size of one shared mapping: it costs address space at once and memory
     /// only where blocks are written. Default 256 MiB, 64 MiB to 1 GiB,
-    /// rounded down to a power of two.
+    /// rounded down to a power of two. A mapping the system refuses (address
+    /// space, commit or lock limit) is not an error: the block gets its own
+    /// mapping. Under `mlockall` a mapping is locked whole, so choose a small
+    /// size or set [`max_bytes`](field@Self::max_bytes) to 0.
     pub region_bytes: Option<usize>,
     /// The most address space one heap may hold in regions. Blocks that do
     /// not fit get their own mapping, as without this feature. Default 4 GiB,

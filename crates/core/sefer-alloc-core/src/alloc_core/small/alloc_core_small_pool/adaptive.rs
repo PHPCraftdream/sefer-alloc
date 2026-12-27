@@ -7,9 +7,23 @@ impl AllocCore {
     #[allow(unsafe_code)]
     #[cfg(feature = "small-pool-adaptive")]
     pub(in crate::alloc_core) fn update_adaptive_small_pool_target(&mut self) {
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            feature = "alloc-decommit",
+            feature = "small-pool-adaptive"
+        ))]
+        let p664_start = crate::alloc_core::alloc_core::counters::p664_scan_start();
         // The target cannot rise past the ceiling: skip the table scan once it is there.
         let limit = self.adaptive_pool_limit();
         if self.adaptive_pool_target >= limit {
+            #[cfg(all(
+                feature = "internals",
+                feature = "bench-internals",
+                feature = "alloc-decommit",
+                feature = "small-pool-adaptive"
+            ))]
+            crate::alloc_core::alloc_core::counters::p664_scan_early(p664_start);
             return;
         }
         // `peak-retention` rarely reaches its limit: skip the scan when no
@@ -19,6 +33,13 @@ impl AllocCore {
             && usize::from(self.adaptive_pool_target) + self.pooled_count as usize + 1
                 >= self.table.count() as usize
         {
+            #[cfg(all(
+                feature = "internals",
+                feature = "bench-internals",
+                feature = "alloc-decommit",
+                feature = "small-pool-adaptive"
+            ))]
+            crate::alloc_core::alloc_core::counters::p664_scan_early(p664_start);
             return;
         }
         let mut live_small = 0u16;
@@ -39,6 +60,13 @@ impl AllocCore {
             }
         }
         self.adaptive_pool_target = self.adaptive_pool_target.max(live_small).min(limit);
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            feature = "alloc-decommit",
+            feature = "small-pool-adaptive"
+        ))]
+        crate::alloc_core::alloc_core::counters::p664_scan_loop_done(p664_start);
     }
 
     /// Where the target starts and where decay stops lowering it: the

@@ -1,0 +1,69 @@
+name: p688-windows-region-counts
+on:
+  workflow_dispatch:
+  push:
+    branches: ['probe-p688']
+permissions:
+  contents: read
+env:
+  # The commit before the trial.
+  BASE: 87601c3bc6a0b8fda75a7dca13eedbbc42e623e5
+jobs:
+  counts:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BASE }}
+          path: base
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir bin
+          # One judge for every arm.
+          cp examples/p675_mt_g1.rs base/examples/p675_mt_g1.rs
+          DIAG="production-fast internals bench-internals alloc-stats"
+          build() { # name source-folder features rustflags
+            (cd "$2" && RUSTFLAGS="$4" cargo build --locked --release --features "$3" --example p675_mt_g1 --target-dir "$GITHUB_WORKSPACE/target-$1")
+            cp "target-$1/release/examples/p675_mt_g1.exe" "bin/$1.exe"
+          }
+          build base base production-fast ""
+          build head . production-fast ""
+          build mi . production "--cfg rp2_mimalloc"
+          build basediag base "$DIAG" ""
+          build headdiag . "$DIAG" ""
+      - name: run
+        run: |
+          set -euo pipefail
+          exec > >(tee p688.log) 2>&1
+          echo "P688CPU $(powershell -c "(Get-CimInstance Win32_Processor).Name")"
+          echo "P688SRC head $(git rev-parse HEAD) base $(git -C base rev-parse HEAD)"
+          for b in base head mi basediag headdiag; do
+            echo "P688BIN $b $(sha256sum bin/$b.exe | cut -d' ' -f1)"
+          done
+          run() { # rep cell stream build args...
+            local rep=$1 cell=$2 stream=$3 build=$4; shift 4
+            local out
+            out=$(P678_THREAD=$stream ./bin/$build.exe "$@")
+            while IFS= read -r line; do echo "P688 $rep $cell $build $line"; done <<<"$out"
+          }
+          cells() { # rep build...
+            local rep=$1 b; shift
+            for b in "$@"; do run $rep four256 0 $b large_dense 4; done
+            for b in "$@"; do run $rep four256t8 8 $b large_dense 4; done
+            for b in "$@"; do run $rep one256 0 $b large_dense 1 256 1250 0; done
+          }
+          # Evidence that regions served the blocks; not measured.
+          cells 0 basediag headdiag
+          for rep in 1 2 3; do cells $rep base head mi; done
+      - name: summary
+        run: python -I docs/perf/p688/p688_derive.py p688.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p688-log
+          path: p688.log

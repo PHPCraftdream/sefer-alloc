@@ -26,14 +26,12 @@ include = [
     "/LICENSE-MIT",
 ]
 
-# docs.rs: build the rendered documentation with the full `production` feature
-# bundle so the `SeferAlloc`/`AllocStats`/registry API pages (all gated on
-# `alloc-global` and friends) are present and their intra-doc links resolve.
-# A plain default-feature `cargo doc` does not compile those items, so the
-# crate-root overview refers to them as inline code rather than links to stay
-# warning-clean under every feature configuration (task #136).
+# docs.rs: build the rendered documentation with `production` plus the two
+# opt-in knobs whose gated types must be visible (`large-region` exposes
+# `LargeRegionConfig`, `windows-64k-pages` the Windows knobs); ci.yml:863
+# derives this exact list, preserving sync (task #665 / O22).
 [package.metadata.docs.rs]
-features = ["production"]
+features = ["production", "large-region", "windows-64k-pages"]
 
 # Workspace root. `sefer-alloc` is the root crate AND the workspace; the
 # extracted, independently-publishable building blocks live under `crates/`:
@@ -140,12 +138,18 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
     # is the SeferAlloc arm). See that file's module doc.
     'cfg(rp2_mimalloc)', 'cfg(p675_budget)', 'cfg(sefer_ghost)',
+    # P664 measurement-only producer cfg: opts `examples/p669_churn.rs` out of
+    # the process global allocator for its dedicated `p664` mode (set via
+    # `RUSTFLAGS="--cfg p664_measurement"`; see docs/perf/p664_prereg.md).
+    'cfg(p664_measurement)',
     # P504 (task #444): the compact prefix is a real Cargo feature
     # (`compact-segment-prefix`), so it needs no check-cfg entry. `cfg(miri)`
     # is listed because the effective-layout predicate consults it.
     'cfg(miri)',
     # Dummy arms of `examples/g1_wild_judge`, for its isolation check.
-    'cfg(judge_extra_arms)'] }
+    'cfg(judge_extra_arms)',
+    # #682: Linux `--cfg aligned_vmem_strict_commit` test-mode cfg.
+    'cfg(aligned_vmem_strict_commit)'] }
 
 [lints]
 # Inherit the workspace-shared lint table above ([workspace.lints.rust]).
@@ -329,6 +333,7 @@ batch-api = ["experimental", "alloc-core", "sefer-alloc-core?/batch-api", "sefer
 # never written, so `dbg_page_map_class_for` is not meaningful and the 4 test
 # files above require this feature explicitly. `--all-features` pulls it in,
 # as it does every other opt-in feature here. Additive over `alloc-core`.
+# TEST-ONLY fixture, not public API (task #665 / O24).
 page-map-diag = ["alloc-core", "sefer-segment?/page-map-diag", "sefer-alloc-core?/page-map-diag"]
 
 # Phase 35: M6 decommit — return the payload pages of an empty small segment to
@@ -826,6 +831,9 @@ numa-aware = ["alloc-core", "dep:numa-shim", "sefer-policy?/numa-aware", "sefer-
 # `--all-features` is intentional (every feature combination must compile)
 # and harmless — post-#1288 it does not activate the numa-shim mock backend.
 # Purely additive over `numa-aware`.
+#
+# TEST-ONLY fixture, not public API: exists only so the mock-gated
+# integration tests can reach the numa-shim mock backend (task #665 / O24).
 numa-aware-mock = ["numa-aware"]
 # R7-B0: EXPERIMENTAL incremental Windows commit foundation. Exposes
 # `aligned_vmem::reserve_aligned_lazy` (reserve VA + commit only an initial
@@ -929,7 +937,8 @@ small-segment-lazy-commit = [
 # serializing independent commit slow paths process-wide. Enabling this
 # feature is now the only way a sefer build compiles the hook; no
 # production or opt-in bundle turns it on — only `--all-features` and
-# fault-arming test configurations. The release-vs-test split is asserted
+# fault-arming test configurations (TEST-ONLY fixture, not public API;
+# task #665 / O24). The release-vs-test split is asserted
 # mechanically by `tests/release_graph_no_fault_injection.rs`.
 lazy-commit-fault-injection = [
     "primordial-lazy-commit",
@@ -2883,6 +2892,11 @@ required-features = ["production"]
 # P673 (task #618): Large blocks freed by another thread, peak memory.
 [[example]]
 name = "p673_large_handoff"
+required-features = ["production"]
+
+# P669 (task #674): slow-path diagnostic counters under small-block churn.
+[[example]]
+name = "p669_churn"
 required-features = ["production"]
 
 # P675 (task #618): G1 workloads in several threads, memory of idle threads.

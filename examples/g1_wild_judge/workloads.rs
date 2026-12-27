@@ -118,6 +118,14 @@ pub(super) fn run_workload<A: ArmAlloc>(
             ));
         }
         "vecgrow" => scenarios::vecgrow::<A>(run, scale),
+        // P673 (task #618) hand-off workload: the loop timer is returned as a
+        // `Some` wall-ns override after the consumer join; this is NOT an
+        // idle row (arm_entry::timed classifies the idle flag by scenario
+        // name, not by the override's presence).
+        "large_handoff" => {
+            let loop_ns = scenarios::large_handoff::<A>(run, &mut r, scale);
+            idle_wall_ns = Some(loop_ns);
+        }
         // Task #366: P337 realloc-chain scenarios (warm-up chain already ran
         // before the timer, outside the counter/advice window).
         "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2::<A>(run),

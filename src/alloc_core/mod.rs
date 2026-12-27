@@ -156,10 +156,33 @@ pub use sefer_alloc_core::alloc_core::SegmentHashHarness;
 #[cfg(feature = "internals")]
 pub use sefer_alloc_core::alloc_core::{dbg_sidecar_reservation_stats, SidecarReservationStats};
 
+#[cfg(feature = "alloc-core")]
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+#[doc(hidden)]
+pub use sefer_alloc_core::alloc_core::{
+    dbg_p664_adaptive_scan_observations, dbg_p664_adaptive_scan_reset,
+};
+
+#[cfg(all(
+    feature = "alloc-core",
+    feature = "alloc-global",
+    feature = "bench-internals",
+    feature = "internals",
+    target_os = "linux"
+))]
+#[doc(hidden)]
+pub use sefer_alloc_core::alloc_core::pool_hooks;
+
 // ── restricted surface (unchanged `pub(crate)`, same cfg gates) ──
 #[cfg(feature = "alloc-core")]
 #[cfg(feature = "alloc-global")]
 pub(crate) use sefer_alloc_core::alloc_core::fatal;
+
 #[cfg(feature = "alloc-global")]
 pub(crate) use sefer_alloc_core::alloc_core::LARGE_REMOTE_RETIREMENTS;
 #[cfg(feature = "alloc-core")]

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Exact state-byte payload capacity by the builder's actual class table. */
+/** Historical B4 class tables including retired medium-classes-wide. */
 'use strict';
 
 const SEGMENT = 4 * 1024 * 1024;

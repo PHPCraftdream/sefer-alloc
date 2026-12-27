@@ -200,6 +200,45 @@ fn l4_a_stop_returns_the_rest() {
     }
 }
 
+/// L6: a slot was recycled between two route incarnations. The OLD
+/// `SegmentIngress` notified the heap cell before the recycle; the NEW
+/// incarnation of the same slot is a distinct route object, freshly ARMED.
+/// The stale notification must not suppress the live route's own
+/// notification: every published bit of the live route is drained by the
+/// owner or still covered by an outstanding notification of the NEW route.
+#[test]
+fn stale_slot_notification_preserves_live_route() {
+    loom::model(|| {
+        // The pre-recycle incarnation of the slot: a distinct object with the
+        // same slot index.
+        let old = SegmentIngress::new(SLOT, true);
+        let w = Arc::new(World {
+            seg: SegmentIngress::new(SLOT, true),
+            heap: HeapIngress::new(),
+            pending: AtomicU64::new(0),
+        });
+        // Stale notification: posted by the OLD incarnation before the slot
+        // was reused, still sitting in the heap cell while the live route races.
+        old.after_publish(|| Some(&w.heap));
+        assert!(
+            old.is_notified(),
+            "precondition: the old incarnation holds the stale notification"
+        );
+        let p = {
+            let w = w.clone();
+            thread::spawn(move || produce(&w, 1))
+        };
+        let drained = owner_round(&w);
+        p.join().unwrap();
+        let second = owner_round(&w);
+        assert_eq!(
+            drained + second,
+            1,
+            "the producer's bit is drained exactly once: drained={drained:#x} second={second:#x}"
+        );
+    });
+}
+
 /// L5: a Large route is published once and never re-armed. The owner takes its
 /// notification past the summary; what it sees there it must also find
 /// published.

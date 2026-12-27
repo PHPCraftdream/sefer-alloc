@@ -3,6 +3,7 @@
 //! The mutually dependent segment and route protocols intentionally share
 //! one crate; no dependency points back to `sefer-alloc`.
 #![deny(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 // R2-17 rationale: mirrors the pointer-width gate in the root `src/lib.rs` —

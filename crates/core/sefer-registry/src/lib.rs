@@ -1,4 +1,5 @@
 //! Heap ownership, slot recycling, and the process-global fallback allocator.
+#![deny(unsafe_op_in_unsafe_fn)]
 
 // R2-17: allocator metadata and provenance are audited only for 64-bit targets.
 #[cfg(all(feature = "alloc-core", not(target_pointer_width = "64")))]

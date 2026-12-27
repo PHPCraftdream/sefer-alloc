@@ -8,6 +8,7 @@
 
 use std::time::Instant;
 
+use super::arm::Arm;
 use super::arm_alloc::ArmAlloc;
 use super::{Blocks, Run, GIB, WILD_CAP};
 
@@ -732,6 +733,71 @@ pub(super) fn vecgrow<A: ArmAlloc>(run: &mut Run, scale: f64) {
         live.push((p, size));
     }
     free_all::<A>(run, live);
+}
+
+/// P673 (`examples/p673_large_handoff.rs`) hand-off workload, judge-ported.
+/// LIVE 1 MiB blocks, every page touched ([`touch_pages`]); each step hands a
+/// judge-seed-selected block to a consumer thread (freed via [`ArmAlloc::dealloc`]
+/// off-`Run`) and allocates the replacement. Timer covers ONLY the loop; ops
+/// == steps, so `ns_per_op` == P673 `ns_per_step`. RSS peak sampled every 100
+/// steps like P673. Restricted to the audited default arms.
+pub(super) fn large_handoff<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64) -> u128 {
+    assert!(
+        matches!(run.arm, Arm::SeferDefault | Arm::Mi),
+        "large_handoff: arm not audited for cross-thread frees"
+    );
+    const LIVE: usize = 1000;
+    const HANDOFF_SIZE: usize = 1 << 20;
+    let steps = ((20_000.0 * scale) as usize).max(1);
+    // Untimed fill, directly through the arm face (p337-warmup precedent).
+    let mut live: Vec<*mut u8> = Vec::with_capacity(LIVE);
+    for _ in 0..LIVE {
+        let p = A::alloc(HANDOFF_SIZE);
+        assert!(!p.is_null(), "large_handoff fill allocation failed");
+        touch_pages(run, p, 0, HANDOFF_SIZE);
+        live.push(p);
+    }
+    run.live = LIVE * HANDOFF_SIZE;
+    let (give, take) = std::sync::mpsc::sync_channel::<usize>(64);
+    let consumer = std::thread::spawn(move || {
+        let mut freed = 0usize;
+        for addr in take {
+            // Exposed provenance of a live `HANDOFF_SIZE` block, freed once.
+            A::dealloc(core::ptr::with_exposed_provenance_mut(addr), HANDOFF_SIZE);
+            freed += 1;
+        }
+        freed
+    });
+    let mut peak = 0u64;
+    let t = Instant::now();
+    for _ in 0..steps {
+        let i = r.below(LIVE);
+        run.sum = run.sum.wrapping_add(i as u64);
+        give.send(live[i].expose_provenance()).unwrap();
+        let p = A::alloc(HANDOFF_SIZE);
+        assert!(!p.is_null(), "large_handoff replacement allocation failed");
+        touch_pages(run, p, 0, HANDOFF_SIZE);
+        live[i] = p;
+        // P673: RSS peak every 100 steps, after the replacement.
+        if run.ops.is_multiple_of(100) {
+            peak = peak.max(std::hint::black_box(proc_memstat::snapshot().rss));
+        }
+        run.ops += 1;
+    }
+    let loop_ns = t.elapsed().as_nanos();
+    drop(give);
+    let freed = consumer.join().unwrap();
+    assert_eq!(
+        freed, steps,
+        "large_handoff: joined free count {freed} != {steps} steps"
+    );
+    std::hint::black_box(peak);
+    // Post-timer cleanup of the remaining live set.
+    for p in live {
+        A::dealloc(p, HANDOFF_SIZE);
+    }
+    run.live = 0;
+    loop_ns
 }
 
 // ── Task #366: P337 realloc-chain scenarios ────────────────────────────────

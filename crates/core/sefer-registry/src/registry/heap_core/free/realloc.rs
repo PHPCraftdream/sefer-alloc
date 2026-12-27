@@ -442,7 +442,8 @@ impl HeapCore {
                                     hdr.large_size,
                                 );
                             }
-                            SegmentHeader::set_large_size_at(base, new_eff);
+                            // SAFETY: the owner retains exclusive access to the live Large header at `base`.
+                            unsafe { SegmentHeader::set_large_size_at(base, new_eff) };
                             return ptr;
                         }
                     }

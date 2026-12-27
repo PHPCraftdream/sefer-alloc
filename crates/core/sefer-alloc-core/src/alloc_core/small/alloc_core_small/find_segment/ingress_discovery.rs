@@ -116,6 +116,12 @@ impl AllocCore {
         ingress.take(|i| {
             // The Large drain takes its own notifications.
             if self.table.active_word(SegmentKind::Large, i / 64) >> (i % 64) & 1 != 0 {
+                // #669: bench-only per-heap diagnostic (owner-private field).
+                #[cfg(all(feature = "bench-internals", feature = "internals"))]
+                if !self.diag_counted_keep {
+                    self.diag_counted_keep = true;
+                    self.diag_ingress_keep += 1;
+                }
                 return Taken::Keep;
             }
             hit = self.drain_notified_slot(i, class_idx);

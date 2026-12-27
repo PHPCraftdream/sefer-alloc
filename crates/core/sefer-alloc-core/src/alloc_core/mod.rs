@@ -75,6 +75,16 @@ pub(crate) use sefer_segment::segment::segment_table;
 #[cfg(all(feature = "alloc-global", feature = "internals"))]
 #[doc(hidden)]
 pub use sefer_segment::support::reservation_state_impl::LargeReservationState;
+// Task #664: safe bench hooks for the Linux slab pools (leaf_slab reserve
+// counts, sidecar SpanPool reserve counter). NOT stable API.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "bench-internals",
+    feature = "internals",
+    target_os = "linux"
+))]
+#[doc(hidden)]
+pub use sefer_segment::segment_route::pool_hooks;
 /// Group module: the small/medium allocation path — the small
 /// alloc/dealloc/carve hot cluster, directory-accelerated segment lookup,
 /// small-segment reserve, the magazine (tcache) batch ops, cross-thread
@@ -322,6 +332,15 @@ medium_promotion_reachable! {
         PROMOTION_BYTES_SUM, PROMOTION_COUNT,
     };
 }
+/// P664 adaptive-scan observer/reset; measurement producer only.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    feature = "small-pool-adaptive"
+))]
+#[doc(hidden)]
+pub use alloc_core::counters::{dbg_p664_adaptive_scan_observations, dbg_p664_adaptive_scan_reset};
 /// M-C oracle (Ph4c, receipt open question M-C) numeric observers of the
 /// strict trim-path sidecar ingress drain — see
 /// `alloc_core/sidecar_drain.rs` and `SeferAlloc::dbg_sidecar_ingress_stats`.

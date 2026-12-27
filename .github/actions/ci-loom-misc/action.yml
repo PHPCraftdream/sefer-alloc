@@ -88,3 +88,19 @@ runs:
         grep -F "test modeled_double_retirement_negative_control - should panic ... ok" "$RUNNER_TEMP/loom-nl3.log"
         grep -F "test modeled_owner_double_retirement_negative_control - should panic ... ok" "$RUNNER_TEMP/loom-nl3.log"
       shell: bash
+    # Audit 648 §N5: the three real-source models whose encoding the
+    # class-run-records feature switches (nl3 reclaim, nl3 owner teardown, B4
+    # zero-word skip) run a SECOND time on that production encoding — the SAME
+    # test targets, no sibling files; the baseline steps above keep their own
+    # feature sets. One representative original test name per repeated target.
+    - name: class-run-records second runs (same targets)
+      run: |
+        set -o pipefail
+        cargo test --release --features "alloc-global alloc-xthread internals class-run-records tagged-index-stack/loom" \
+          --test loom_nl3_remote_reclaim \
+          --test loom_nl3_owner_teardown \
+          --test loom_b4_scan_skip_empty_publish 2>&1 | tee "$RUNNER_TEMP/loom-class-runs-second.log"
+        grep -F "test actual_cut_races_distinct_word_producers_and_reuses_taken_identity ... ok" "$RUNNER_TEMP/loom-class-runs-second.log"
+        grep -F "test teardown_credit_survives_cut_then_cross_thread_owner_drains_and_reuses_taken_block ... ok" "$RUNNER_TEMP/loom-class-runs-second.log"
+        grep -F "test loom_b4_publish_racing_zero_word_skip_found_by_later_scan ... ok" "$RUNNER_TEMP/loom-class-runs-second.log"
+      shell: bash

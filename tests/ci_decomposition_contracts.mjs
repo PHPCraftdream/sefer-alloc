@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { effectiveWorkflow } from '../scripts/ci/effective-workflow.mjs';
 import { classifyPath, parseJobs } from '../scripts/ci-plan.mjs';
 import { problems } from '../scripts/license-check-workspaces.mjs';
+import { PER_PR_ROWS, cargoArgv } from '../scripts/check-matrix.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const expanded = effectiveWorkflow(root);
@@ -74,6 +75,23 @@ assert(problems({ files: detached, deny, actions }).some(error => error.includes
     const changed = effectiveWorkflow(root, { read: file => file === '.github/actions/ci-licenses/action.yml' ? mutation(action) : expanded.sources.get(file) });
     assert.notEqual(canonical(licenses(changed.text)), canonical(licenses(before.text)), 'version, condition and command mutations must break equivalence');
   }
+}
+{
+  const rows = PER_PR_ROWS.filter(r => r.kind === 'test').map(r => cargoArgv(r));
+  const expected = [
+    ['production-fast virgin-zero-skip internals bench-internals', 'tcache_heads'],
+    ['production-fast hardened internals bench-internals', 'large_region_disabled'],
+    ['production-fast numa-aware internals bench-internals', 'large_region_disabled'],
+  ];
+  for (const [features, target] of expected) {
+    assert(
+      rows.some(args => args[args.indexOf('--features') + 1] === features &&
+        args.some((a, i) => a === '--test' && args[i + 1] === target)),
+      features);
+  }
+  assert(
+    rows.some(args => args.join(' ') === 'test --features production internals bench-internals --profile bench-user'),
+    'full production release suite');
 }
 if (process.platform === 'linux') await import('./ci_ubuntu_apt_sources.mjs');
 else console.log('[ci-ubuntu-apt-sources] skipped: Ubuntu shell fixture requires Linux CI');

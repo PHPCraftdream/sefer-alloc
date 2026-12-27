@@ -70,6 +70,16 @@ fn a_purge_spares_every_page_with_a_live_slot() {
     assert!(unsafe { core::slice::from_raw_parts(b, MIB + MIB / 4) }
         .iter()
         .all(|&x| x == 0x5A));
+    // Strict-commit Linux mode: the purge closed the freed pages; re-serving
+    // them must recommit, so `a`'s exact slot must come back writable.
+    #[cfg(aligned_vmem_strict_commit)]
+    {
+        let again = alloc(&mut core, 4 * MIB);
+        assert_eq!(again, a, "best-fit must hand back the just-purged slot");
+        // SAFETY: `again` is a live 4 MiB block this core just returned.
+        unsafe { again.write_bytes(0xA5, 4 * MIB) };
+        free(&mut core, again, 4 * MIB);
+    }
     free(&mut core, b, MIB + MIB / 4);
 }
 

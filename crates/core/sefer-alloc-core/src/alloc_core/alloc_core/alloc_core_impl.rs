@@ -808,6 +808,16 @@ pub struct AllocCore {
         feature = "alloc-decommit"
     ))]
     pub(in crate::alloc_core) dbg_reservation_owner_id: u64,
+
+    /// #669: ordinary discovery passes that kept at least one Large
+    /// notification.
+    #[cfg(all(feature = "bench-internals", feature = "internals"))]
+    pub(in crate::alloc_core) diag_ingress_keep: u64,
+    /// #669: whether this discovery pass already counted its first
+    /// `Taken::Keep` (`diag_ingress_keep` counts distinct discovery passes,
+    /// not individual slots).
+    #[cfg(all(feature = "bench-internals", feature = "internals"))]
+    pub(in crate::alloc_core) diag_counted_keep: bool,
 }
 
 /// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds

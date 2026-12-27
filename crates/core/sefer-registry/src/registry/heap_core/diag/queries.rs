@@ -138,7 +138,8 @@ impl HeapCore {
     #[cfg(feature = "internals")]
     #[allow(unsafe_code)] // R6-CQ-2: `unsafe fn` boundary (raw metadata write).
     pub unsafe fn dbg_stamp_kind_byte(&self, ptr: *mut u8, raw: u8) {
-        self.core.dbg_stamp_kind_byte(ptr, raw)
+        // SAFETY: the caller guarantees exclusive access to this heap's live segment header.
+        unsafe { self.core.dbg_stamp_kind_byte(ptr, raw) }
     }
 
     /// TEST-ONLY, non-panicking membership probe: `true` iff `ptr`'s segment

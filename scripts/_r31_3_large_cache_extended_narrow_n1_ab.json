@@ -3,11 +3,11 @@
   "build": null,
   "arms": {
     "off": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r31_3_large_cache_extended_narrow_off.exe",
+      "command": "target/release/examples/r31_3_large_cache_extended_narrow_off.exe",
       "args": ["1"]
     },
     "on": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r31_3_large_cache_extended_narrow_on.exe",
+      "command": "target/release/examples/r31_3_large_cache_extended_narrow_on.exe",
       "args": ["1"]
     }
   },

@@ -1,0 +1,46 @@
+name: p687-churn-faults
+on:
+  push:
+    branches: ['probe-p687']
+permissions:
+  contents: read
+jobs:
+  faults:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir bin
+          cargo build --locked --release --features production-fast --example p675_mt_g1 --target-dir target-fast
+          cp target-fast/release/examples/p675_mt_g1.exe bin/fast.exe
+          RUSTFLAGS="--cfg rp2_mimalloc" cargo build --locked --release --features production --example p675_mt_g1 --target-dir target-mi
+          cp target-mi/release/examples/p675_mt_g1.exe bin/mi.exe
+      - name: run
+        run: |
+          set -euo pipefail
+          echo "P687CPU $(powershell -c "(Get-CimInstance Win32_Processor).Name")"
+          echo "P687SRC $(git rev-parse HEAD)"
+          # Which allocator is inside: a message of each, counted in the binary.
+          for b in fast mi; do
+            echo "P687BIN $b $(sha256sum bin/$b.exe | cut -d' ' -f1) sefer=$(grep -ac 'large: consumed release failed' bin/$b.exe || true) mimalloc=$(grep -ac 'mimalloc: warning: ' bin/$b.exe || true)"
+          done
+          # Which one runs: mimalloc names its version and the purge delay in force.
+          identify() {
+            MIMALLOC_VERBOSE=1 "$1" large_dense 1 1 0 2>&1 >/dev/null | grep -aoE "^v[0-9]+[.][0-9]+[.][0-9]+|^option 'purge_delay': -?[0-9]+" | tr '\n' ' ' || true
+          }
+          echo "P687ID fast [$(identify bin/fast.exe)]"
+          echo "P687ID mi [$(identify bin/mi.exe)]"
+          echo "P687ID nopurge [$(MIMALLOC_PURGE_DELAY=-1 identify bin/mi.exe)]"
+          for rep in 1 2 3; do
+            for t in 0 4 8 12 16; do
+              for b in fast mi; do
+                echo "P687 $rep $t $b $(P678_THREAD=$t ./bin/$b.exe large_dense 4)"
+              done
+            done
+            echo "P687 $rep 0 nopurge $(P678_THREAD=0 MIMALLOC_PURGE_DELAY=-1 ./bin/mi.exe large_dense 4)"
+          done

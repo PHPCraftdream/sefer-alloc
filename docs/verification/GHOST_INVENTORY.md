@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-944 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 119 files of `src/**` and
+958 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 120 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/944 |
-| cache | 18 | 18/944 |
-| counter | 342 | 342/944 |
-| ghost | 24 | 24/944 |
-| id | 8 | 8/944 |
-| kani | 1 | 1/944 |
-| lock-local | 40 | 40/944 |
-| non-atomic | 3 | 3/944 |
-| protocol | 254 | 254/944 |
-| test-hook | 234 | 234/944 |
-| twin | 7 | 7/944 |
-| **claimed** | **944** | 944/944 |
-| unclaimed | 0 | 0/944 |
-| claimed twice | 0 | 0/944 |
+| S | 13 | 13/958 |
+| cache | 18 | 18/958 |
+| counter | 348 | 348/958 |
+| ghost | 24 | 24/958 |
+| id | 8 | 8/958 |
+| kani | 1 | 1/958 |
+| lock-local | 40 | 40/958 |
+| non-atomic | 3 | 3/958 |
+| protocol | 254 | 254/958 |
+| test-hook | 242 | 242/958 |
+| twin | 7 | 7/958 |
+| **claimed** | **958** | 958/958 |
+| unclaimed | 0 | 0/958 |
+| claimed twice | 0 | 0/958 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -204,6 +204,7 @@ Prod: `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs`, `
 
 - I1 every published offset is cut exactly once
 - I2 publish is fetch_or SeqCst (P23 I2) after the class store Release; cut is swap AcqRel
+- I3 the owner skips and counts each detached zero-class bit without reclaim credit; remaining bits continue, and a nonzero out-of-range class is fatal
 - loom: `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`
 
 Decision: **ghost** — G6a: ghost events sidecar/published (publish) and sidecar/cut-bits (next_cut), checked by a per-word ledger in the actual-source loom test (every publication cut exactly once); R1 on the publish fetch_or, the issue store and the three cut swaps; R6 keeps both events. The text pin r11_ph5b_c5 is removed (its R5b-13/R5b-14 mutants turn sidecar/publish-acqrel and sidecar/cut-acqrel red). Retiring the shadow loom_sidecar_bitmap.rs moves to G6c with the P8 translation (R0-21 still cites it). G6c: the shadow loom_sidecar_bitmap.rs is retired; its negative control (a class published after the terminal bit) is the real-code mutant of sidecar/publish-requires-issue, red under loom_sidecar_bitmap_actual.
@@ -475,7 +476,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P19/fallback` | protocol | P19 | 11 | fallback init + lock |
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 203 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 211 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 20 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 5 | resolved function pointer or process-lifetime off switch (windows-64k-pages); Relaxed: idempotent, publishes no data |
@@ -483,7 +484,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 4 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 260 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 266 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

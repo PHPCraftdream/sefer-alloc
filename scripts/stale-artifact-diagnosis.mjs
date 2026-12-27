@@ -1,7 +1,7 @@
 // Output sniffer for STALE CROSS-CHECKOUT CARGO ARTIFACTS (task #1073).
 //
 // The trap this recognizes: this machine sets a user-global CARGO_TARGET_DIR
-// (D:\dev\rust\.cargo-target, HKCU user env var), so EVERY git worktree of
+// (a shared CARGO_TARGET_DIR, HKCU user env var), so EVERY git worktree of
 // this repo shares ONE cargo artifact cache. Tests read repo files through
 // `Path::new(env!("CARGO_MANIFEST_DIR"))`, and rustc bakes that path INTO the
 // test binary at compile time — so a binary compiled in worktree A can be

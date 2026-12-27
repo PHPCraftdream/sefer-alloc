@@ -252,4 +252,14 @@ impl AllocCore {
     ) -> crate::alloc_core::dense_large_gate_stats::DenseLargeGateStats {
         self.dense_gate.stats()
     }
+
+    /// #674 BENCH-ONLY: this heap's `ingress_keep` per-heap non-atomic
+    /// slow-path diagnostic counter; see the field docs in `alloc_core_impl.rs`.
+    /// Reads 0 without the gate pair.
+    #[doc(hidden)]
+    #[cfg(all(feature = "bench-internals", feature = "internals"))]
+    #[must_use]
+    pub fn dbg_ingress_keep_passes(&self) -> u64 {
+        self.diag_ingress_keep
+    }
 }

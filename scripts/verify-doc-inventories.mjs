@@ -116,8 +116,51 @@ export function verificationInventoryMatchesDocs(root = defaultRoot) {
   }
 }
 
+function manifestDeniesUnsafe(text) {
+  let rustLints = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.split('#', 1)[0].trim();
+    if (line.startsWith('[')) rustLints = line === '[lints.rust]';
+    if (rustLints && /^unsafe_code\s*=\s*(["'])deny\1$/.test(line)) return true;
+  }
+  return false;
+}
+
+// Crates whose root lifts `unsafe_code` on purpose; any other crate-wide allow is an error.
+const WHOLE_CRATE_SEAMS = new Set([
+  'crates/bench/malloc-bench-rs/src/lib.rs',
+  'crates/platform/aligned-vmem/src/lib.rs',
+  'crates/platform/numa-shim/src/lib.rs',
+  'crates/platform/proc-memstat/src/lib.rs',
+  'crates/primitives/once-ptr-cell/src/lib.rs',
+  'crates/verify/globalalloc-model/src/lib.rs',
+]);
+
+function checkModuleSeams(root, modules, wholeCrateSeams) {
+  const checked = new Set();
+  for (const path of modules.keys()) {
+    const match = /^((?:crates\/.+?\/)?)src\/(.+\.rs)$/.exec(path);
+    if (!match) continue;
+    // A whole-crate seam exempts only the crate root itself, never its children.
+    if (match[2] === 'lib.rs') {
+      assert.ok(wholeCrateSeams.has(path), `${path}: crate-wide allow is not an approved whole-crate seam`);
+      continue;
+    }
+    const crate = match[1];
+    if (checked.has(crate)) continue;
+    checked.add(crate);
+    const lib = `${crate}src/lib.rs`;
+    const manifest = `${crate}Cargo.toml`;
+    // Column 0 only: an indented inner attribute belongs to an inline module.
+    const denied = /^#!\[deny\(unsafe_code\)\]/m.test(read(root, lib)) ||
+      (existsSync(rootPath(root, manifest)) && manifestDeniesUnsafe(read(root, manifest)));
+    assert.ok(denied && !modules.has(lib),
+      `${path}: module allow requires #![deny(unsafe_code)] in ${lib} or unsafe_code = "deny" in ${manifest} [lints.rust], without a crate-wide allow`);
+  }
+}
+
 /** Compare README's file-by-file allow inventory to the canonical scan. */
-export function readmeUnsafeInventoryMatchesReality(root = defaultRoot) {
+export function readmeUnsafeInventoryMatchesReality(root = defaultRoot, wholeCrateSeams = WHOLE_CRATE_SEAMS) {
   const files = [...inventoryFiles(rootPath(root, 'src')), ...inventoryFiles(rootPath(root, 'crates'))];
   assert.ok(files.length > 0, 'no source files found under src/ or crates/');
   const tiers = [new Map(), new Map()];
@@ -130,6 +173,7 @@ export function readmeUnsafeInventoryMatchesReality(root = defaultRoot) {
       tier.set(path, (tier.get(path) ?? 0) + 1);
     }
   }
+  checkModuleSeams(root, tiers[0], wholeCrateSeams);
   const inventory = read(root, 'README.md').replaceAll('\r\n', '\n').split('### Where `unsafe` lives (the complete list)')[1]?.split(/\n#{1,3} /)[0];
   assert.ok(inventory, 'README unsafe inventory section missing');
   const tables = [...inventory.matchAll(/^#### Tier ([12]) — [^\n]*\n+((?:\|[^\n]*(?:\n|$))+)/gm)];

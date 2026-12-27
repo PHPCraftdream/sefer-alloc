@@ -187,13 +187,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
    > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
 
-174. **[A] `large_dense` in several threads: `production-fast` loses its lead over mimalloc.** (Filed 2026-12-24, P675, task #632.)
+660. **[A] Idle worker memory: `production-fast` RSS stays high after free.** (Filed 2026-12-26, P675, task #660.)
 
    > **Current state**
-   > - **Status:** OPEN — cause not proven; the `peak-retention` budget is ruled out (P680 withdraws P678 on this point).
-   > - **Current number-or-verdict:** 4 threads of 256 MiB against mimalloc: Windows 1.066 to 1.152, Linux 1.065 to 1.088 in three series; with one thread 0.73 to 0.78 and 0.94 to 0.98. On Windows 73 page faults per replacement against 33.
-   > - **Next trigger:** a design for handing freed Large spans from one heap to another (hypothesis: that is where mimalloc saves its faults), judged by the fault count first; or a request for this load.
-   > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P678_LARGE_DENSE_THREADS.md`, `docs/perf/P680_RETENTION_BUDGET.md`.
+   > - **Status:** OPEN — cause not attributed; candidate owner trim preregistered, not run.
+   > - **Current number-or-verdict:** Linux 16 workers after free and five seconds later: 3784 MiB on each host for `production-fast` vs 2908–3088 for mimalloc; split unknown.
+   > - **Next trigger:** run the preregistered owner-trim experiment (voluntary release of up to 64 MiB of whole free units per worker before parking, per `docs/perf/P660_IDLE_RETENTION.md`); acceptance per its paired-median criteria.
+   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
@@ -2777,13 +2777,29 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md`
     §2, revision `743b27a`.)
 
-    - **Status:** OPEN — reading-level observations only, no harness built,
-      no number measured for any of the four. Checked against this index
-      first (per the report's own §2 preamble): P1/P2/P3 have zero prior
-      mentions here; P4 is adjacent to items 48/53 (the Unix over-reserve
-      slack) but a different axis (mapping protection, not VA/pool cost).
-    - **Current-number-or-verdict:** all four unmeasured; no verdict yet.
-    - **Next trigger:** reopen on: a complaint about Windows reserve cost. (Moved to [L] on 2026-12-23, task #587: unmeasured ideas; the largest was declined at 4.3-4.8 % avoidable cost (F11, `f6c3a61e`).)
+    - **Status:** OPEN — Linux preregistered census (P3/P4) NOT yet run: the
+      measurement plan exists (`docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`,
+      2026-12-26) but no census process has executed; P3/P4 stay open pending it,
+      specifically the follow-up review of protection and release semantics.
+      P1/P2 (Windows) remain unmeasured with their own separate trigger below.
+      Checked against this index first (per the report's own §2 preamble):
+      P1/P2/P3 have zero prior mentions here; P4 is adjacent to items 48/53
+      (the Unix over-reserve slack) but a different axis (mapping protection,
+      not VA/pool cost).
+    - **Current-number-or-verdict:** no verdict for any of the four. P3/P4:
+      census preregistered but not run — no number exists. P1/P2: unmeasured,
+      no number exists.
+    - **Next trigger:** two separate triggers. (a) Linux P3/P4: run the
+      preregistered census per the P679 plan (its own completion and
+      consistency criteria), then the separate review of protection and
+      release semantics; no policy change may be inferred from the census
+      alone. (b) Windows P1/P2: reopen on a complaint about Windows reserve
+      cost. (Moved to [L] on 2026-12-23, task #587: unmeasured ideas; the
+      largest was declined at 4.3-4.8 % avoidable cost (F11, `f6c3a61e`).)
+    - **Evidence:** `docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`
+      (preregistered plan, not run);
+      `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md` §2
+      (P1–P4 source observations).
     - **Trigger before the move:** a `bench-internals` path-activation harness for
       whichever candidate is picked up first, per this file's own rule
       (CLAUDE.md's R30-8 entry-point/path-activation-oracle convention) —
@@ -2813,35 +2829,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
       filed. Small expected value, not on a hot path (huge reservations are
       large upfront segments) — a while-you-are-in-there item, not a round
       of its own.
-    - **P3 — Linux: no `MAP_NORESERVE` on the ordinary (non-huge) over-reserve,
-      so strict-overcommit hosts (`vm.overcommit_memory=2`, common in
-      hardened containers) are charged for slack the crate's own design
-      guarantees is never touched.** `libc_mmap` (`src/os/unix.rs:1033`)
-      passes no `MAP_NORESERVE`; the hugetlb half of this is already
-      documented (task #1069's comment, `reserve_aligned_huge`'s rustdoc) —
-      the ordinary half is not. **Flagged as a question, not a
-      recommendation**: `MAP_NORESERVE` moves the failure point from `mmap`
-      (a clean `None`/`Err`) to first touch (SIGSEGV/OOM-killer) — a
-      materially worse failure mode for an allocator, needing its own owner
-      decision. A narrower variant (`MAP_NORESERVE` only on the slack via a
-      second mapping) reintroduces the head/tail split task #842
-      deliberately removed for soundness, so it is not obviously better
-      either.
-    - **P4 — Unix: the over-reserve slack is mapped `PROT_READ|PROT_WRITE`,
-      so an out-of-bounds write into it silently succeeds where Windows
-      faults.** Not a safety defect (the slack is inside the crate's own
-      reservation, released with it) — a debuggability/platform-parity
-      asymmetry: Windows's two-call path commits only `[base, base+size)`,
-      so an off-by-one write past `as_ptr() + len()` raises
-      `STATUS_ACCESS_VIOLATION` immediately; the identical Unix write lands
-      in mapped, writable slack and succeeds silently, up to `align` bytes
-      past the usable span — the same platform-divergence shape the README
-      already documents for decommit (README line 191). Closing it needs
-      `mprotect(PROT_NONE)` on head and tail (extra syscalls on the reserve
-      path, partially reversing task #842's one-`munmap` design). Most
-      likely disposition per the report: a sentence in
-      `Reservation::as_ptr`'s validity section, not a code change — not
-      actioned by this filing task, left for whoever picks up P4.
+    - **P3 — Linux strict overcommit (task #679, 2026-12-26).** Mode 2 ignores `MAP_NORESERVE`. The ordinary private writable mapping counts against commit in full, including alignment slack. Advice does not change this. Track together with P4; see the [measurement plan](P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md).
+    - **P4 — Unix alignment slack (task #679, 2026-12-26).** Only the usable span is valid, regardless of slack permissions. Reserving `PROT_NONE` first and enabling writes only on usable pages could avoid the initial slack charge on Linux, but retains the address footprint and introduces protection boundaries. Keep open pending the P3 census and separate review of protection and release semantics.
 59. **[L] `numa-shim` Sol-codex publication-audit perf candidates (P1-P5) —
     filed, none measured; the source report explicitly ran no tests or
     benchmarks, so every one of these is an unmeasured candidate only, never
@@ -3262,6 +3251,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
+- **Item 179 (task #661) — two huge-page deciders: CLOSED 2026-12-26:** `DenseLargeGate` stays the only automatic path in `production-fast`, `LargeThpMode::Auto` stays an explicit opt-in. The preregistered head-to-head is not run: its rule needs `large_dense` ≤ 0.85, `Auto` has no dense gain (P358) and turns the gate and the regions off. `docs/perf/P661_PREREG.md`.
 - **Item 146 (tasks #590, #634) — `wild` and the other G1 workloads behind mimalloc on Windows: CLOSED 2026-12-25:** `production-fast` is within 1.10 of mimalloc in every measured processor class (EPYC 7763 1.0454 [1.0402; 1.0506]); `production` stays behind in `wild`. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A146 — closed 2026-12-25 (task #590)".
 - **P691 (task #638) — more instructions in the two 256 KiB cells of the iai gate: NOT FIXED 2026-12-25:** the rise is the segment lookup of the `bench-internals` build, not the path a user runs; never had a card. `docs/perf/P691_IR_256K.md`.
 - **Items 5 and 11 (task #636) — R10-4 run-origin oracle and R11-3 joint sweep: CLOSED 2026-12-25:** both waited only for `medium-classes-wide`, which was removed. Full cards: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "Items 5 and 11 — closed 2026-12-25 (task #636)".

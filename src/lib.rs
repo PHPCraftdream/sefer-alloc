@@ -187,6 +187,7 @@
     forbid(unsafe_code)
 )]
 #![deny(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 // The single-threaded core (`Region<T>` / `Handle<T>`) needs only `alloc` and
 // builds under `no_std`. Disable the default `std` feature to drop `SyncRegion`
 // and the concurrent/byte tiers and get the bare `no_std` + `alloc` core.

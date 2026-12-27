@@ -15,6 +15,8 @@
 //! Feature names mirror the root crate one-for-one; the root forwards every
 //! feature that gates moved code (see the root `Cargo.toml`).
 
+#![deny(unsafe_code)]
+
 /// Read the process-wide allocator-lock giveup count in benchmark builds.
 #[cfg(feature = "bench-internals")]
 pub mod dbg_exit_lock_giveups;

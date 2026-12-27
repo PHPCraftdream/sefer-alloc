@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // B4 state byte — CI receipts table (iai A/B + mt-bench ratios) for
 // docs/perf/B4_STATE_BYTE.md §12. Reads only committed raw files; no cargo.
-// Usage: node scripts/b4_state_byte_ci_table.mjs [--csv]
+// Usage: node scripts/archive/b4_state_byte_ci_table.mjs [--csv]
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 

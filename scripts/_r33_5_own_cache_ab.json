@@ -3,11 +3,11 @@
   "metric": "churn_elapsed_ns",
   "arms": {
     "before": {
-      "command": "D:/dev/rust/.cargo-target/r33_5_bin/before.exe",
+      "command": "target/r33_5_bin/before.exe",
       "args": []
     },
     "after": {
-      "command": "D:/dev/rust/.cargo-target/r33_5_bin/after.exe",
+      "command": "target/r33_5_bin/after.exe",
       "args": []
     }
   },

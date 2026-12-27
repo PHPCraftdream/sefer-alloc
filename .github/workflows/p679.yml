@@ -1,0 +1,97 @@
+# P679 — Linux VMA map-count census (task #679). Manual slot workflow:
+# workflow_dispatch + push to p679-* only; always-on CI is untouched.
+name: p679-vma-mapcount-census
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    branches: ['p679-*']
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    env:
+      ROOT: p679-census
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: host environment (preregistered metadata axes)
+        run: |
+          set -euo pipefail
+          uname -a
+          getconf PAGESIZE
+          echo "revision ${GITHUB_SHA}"
+          echo "kernel $(uname -r)"
+          echo "max_map_count $(cat /proc/sys/vm/max_map_count)"
+          echo "overcommit $(cat /proc/sys/vm/overcommit_memory)"
+          echo "commit_headroom $(grep -i commit /proc/meminfo || true)"
+          echo "rlimit_as $(ulimit -v)"
+          cat /sys/kernel/mm/transparent_hugepage/enabled || true
+          cat /sys/kernel/mm/transparent_hugepage/defrag || true
+      - name: build census example
+        run: |
+          set -euo pipefail
+          cargo rustc --locked --release --features "production internals bench-internals" \
+            --example p679_census \
+            -- -C link-arg=-Wl,--wrap=mmap -C link-arg=-Wl,--wrap=madvise
+      - name: run census (45 processes)
+        run: |
+          set -uo pipefail
+          REV="${GITHUB_SHA}"
+          BIN=./target/release/examples/p679_census
+          for pop in small large1 large16; do
+            for n in 16 64 256; do
+              for rep in 1 2 3 4 5; do
+                out="$ROOT/$pop-$n-$rep"
+                mkdir -p "$out"
+                echo "P679 $pop $n $rep $REV $out"
+                "$BIN" "$pop" "$n" "$rep" "$REV" "$out" \
+                  || echo "P679 $out FAILED (continuing; recorded as incomplete evidence)"
+              done
+            done
+          done
+      - name: verify judge smoke records (one Small and two Large samples)
+        run: |
+          set -euo pipefail
+          # The first real samples double as smoke evidence; never rerun or rewrite them.
+          for smoke in "$ROOT/small-16-1" "$ROOT/large1-16-1" "$ROOT/large16-16-1"; do
+            if ! awk -F '\t' '
+              $1 == "status" { statuses++; ok += ($0 == "status\tok") }
+              $1 == "target" { targets++; ordinary += (NF == 10 && $6 == "1") }
+              END { exit !(statuses == 1 && ok == 1 && targets == 16 && ordinary == 16) }
+            ' "$smoke/record.tsv"; then
+              echo "::error::P679 $smoke must record status ok and exactly 16 ordinary targets"
+              exit 1
+            fi
+            for snapshot in baseline.maps baseline.smaps live.maps live.smaps; do
+              if [[ ! -s "$smoke/$snapshot" ]]; then
+                echo "::error::P679 $smoke/$snapshot is missing or empty"
+                exit 1
+              fi
+            done
+          done
+      - name: derive report and summary
+        if: always()
+        run: |
+          set -euo pipefail
+          node scripts/p679_census.mjs "$ROOT"
+      - name: upload raw census trees
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: p679-census-raw
+          path: p679-census
+          if-no-files-found: warn
+      - name: upload derived report and summary
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: p679-census-derived
+          path: |
+            p679-census/report.md
+            p679-census/summary.csv
+          if-no-files-found: warn

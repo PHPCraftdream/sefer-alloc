@@ -85,7 +85,7 @@ docs/perf/_raw_b4_state_byte_*.log (база A = снапшот 897463e6, дер
 
 ### Точная потеря ёмкости (F13)
 
-`node scripts/b4_state_byte_capacity.mjs` enumerates actual class tables for default,
+`node scripts/archive/b4_state_byte_capacity.mjs` enumerates actual class tables for default,
 `medium-classes`, and `medium-classes-wide`. Counts include only complete blocks:
 `first = align_up(meta_end, size)` and `floor((SEGMENT-first)/size)` when
 `first+size <= SEGMENT`; overrunning extents are excluded. Metadata ends are
@@ -416,7 +416,7 @@ catcher-теста): cross-heap free magazine-резидентного блок�
 
 ### F13 — честная таблица потери ёмкости по классам
 - **Суть:** «единые −4.7 %» заменены таблицей по классам (§1,
-  `scripts/b4_state_byte_capacity.mjs`: точные strides для 49/55/58 классов,
+  `scripts/archive/b4_state_byte_capacity.mjs`: точные strides для 49/55/58 классов,
   включая base / pre-F6 / post-F6; процент потери зависит от класса и
   строится по абсолютному выравниванию, не по payload/class.
 - **Identity перед замерами:** `git diff d965255a | sha256sum =
@@ -513,7 +513,7 @@ larson 283; mstress 384; thrash64 22/91, cycles 22.0/100.2).
 
 ## 12. CI-квитанции (iai A/B и mt-bench)
 
-Таблицы ниже выведены `node scripts/b4_state_byte_ci_table.mjs` из
+Таблицы ниже выведены `node scripts/archive/b4_state_byte_ci_table.mjs` из
 закоммиченных сырых файлов: `docs/perf/_raw_b4_state_byte_iai_ab.csv` и
 `_raw_b4_state_byte_iai_ab_verdict.log` (r20 gate-run 39422462237,
 `scripts/r20_r6_ab_iai_run.mjs`), `docs/perf/_raw_b4_state_byte_mt_base.log`

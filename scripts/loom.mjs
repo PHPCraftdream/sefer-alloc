@@ -61,7 +61,9 @@ const FEATURES = {
   loom_class_tile_issue_actual: 'alloc-core,alloc-xthread,internals,misuse-checks,tagged-index-stack/loom',
   // Run words against the publish gate, hence `misuse-checks` (CI `loom-misc`).
   loom_class_run_records: 'alloc-core,alloc-xthread,class-run-records,misuse-checks,tagged-index-stack/loom',
-  loom_terminal_large: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
+  // N5 (audit 648): alloc-decommit compiles in the begin/finish_large_reuse
+  // helpers the model's reuse scenario needs; without it they are cfg'd out.
+  loom_terminal_large: 'alloc-core,alloc-xthread,alloc-decommit,tagged-index-stack/loom',
   // J13b thp models: no included production file is feature-gated (the
   // `#[path]` includes bypass mod.rs gating), so the tests themselves need
   // only cfg(loom) + tagged-index-stack/loom — but `thp_advice.rs` names
@@ -73,7 +75,9 @@ const FEATURES = {
   loom_thp_learning_cell: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_thp_cadence_cell: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_thp_policy_bank: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
-  loom_fallback_actual: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
+  // N5: fallback.rs has 13 alloc-decommit + 4 small-lane-batch conditions
+  // (incl. in-place heap build); the row previously compiled all of them out.
+  loom_fallback_actual: 'alloc-core,alloc-xthread,alloc-decommit,small-lane-batch,tagged-index-stack/loom',
   loom_b4_scan_skip_empty_publish: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_terminal_owner_drain: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
   loom_g1_ingress_exact: 'alloc-core,alloc-xthread,tagged-index-stack/loom',
@@ -88,7 +92,8 @@ const FEATURES = {
   loom_r11_ph4a_heap_lease: 'alloc-global,alloc-xthread,internals,tagged-index-stack/loom',
   loom_depot_recycle_handoff: 'alloc-global,alloc-xthread,internals,tagged-index-stack/loom',
   loom_r11_ph4b_publish_recycle_drain: 'alloc-global,alloc-xthread,internals,tagged-index-stack/loom',
-  loom_nl3_remote_reclaim: 'alloc-global,alloc-xthread,tagged-index-stack/loom',
+  // internals added for parity with loom_nl3_owner_teardown (same harness family).
+  loom_nl3_remote_reclaim: 'alloc-global,alloc-xthread,internals,tagged-index-stack/loom',
   loom_nl3_owner_teardown: 'alloc-global,alloc-xthread,internals,tagged-index-stack/loom',
   loom_sharded: `${CRATE_PREFIX}sefer-concurrent`,
   loom_epoch: `${CRATE_PREFIX}sefer-concurrent`,
@@ -97,11 +102,28 @@ const FEATURES = {
 
 const ALL = Object.keys(FEATURES);
 
-const tests = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
+// N5 (audit 648): each of these baseline models ALSO runs a second time on
+// the production class-run-records run-word encoding — the SAME test target
+// re-entered under a different feature set, so no sibling test file exists or
+// is needed. The baseline rows keep their own feature sets. Selecting a
+// target by name (default sweep or argv) always runs both passes.
+const CLASS_RUN_SECOND_RUN_FEATURES =
+  'alloc-global,alloc-xthread,internals,class-run-records,tagged-index-stack/loom';
+const CLASS_RUN_SECOND_RUN_TARGETS = new Set([
+  'loom_nl3_remote_reclaim',
+  'loom_nl3_owner_teardown',
+  'loom_b4_scan_skip_empty_publish',
+]);
+
+// Dedup named selections so a twice-named target runs once per pass.
+const tests = [...new Set(process.argv.slice(2).length ? process.argv.slice(2) : ALL)];
 
 // Group tests that share a feature set into one cargo invocation (fewer
-// rebuilds), preserving each test's correct gate.
+// rebuilds), preserving each test's correct gate. A second-run target is
+// re-entered under its own feature key, so the two passes become two cargo
+// invocations and neither pass is dropped or duplicated.
 const byFeature = new Map();
+const secondRuns = [];
 for (const t of tests) {
   // Use membership, not truthiness: an empty feature set is valid.
   if (!Object.prototype.hasOwnProperty.call(FEATURES, t)) {
@@ -111,9 +133,18 @@ for (const t of tests) {
   const f = FEATURES[t];
   if (!byFeature.has(f)) byFeature.set(f, []);
   byFeature.get(f).push(t);
+  if (CLASS_RUN_SECOND_RUN_TARGETS.has(t)) secondRuns.push(t);
+}
+if (secondRuns.length) {
+  if (!byFeature.has(CLASS_RUN_SECOND_RUN_FEATURES)) {
+    byFeature.set(CLASS_RUN_SECOND_RUN_FEATURES, []);
+  }
+  byFeature.get(CLASS_RUN_SECOND_RUN_FEATURES).push(...secondRuns);
 }
 
-console.log(`[loom] tests: ${tests.join(', ')}\n`);
+console.log(
+  `[loom] tests: ${tests.join(', ')}${secondRuns.length ? ` (+ class-run-records second runs of: ${secondRuns.join(', ')})` : ''}\n`,
+);
 
 // Reject an empty selected group before launching Cargo.
 for (const [features, group] of byFeature) {

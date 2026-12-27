@@ -48,10 +48,16 @@ JUDGE_ARM = {'base': 'sefer_default', 'base_again': 'sefer_default',
              'head': 'sefer_default', 'mi': 'mi'}
 BUILDS = ('A', 'B')
 ROUNDS, PER_ROUND = 12, 8                   # link orders; launches per arm
+# O-8 fix (task #659): workload seeds (not linker seeds). Each arm sees every
+# seed equally often in every round, so a (round, seed) cell pairs the arms on
+# identical work. The number of seeds must divide PER_ROUND.
+DEFAULT_SEEDS = (1, 3, 5, 7, 9, 11, 13, 15)  # odd: distinct under Rng(seed | 1)
+SEED_CONTROL_WINDOW = (0.985, 1.015)        # per-seed anchor gate, inclusive
 PAIRS = (('head', 'base'), ('head', 'mi'), ('base', 'mi'), ('base_again', 'base'))
 SCENARIOS = tuple(T.SCENARIOS)
 ALLOWED_SCENARIOS = SCENARIOS + ('large_dense', 'vecgrow', 'realloc_x2_cold',
-                                 'realloc_x2_warm')
+                                 'realloc_x2_warm', 'realloc_x1p25',
+                                 'large_handoff')  # task #670: opt-in only
 KEEP = ('checksum', 'end_rss', 'ns_per_op', 'ops', 'peak_rss', 'scale',
         'scenario', 'seed', 'smaps_errors', 'user_ms', 'kernel_ms', 'faults',
         'anon_huge_peak', 'anon_huge_end')
@@ -93,6 +99,69 @@ def check_scenarios(text):
     return [s for s in ALLOWED_SCENARIOS if s in names]
 
 
+def _no_seed_fold_collision(values):
+    """The judge folds its seed through `Rng(seed | 1)`
+    (examples/g1_wild_judge/enabled.rs:277), so two seeds with the same
+    s | 1 are the SAME workload: reject them."""
+    seen = {}
+    for s in values:
+        if s | 1 in seen:
+            raise Invalid('seeds %r: %d and %d collide under seed | 1'
+                          % (values, seen[s | 1], s))
+        seen[s | 1] = s
+    return values
+
+
+def check_seeds(text):
+    """Workload seeds: distinct positive integers written without leading
+    zeros, at most PER_ROUND of them, their count must divide PER_ROUND
+    (equal representation), and no two may collide under seed | 1; sorted."""
+    parts = [p for p in re.split(r'[ ,]+', (text or '').strip()) if p] \
+        or list(map(str, DEFAULT_SEEDS))
+    if [p for p in parts if not re.fullmatch(r'[1-9][0-9]{0,5}', p)] \
+            or len(set(parts)) != len(parts) \
+            or PER_ROUND % len(parts):
+        raise Invalid('seeds %r: distinct positive integers without leading '
+                      'zeros, at most %d, and the count must divide %d'
+                      % (text, PER_ROUND, PER_ROUND))
+    return _no_seed_fold_collision(sorted(int(p) for p in parts))
+
+
+def seed_schedule(seeds, rd, occ):
+    """The workload seed of the `occ`-th launch (1..PER_ROUND) of one arm in
+    round `rd`: the seeds in equal contiguous blocks over that arm's launch
+    sequence, the block order rotated by round, so every arm and every round
+    carries each seed equally often. `occ` is the occurrence index of the arm
+    within order_for_round(rd) — never the global launch position."""
+    return seeds[((occ - 1) * len(seeds) // PER_ROUND + rd - 1) % len(seeds)]
+
+
+def arm_occurrence(rd):
+    """The 1-based occurrence index of each position of the round order: the
+    launch at position pos is the `arm_occurrence(rd)[pos - 1]`-th launch of
+    its arm within the round."""
+    seen, out = {}, []
+    for arm in order_for_round(rd):
+        seen[arm] = seen.get(arm, 0) + 1
+        out.append(seen[arm])
+    return out
+
+
+def spec_seeds(seeds):
+    """The canonical spec.json form of the seeds: a strict JSON list of
+    integers — booleans are not integers here — distinct, positive, ascending,
+    each in 1..999999, whose count divides PER_ROUND, with no two colliding
+    under seed | 1."""
+    if type(seeds) is not list or not seeds \
+            or any(type(s) is not int or type(s) is bool for s in seeds) \
+            or any(not 1 <= s <= 999999 for s in seeds) \
+            or seeds != sorted(set(seeds)) or PER_ROUND % len(seeds):
+        raise Invalid('spec seeds %r: a strict ascending list of distinct '
+                      'integers 1..999999 whose count divides %d'
+                      % (seeds, PER_ROUND))
+    return _no_seed_fold_collision(seeds)
+
+
 def check_note(note):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._,:#()/+=-]{0,99}', note or '') \
             or note != note.strip():
@@ -132,11 +201,13 @@ def plan(env, cwd):
     if not runner:
         raise Invalid('os must be linux or windows')
     check_note(env.get('IN_NOTE', ''))
+    seeds = check_seeds(env.get('IN_SEEDS', ''))
     return {'base_sha': base_sha, 'head_sha': head_sha,
             'same': 'true' if base_sha == head_sha else 'false',
             'base_features': check_features(env.get('IN_BASE_FEATURES', '')),
             'head_features': check_features(env.get('IN_HEAD_FEATURES', '')),
             'scenarios': ' '.join(check_scenarios(env.get('IN_SCENARIOS', ''))),
+            'seeds': ' '.join(map(str, seeds)),
             'hosts': json.dumps(list(range(1, int(hosts) + 1))),
             'runner': runner}
 
@@ -181,6 +252,8 @@ def identity(env, base, head, out):
             'base_features': check_features(env['BASE_FEATURES']),
             'head_features': check_features(env['HEAD_FEATURES']),
             'scenarios': check_scenarios(env['SCENARIOS'])}
+    if env.get('SEEDS'):
+        spec['seeds'] = check_seeds(env['SEEDS'])
     for side, tag, d in (('base', 'a', base), ('head', 'b', head)):
         if _git(d, 'status', '--porcelain'):
             raise Invalid('dirty %s checkout' % side)
@@ -237,16 +310,21 @@ def run(bin_dir, out):
                 raise Invalid('warm-up %s%d exit %d: %s'
                               % (b, rd, status, err[-2000:]))
     rows = grid(spec['scenarios'])
+    seeds = spec.get('seeds')
     write(out / 'order.txt', ''.join('%s\t%d\t%d\t%s\n' % r for r in rows))
+    occ = {}
     with open(out / 'launches.jsonl', 'w', encoding='utf-8', newline='\n') as f:
         for scenario, rd, pos, arm in rows:
+            seed = seed_schedule(seeds, rd, occ.setdefault(
+                rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
             label = binary_label(arm, rd)
             status, stdout, err, c = launch(
                 [str(bin_dir / (label + suffix)), scenario, JUDGE_ARM[arm],
-                 '1', '1'])
+                 str(seed), '1'])
             if status:
-                raise Invalid('%s r%d p%d %s exit %d: %s'
-                              % (scenario, rd, pos, arm, status, err[-2000:]))
+                raise Invalid('%s r%d p%d %s seed %s exit %d: %s'
+                              % (scenario, rd, pos, arm, seed, status,
+                                 err[-2000:]))
             f.write(json.dumps(dict(
                 c or {}, scenario=scenario, round=rd, position=pos, arm=arm,
                 binary=label, stdout=stdout.decode('utf-8'))) + '\n')
@@ -267,19 +345,23 @@ def diag(out, build, binary):
     out = pathlib.Path(out)
     spec = json.loads((out / 'spec.json').read_text(encoding='utf-8'))
     with open(out / 'diag.jsonl', 'a', encoding='utf-8', newline='\n') as f:
+        seeds = spec.get('seeds') or [1]
         for s in spec['scenarios']:
-            row = {'build': build, 'scenario': s, 'record': None}
-            if binary:
-                status, stdout, err, _c = launch(
-                    [str(binary), s, 'sefer_default', '1', '1'])
-                if status:
-                    row['error'] = 'exit %d: %s' % (
-                        status, err[-300:].decode('utf-8', 'replace'))
+            for seed in seeds:
+                row = {'build': build, 'scenario': s, 'record': None}
+                if seeds != [1] or spec.get('seeds'):
+                    row['seed'] = seed
+                if binary:
+                    status, stdout, err, _c = launch(
+                        [str(binary), s, 'sefer_default', str(seed), '1'])
+                    if status:
+                        row['error'] = 'exit %d: %s' % (
+                            status, err[-300:].decode('utf-8', 'replace'))
+                    else:
+                        row['record'] = _record(stdout.decode('utf-8'))
                 else:
-                    row['record'] = _record(stdout.decode('utf-8'))
-            else:
-                row['error'] = 'the diagnostic build failed'
-            f.write(json.dumps(row, sort_keys=True) + '\n')
+                    row['error'] = 'the diagnostic build failed'
+                f.write(json.dumps(row, sort_keys=True) + '\n')
 
 
 def collect_dir(d):
@@ -336,7 +418,7 @@ def check_layouts(d, windows):
                            'section names' % (r[0], r[1]))
 
 
-def load_rows(d, scenarios):
+def load_rows(d, scenarios, seeds=None):
     """The records of one job, checked against the grid and each other."""
     rows = [T.P608.strict_json(l) for l in
             (d / 'raw.jsonl').read_text(encoding='utf-8').splitlines()]
@@ -344,6 +426,7 @@ def load_rows(d, scenarios):
     if len(rows) != len(want):
         raise Void('expected %d records, got %d' % (len(want), len(rows)))
     work = {}
+    occ = {}
     for r, (scenario, rd, pos, arm) in zip(rows, want):
         where = '%s r%d p%d' % (scenario, rd, pos)
         if (r.get('scenario'), r.get('round'), r.get('position'), r.get('arm')) \
@@ -351,38 +434,78 @@ def load_rows(d, scenarios):
             raise Invalid('record out of order at ' + where)
         if r.get('binary') != binary_label(arm, rd):
             raise Void('%s ran binary %r' % (where, r.get('binary')))
-        if r.get('seed') != 1 or r.get('scale') != 1 or r.get('smaps_errors') != 0:
-            raise Invalid('seed, scale or smaps_errors at ' + where)
+        want_seed = seed_schedule(seeds, rd, occ.setdefault(
+            rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
+        if type(r.get('seed')) is not int or r.get('seed') != want_seed \
+                or r.get('checksum') is None or r.get('scale') != 1 \
+                or r.get('smaps_errors') != 0:
+            raise Invalid('seed, checksum, scale or smaps_errors at ' + where)
         for key, low in (('ns_per_op', 0), ('peak_rss', 0), ('ops', 0),
                          ('end_rss', -1)):
             if type(r.get(key)) not in (int, float) or not r[key] > low:
                 raise Invalid('%s is %r at %s' % (key, r.get(key), where))
-        work.setdefault(scenario, set()).add((r['ops'], r.get('checksum')))
-    for s, found in work.items():
+        work.setdefault((scenario, want_seed), set()).add(
+            (r['ops'], r.get('checksum')))
+    for (s, seed), found in work.items():
         if len(found) != 1:
-            raise Void('the arms did different work in %s (ops, checksum): %s'
-                       % (s, sorted(found)))
+            raise Void('the arms did different work in %s seed %s '
+                       '(ops, checksum): %s' % (s, seed, sorted(found)))
     return rows
 
 
-def reduce_rows(rows, scenarios):
-    """Per scenario: per-link-order ratios with a 95 % t interval, the anchor,
-    per-arm medians, slow launches and the memory rule head against base."""
+def reduce_rows(rows, scenarios, seeds=None):
+    """Per scenario: paired ratios with a 95 % t interval, the anchor, per-arm
+    medians, slow launches and the memory rule head against base.
+
+    With `seeds` (a spec that carries them), every (round, seed) cell counts
+    with equal weight: the cell ratio is the mean of the paired launches on the
+    identical workload. The published interval is over ROUNDS values — the
+    geometric mean of the within-round cell ratios of each round (one value
+    per round), not over the individual cells. Each seed also gets its own
+    interval over its ROUNDS cell ratios, and its own control gate: the
+    base_again/base point within SEED_CONTROL_WINDOW, inclusive; with seeds,
+    `anchor_ok` holds only when every seed's gate passes."""
     out = {}
     for s in scenarios:
         mine = {a: [r for r in rows if r['scenario'] == s and r['arm'] == a]
                 for a in ARMS}
+        cells = ([(rd, seed) for rd in range(1, ROUNDS + 1)
+                  for seed in (seeds or [1])]
+                 if seeds else [(rd, 1) for rd in range(1, ROUNDS + 1)])
+
+        def cell_ratio(num, den, cell):
+            rd, seed = cell
+            m = {a: statistics.mean(r['ns_per_op'] for r in mine[a]
+                                    if r['round'] == rd
+                                    and r.get('seed', 1) == seed)
+                 for a in (num, den)}
+            return m[num] / m[den]
+
         ratio = {}
+        per_seed = {}
         for num, den in PAIRS:
-            per_round = []
-            for rd in range(1, ROUNDS + 1):
-                m = {a: statistics.mean(r['ns_per_op'] for r in mine[a]
-                                        if r['round'] == rd) for a in (num, den)}
-                per_round.append(m[num] / m[den])
-            ratio['%s/%s' % (num, den)] = T.geom_ci(per_round)
-        x = {'ratio': ratio,
-             'anchor_ok': T.CONTROL_WINDOW[0] <= ratio['base_again/base'][0]
-             <= T.CONTROL_WINDOW[1], 'median': {}, 'slow': {}}
+            ratio['%s/%s' % (num, den)] = T.geom_ci(
+                [statistics.geometric_mean(cell_ratio(num, den, c)
+                                           for c in cells
+                                           if c[0] == rd)
+                 for rd in range(1, ROUNDS + 1)]
+                if seeds else [cell_ratio(num, den, (rd, 1))
+                               for rd in range(1, ROUNDS + 1)])
+            for seed in (seeds or [1]):
+                per_seed.setdefault(str(seed), {})['%s/%s' % (num, den)] = \
+                    T.geom_ci([cell_ratio(num, den, (rd, seed))
+                               for rd in range(1, ROUNDS + 1)])
+        if seeds:
+            seed_ok = {k: SEED_CONTROL_WINDOW[0] <= v['base_again/base'][0]
+                       <= SEED_CONTROL_WINDOW[1]
+                       for k, v in per_seed.items()}
+            anchor_ok = all(seed_ok.values())
+        else:
+            seed_ok, anchor_ok = None, \
+                T.CONTROL_WINDOW[0] <= ratio['base_again/base'][0] \
+                <= T.CONTROL_WINDOW[1]
+        x = {'ratio': ratio, 'per_seed': per_seed, 'seed_anchor_ok': seed_ok,
+             'anchor_ok': anchor_ok, 'median': {}, 'slow': {}}
         for a in ARMS:
             for key in MEDIANS:
                 v = [r[key] for r in mine[a] if type(r.get(key)) is int]
@@ -405,17 +528,26 @@ def load_job(d):
         if not (d / name).is_file():
             raise Invalid('missing run file: ' + name)
     spec = json.loads((d / 'spec.json').read_text(encoding='utf-8'))
+    seeds = spec.get('seeds')
+    if seeds is None and 'seeds' in spec:
+        raise Invalid('spec seeds: null is not a seed list; omit the key')
+    if seeds is not None:
+        seeds = spec_seeds(seeds)
     check_layouts(d, spec['os'] == 'windows')
-    rows = load_rows(d, spec['scenarios'])
-    return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios']),
-            'work': {s: next((r['ops'], r['checksum']) for r in rows
-                             if r['scenario'] == s) for s in spec['scenarios']},
+    rows = load_rows(d, spec['scenarios'], seeds)
+    return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios'], seeds),
+            'work': {s: {seed: next(((r['ops'], r['checksum'])
+                                     for r in rows if r['scenario'] == s
+                                     and r.get('seed', 1) == seed), None)
+                         for seed in (seeds or [1])}
+                     for s in spec['scenarios']},
             'diag': [T.P608.strict_json(l) for l in
                      (d / 'diag.jsonl').read_text(encoding='utf-8').splitlines()]}
 
 
 def render_job(d):
     j = load_job(d)
+    seeds = j['spec'].get('seeds')
     out = ['| scenario | ' + ' | '.join('%s/%s' % p for p in PAIRS)
            + ' | anchor | head/base peak memory |',
            '|---|' + '---|' * (len(PAIRS) + 2)]
@@ -425,6 +557,19 @@ def render_job(d):
             s, ' | '.join(P._ci(x['ratio']['%s/%s' % p]) for p in PAIRS),
             'ok' if x['anchor_ok'] else 'FAILED', peak['head'] / peak['base'],
             ' BREACH' if x['breach'] else ''))
+    if seeds:
+        out += ['', 'Per-seed ratios (equal-weight cells within a seed); the '
+                'control is the base_again/base point in [%.3f, %.3f], '
+                'inclusive.' % SEED_CONTROL_WINDOW, '',
+                '| scenario | seed | ' + ' | '.join('%s/%s' % p for p in PAIRS)
+                + ' | control |', '|---|---|' + '---|' * (len(PAIRS) + 1)]
+        for s, x in sorted(j['direct'].items()):
+            for seed in map(str, seeds):
+                ps = x['per_seed'][seed]
+                out.append('| %s | %s | %s | %s |' % (
+                    s, seed,
+                    ' | '.join(P._ci(ps['%s/%s' % p]) for p in PAIRS),
+                    'ok' if x['seed_anchor_ok'][seed] else 'FAILED'))
     return '\n'.join(out) + '\n'
 
 

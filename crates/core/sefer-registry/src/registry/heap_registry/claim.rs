@@ -670,12 +670,11 @@ impl Drop for MaintenanceLease {
 /// the successful CAS it publishes the reuse hint and claimability. The
 /// receiving side of any transfer is the winner of a fresh Acquire CAS
 /// (claim or maintenance) — S2 of addendum §2.1.
-// Ph4a (task #2091): `#[doc(hidden)] pub` like the neighbouring
-// `HeapRegistry`/`MaintenanceLease`. (The alternative cfg_attr visibility
-// switch does not compile: `cfg_attr` cannot carry a visibility.) The
-// `registry` module itself is `pub` only under `internals` (lib.rs) and
-// `pub(crate)` otherwise, so production builds without `internals` keep the
-// crate-only semantics automatically.
+///
+/// `sefer-registry` exposes `registry` and `fallback` under `alloc-global`.
+/// Gating either on `internals` would break the production facade: it imports
+/// the heap types in `src/registry/mod.rs` and fallback in `src/global/mod.rs`.
+/// `doc(hidden)` affects documentation, not access.
 #[doc(hidden)]
 pub struct HeapLease {
     slot: &'static HeapSlot,
@@ -691,9 +690,7 @@ pub struct HeapLease {
 }
 
 impl HeapLease {
-    /// Stable slot index while this lease is held (numeric observer).
-    /// Ph4a (#2091): `#[doc(hidden)] pub` (same gating as the struct) so
-    /// `tests/` probes can read it.
+    /// Stable slot index while this lease is held (`internals` observer).
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn slot_index(&self) -> u32 {
@@ -707,32 +704,52 @@ impl HeapLease {
         self.generation
     }
 
-    /// Test/diagnostic (`internals`) access seam — the ONLY core-access seam
-    /// (#2091: sole `unsafe` derivation of `&mut HeapCore` from the lease).
-    /// Ph4c (#2107): `#[doc(hidden)] pub` under `internals` so `tests/` probes
-    /// use this instead of the legacy raw-pointer API. Sound in safe code
-    /// because the lease already carries the exclusive authority: the borrow
-    /// is tied to `&mut self`, the lease is `!Send`/`!Sync`, and S3's only
-    /// raw alias is same-thread TLS, dead before any Drop can overlap.
-    /// Not a production API.
+    /// Borrow the core currently in this slot for the duration of `&mut self`.
+    /// Production TLS uses this public method without `internals`.
     ///
     /// # SAFETY (proof obligations of addendum §2.1)
     ///
     /// - **S1** exclusivity: the slot is `LIVE` and this lease exists only
     ///   because its constructor won the granting CAS (EMPTY→INITIALIZING
-    ///   first-claim or FREE→LIVE re-claim); the `&mut HeapCore` owners are
-    ///   exactly {the INITIALIZING winner, this lease, `MaintenanceLease`},
-    ///   and the previous holder's authority ended at the CAS it lost.
-    /// - **S2** happens-before: the previous owner published its writes with
-    ///   a Release CAS (lease-Drop LIVE→FREE), which our Acquire
-    ///   winning CAS pairs with.
-    /// - **S3** no raw-pointer leak: the sole legacy derivative is the same
-    ///   thread's TLS cache, poisoned to `TORN` before any Drop
-    ///   — `core(&mut self)` borrows exclusively, so no alias survives the
-    ///   borrow.
+    ///   first-claim or FREE→LIVE re-claim). Maintenance can acquire only
+    ///   a FREE slot, and the borrow prevents dropping the lease.
+    /// - **S2** happens-before: on reuse our Acquire CAS observes the Release
+    ///   transition to FREE by the previous lease or maintenance guard.
+    /// - **S3** the borrow is tied to this `!Send`/`!Sync` lease. The facade
+    ///   keeps its raw cache on the same thread and marks it `TORN` before
+    ///   releasing the slot.
     /// - **S4** slot validity: `&'static HeapSlot` — the registry chunks are
     ///   never freed for the process lifetime, and the lease was formed only
     ///   after `initialised == true` was observed/published.
+    ///
+    /// # Swapping cores
+    ///
+    /// `AllocCore::new_with_owner` requires installation in the named slot
+    /// before routing starts. That does not pin the value. Safe code can
+    /// `mem::swap` two leased cores or swap one with the locked fallback.
+    /// Each borrow still covers one storage location. Drop releases the
+    /// lease's slot, not `HeapCore.id`; the fallback guard releases its lock.
+    /// Maintenance must win FREE→MAINTENANCE or take the fallback lock, so it
+    /// sees the current value under the same exclusion as other owners.
+    ///
+    /// The segment table, route owner, magazines and drain cursors move
+    /// together. Maintenance scans that table, not the lease index. Where
+    /// enabled, ingress notifications use `table.route_owner()`; the NUMA
+    /// Large hot path walks the table instead. A fallback route can now miss
+    /// in the locked heap. With `alloc-xthread`, the miss goes to foreign
+    /// publication: the held lock rules out a second fallback borrow, so the
+    /// free goes to the pinned sidecar. Reclamation may be delayed.
+    ///
+    /// Slot storage stays put. The core carries its references to the
+    /// original atomic hit counters and its unique `&mut Depot`, if bound.
+    /// The slots live for the process and recycle never rebinds the depot.
+    /// The depot and large-cache budgets move with the core. THP charges
+    /// stay in the mapped segment headers. A materialised large-region set
+    /// remains reachable through the same handle and records its grant against
+    /// the process-wide peak-retention budget. Swapping neither copies nor
+    /// releases a grant. NUMA placement hints move too; claim invalidates
+    /// the cached node, but a swap is not a claim. Neither locality nor
+    /// per-slot counter attribution is guaranteed after a swap.
     #[doc(hidden)]
     pub fn core(&mut self) -> &mut HeapCore {
         // SAFETY: S1–S4 above — LIVE slot, sole writer by the won CAS,
@@ -793,13 +810,13 @@ impl Drop for HeapLease {
 /// B4 depot (DP-3): the same call binds the heap to its slot's `depot`
 /// storage as an owner-only `&'static mut Depot`. Unlike the counters,
 /// nothing reads `depot` through `&HeapSlot`: after publication it is reached
-/// only through the current owner's `&mut HeapCore`, and the binding survives
-/// recycle because the `HeapCore` stays materialised in the slot.
+/// only through the bound core. Recycling a slot does not recreate the
+/// reference, even if a swap moved the core elsewhere (see `HeapLease::core`).
 ///
 /// # Safety
 ///
 /// `heap` must point at the `HeapCore` just written into `slot`'s `UnsafeCell`
-/// by the caller (the FREE→LIVE CAS winner, sole writer); no other thread may
+/// by the caller (the INITIALIZING CAS winner, sole writer); no other thread may
 /// hold a reference to it yet (the caller has not published `initialised`). We
 /// form a single `&mut HeapCore` for the duration of the bind calls only.
 #[cfg_attr(

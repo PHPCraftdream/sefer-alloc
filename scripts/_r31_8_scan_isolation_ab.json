@@ -3,11 +3,11 @@
   "build": null,
   "arms": {
     "off": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r31_8_large_cache_scan_isolation_off.exe",
+      "command": "target/release/examples/r31_8_large_cache_scan_isolation_off.exe",
       "args": []
     },
     "on": {
-      "command": "D:/dev/rust/.cargo-target/release/examples/r31_8_large_cache_scan_isolation_on.exe",
+      "command": "target/release/examples/r31_8_large_cache_scan_isolation_on.exe",
       "args": []
     }
   },

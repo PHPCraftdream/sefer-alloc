@@ -703,14 +703,14 @@ Core instructions, mandatory for all code in this repository. They
      `PURE_OBSERVERS`/`SAFE_MUTATORS` tables with a one-line invariant
      justification (read-only; or delegates to the real production code path;
      or the mutation is bounded to inert bookkeeping that cannot produce UB or
-     a wrong pointer). ~80 hooks across `src/` were allowlisted that way.
+     a wrong pointer). Hooks across `src/` were allowlisted that way.
      `dbg_fallback_lock_acquisitions`, `dbg_panic_in_with_heap_releases_lock`,
      `dbg_teardown_then_resolve_is_fallback`, and
      `dbg_teardown_then_resolve_is_foreign_no_bind` (`src/global/`) were
      flagged by an independent review as inconsistent stragglers relative to
      their `bench-internals`-gated siblings in the same files — but all four
      were correctly classified and justified in that allowlist, matching the
-     SAME treatment given to the ~80 other entries. That historical conclusion
+     SAME treatment given to the other allowlisted entries. That historical conclusion
      stands as history only: do not re-gate those four without reason. The
      test file was removed at the terminal cutover (commit a4245965), but
      the reviewed tables and scanner migrated to

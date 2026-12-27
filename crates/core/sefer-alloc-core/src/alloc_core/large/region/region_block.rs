@@ -203,6 +203,23 @@ impl AllocCore {
         // SAFETY: as above.
         let set = unsafe { &mut *self.region.set };
         let region_end = set.regions[index].base.addr() + self.region.config.get().region_bytes();
+        // Strict-commit Linux test mode: a purge decommitted these slots, so
+        // they must be recommitted before reuse (normal Linux reopens them
+        // on touch; strict mode keeps decommitted pages inaccessible).
+        #[cfg(all(target_os = "linux", aligned_vmem_strict_commit, not(miri)))]
+        {
+            // SAFETY: `best_fit` selected these free slots of this core's own
+            // live region; `[slot, slot+slots) * SLOT_BYTES` (64 KiB multiples,
+            // page-aligned) lies inside the region's reservation span, and
+            // recommitted or already-committed pages are harmless.
+            assert!(unsafe {
+                aligned_vmem::commit_range(
+                    set.regions[index].base,
+                    slot * RunMap::SLOT_BYTES,
+                    (slot + slots) * RunMap::SLOT_BYTES,
+                )
+            });
+        }
         let root = set.take(index, slot, slots)?;
         let payload = Node::offset(root, HEADER_BYTES);
         // SAFETY: a 64 KiB aligned root off the 4 MiB boundaries, its slots

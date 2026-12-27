@@ -17,5 +17,16 @@ pub(crate) use bitmap_cut::BitmapCut;
 pub(crate) use bitmap_record::BitmapRecord;
 pub(crate) use bitmap_scan::BitmapScan;
 pub(crate) use core::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+// Task #664 bench-hook input: real leaf-chunk geometry for
+// `segment_route::pool_hooks`; NOT stable API.
+// Unused where a test includes these sources without `pool_hooks`.
+#[allow(unused_imports)]
+pub(crate) use sidecar_bitmap::CHUNK_BYTES_FOR_POOL_HOOK;
 #[cfg_attr(not(feature = "alloc-global"), allow(unused_imports))]
 pub(crate) use sidecar_bitmap::*;

@@ -25,6 +25,10 @@ runs:
     - run: files=$(cd tests && ls -1 *.test.mjs | sort | sed 's|^|tests/|'); node --test $files
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    # P669 churn pipeline contract tests: stdlib Python, cargo-free,
+    # so they belong in this always-on cargo-free docs-consistency suite.
+    - run: python -B tests/p669_churn_contract.py
+      shell: bash
     - run: node scripts/verify-ci-node-tests.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
@@ -69,6 +73,9 @@ runs:
       shell: bash -e {0}
     - run: node scripts/verify-b4-30-pin.mjs
       # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+    # #659: the paired-series tooling and its regression tests (cargo-free).
+    - run: python3 -B -I -X utf8 docs/perf/p651/p651_tools.py selftest
       shell: bash -e {0}
     - run: node scripts/verify-doc-inventories.mjs
       shell: bash -e {0}

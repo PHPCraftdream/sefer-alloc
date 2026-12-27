@@ -1,25 +1,6 @@
-//! R12-01 (fxx round 12, P2): a cross-thread `dealloc` of a 16-aligned address
-//! that is NOT the start of an issued block in a foreign Small segment must be
-//! dropped (and counted in `foreign_or_unroutable_frees`) by the producer, not
-//! published into the owner's sidecar — where `BitmapCut::pop` finds no class
-//! for the granule and `abort()`s the owner.
-//!
-//! `abort()` cannot be caught, so every case runs in a child process (this very
-//! test binary, selected by `CHILD`). Two malformed addresses are covered:
-//! (0) a 16-aligned address in the segment metadata, (1) a 16-aligned address in
-//! the not-yet-carved tail.
-//!
-//! Residual (not covered, by design of the producer protocol): an interior
-//! pointer into an issued block whose class leaf is uniform still reads a
-//! non-zero class for every granule of the leaf, and the producer may not read
-//! block geometry from the segment header (the segment of a malformed free may
-//! be released concurrently). Such a record is rejected by the owner-side
-//! geometry check, which aborts; see `docs/CORRECTNESS_OPEN_ITEMS.md`.
-//!
-//! Non-vacuous: without the `encoded(granule) == 0` check in
-//! `SidecarBitmap::publish` the owner's drain aborts and the child exits with a
-//! failure status; the counter assertion also pins the "dropped, not
-//! published" outcome.
+//! With `misuse-checks`, the producer rejects metadata and tail addresses
+//! before publication. Without that guard, the counter assertion below fails;
+//! unchecked release behavior is covered by `class_run_records_bad_free`.
 
 #![cfg(all(
     feature = "alloc-global",

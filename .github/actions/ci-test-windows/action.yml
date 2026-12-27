@@ -28,6 +28,14 @@ runs:
         cargo test --locked --features "alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory primordial-lazy-commit large-cache-adaptive small-pool-adaptive compact-segment-prefix misuse-checks internals bench-internals" --test free_lane_payload_start --test as1_fast_free_lane --test wild2_lane_second_chance 2>&1 | tee "$RUNNER_TEMP/p648-free-lane-windows.log"
         grep -F "test lane_refuses_metadata_addresses_of_both_segment_kinds ... ok" "$RUNNER_TEMP/p648-free-lane-windows.log"
       shell: bash
+    - name: production-fast compiles bare (Windows)
+      if: ${{ !cancelled() }}
+      run: cargo check --locked --lib --features production-fast
+      shell: bash
+    - name: production release integrity tests (Windows)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --release --features "production internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_mt --test heap_core_depot --test g1_k7_depot_overflow --test nl7_safe_large_realloc_integrity --test nl3_safe_xthread_churn_integrity --test global_alloc_installed --test nl3_xthread_pingpong_reuse
+      shell: bash
     # Windows-only bounds of the lazily committed frontier; no other step has these feature sets.
     - name: lazy commit frontier (Windows)
       if: ${{ !cancelled() }}

@@ -14,6 +14,8 @@ const NATIVE: u64 = cfg!(all(windows, target_pointer_width = "64")) as u64;
 
 #[test]
 fn sixty_four_k_reservation_behaves_like_a_plain_one() {
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    assert!(pre_crt::OK.load(core::sync::atomic::Ordering::Relaxed));
     let start = windows_64k_page_reservations();
     let plain = reserve_aligned(SPAN, SPAN).expect("plain reserve");
     drop(plain);
@@ -66,4 +68,32 @@ fn sixty_four_k_reservation_behaves_like_a_plain_one() {
         }
     }
     drop(r);
+}
+
+/// Loader-lock regression (audit finding O-13): a `.CRT$XLB` callback runs on
+/// process attach, before `.CRT$XCU` startup. It proves the 64 KiB path can be
+/// reserved pre-CRT while still reporting itself unactivated and unavailable —
+/// red on a lazy `GetModuleHandleW` resolver, green after it moved to startup.
+#[cfg(all(windows, target_pointer_width = "64"))]
+mod pre_crt {
+    use super::*;
+    use core::{
+        ffi::c_void,
+        sync::atomic::{AtomicBool, Ordering},
+    };
+    pub(super) static OK: AtomicBool = AtomicBool::new(false);
+    #[used]
+    #[link_section = ".CRT$XLB"]
+    static CALLBACK: extern "system" fn(*mut c_void, u32, *mut c_void) = attach;
+    extern "system" fn attach(_: *mut c_void, reason: u32, _: *mut c_void) {
+        if reason == 1 {
+            let r = try_reserve_aligned_prefer_64k_pages(SPAN, SPAN);
+            OK.store(
+                r.is_ok()
+                    && windows_64k_page_reservations() == 0
+                    && !aligned_vmem::windows_64k_pages_available(),
+                Ordering::Relaxed,
+            );
+        }
+    }
 }

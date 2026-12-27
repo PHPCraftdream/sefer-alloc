@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const TARGET = 'D:/dev/rust/sefer-alloc/.rush/cargo-target-C';
+const TARGET = join(ROOT, '.rush', 'cargo-target-C');
 const SCRATCH = join(ROOT, '.rush/native-mutation');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const args = process.argv.slice(2);

@@ -1,0 +1,107 @@
+rule,cell,class,metric,hosts,point,low95,high95,limit,result
+1,four256 (5 streams),all,wall head/mi,20,1.1337,1.0883,1.1811,1.1,FAIL
+1,four256 (5 streams),all,wall head/base,20,1.0530,1.0433,1.0629,,
+1,four256 (5 streams),all,wall base/mi,20,1.0766,1.0374,1.1174,,
+1,four256 (5 streams),AMD EPYC 7763,wall head/mi,6,1.2227,1.2050,1.2408,1.1,FAIL
+1,four256 (5 streams),AMD EPYC 7763,wall head/base,6,1.0698,1.0518,1.0881,,
+1,four256 (5 streams),AMD EPYC 7763,wall base/mi,6,1.1430,1.1347,1.1514,,
+1,four256 (5 streams),AMD EPYC 9V45,wall head/mi,4,1.1689,1.1413,1.1972,1.1,FAIL
+1,four256 (5 streams),AMD EPYC 9V45,wall head/base,4,1.0701,1.0476,1.0932,,
+1,four256 (5 streams),AMD EPYC 9V45,wall base/mi,4,1.0923,1.0771,1.1077,,
+1,four256 (5 streams),AMD EPYC 9V74,wall head/mi,6,1.1472,1.1397,1.1549,1.1,FAIL
+1,four256 (5 streams),AMD EPYC 9V74,wall head/base,6,1.0332,1.0234,1.0431,,
+1,four256 (5 streams),AMD EPYC 9V74,wall base/mi,6,1.1104,1.1012,1.1196,,
+1,four256 (5 streams),INTEL XEON PLATINUM 8573C,wall head/mi,4,0.9645,0.9588,0.9704,1.1,pass
+1,four256 (5 streams),INTEL XEON PLATINUM 8573C,wall head/base,4,1.0413,1.0338,1.0489,,
+1,four256 (5 streams),INTEL XEON PLATINUM 8573C,wall base/mi,4,0.9263,0.9143,0.9385,,
+2,one256,all,wall head/base,20,0.8510,0.8473,0.8547,1.02,pass
+2,one1024,all,wall head/base,20,1.5448,1.5184,1.5717,1.02,FAIL
+4,four256t0,all,peak RSS head/base,20,0.7820,0.7817,0.7822,1.02,pass
+price,four256t0,all,peak commit head/base,20,0.9113,0.9110,0.9116,,
+4,four256t4,all,peak RSS head/base,20,0.7659,0.7657,0.7660,1.02,pass
+price,four256t4,all,peak commit head/base,20,0.9432,0.9431,0.9433,,
+4,four256t8,all,peak RSS head/base,20,0.8130,0.8130,0.8131,1.02,pass
+price,four256t8,all,peak commit head/base,20,0.9256,0.9256,0.9256,,
+4,four256t12,all,peak RSS head/base,20,0.8518,0.8515,0.8522,1.02,pass
+price,four256t12,all,peak commit head/base,20,0.9446,0.9440,0.9451,,
+4,four256t16,all,peak RSS head/base,20,0.7763,0.7762,0.7763,1.02,pass
+price,four256t16,all,peak commit head/base,20,0.8977,0.8977,0.8977,,
+4,one256,all,peak RSS head/base,20,0.7954,0.7949,0.7959,1.02,pass
+price,one256,all,peak commit head/base,20,0.8311,0.8311,0.8311,,
+4,one1024,all,peak RSS head/base,20,0.8666,0.8666,0.8666,1.02,pass
+price,one1024,all,peak commit head/base,20,0.9786,0.9786,0.9786,,
+4,four256warm,all,peak RSS head/base,20,0.7696,0.7694,0.7699,1.02,pass
+price,four256warm,all,peak commit head/base,20,0.9204,0.9204,0.9205,,
+info,four256warm,all,churn head/base,20,0.9432,0.9302,0.9564,,
+3,grow64,all,time head/base,10,1.0009,0.9955,1.0064,1.010 / 1.03,pass
+3,grow64,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0084,,,,
+3,grow64,AMD EPYC 9V45 96-Core Processor,time head/base,4,0.9969,0.9875,1.0063,,
+3,grow64,AMD EPYC 9V74 80-Core Processor,time head/base,3,0.9988,0.9856,1.0121,,
+3,grow64,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.0012,,,,
+3,grow64,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,1.0162,,,,
+4,grow64,all,peak RSS head/base,10,1.0000,1.0000,1.0000,1.02,pass
+price,grow64,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,grow1k,all,time head/base,10,1.0011,0.9951,1.0070,1.010 / 1.03,pass
+3,grow1k,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0227,,,,
+3,grow1k,AMD EPYC 9V45 96-Core Processor,time head/base,4,0.9950,0.9938,0.9963,,
+3,grow1k,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0023,1.0001,1.0045,,
+3,grow1k,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.0027,,,,
+3,grow1k,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,0.9985,,,,
+4,grow1k,all,peak RSS head/base,10,1.0000,1.0000,1.0000,1.02,pass
+price,grow1k,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,growmix,all,time head/base,10,1.0025,0.9988,1.0062,1.010 / 1.03,pass
+3,growmix,AMD EPYC 7763 64-Core Processor,time head/base,1,0.9920,,,,
+3,growmix,AMD EPYC 9V45 96-Core Processor,time head/base,4,1.0020,0.9937,1.0104,,
+3,growmix,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0052,0.9993,1.0111,,
+3,growmix,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.0056,,,,
+3,growmix,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,1.0035,,,,
+4,growmix,all,peak RSS head/base,10,1.0000,1.0000,1.0000,1.02,pass
+price,growmix,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,regrow,all,time head/base,10,1.0064,0.9983,1.0145,1.010 / 1.03,pass
+3,regrow,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0232,,,,
+3,regrow,AMD EPYC 9V45 96-Core Processor,time head/base,4,1.0031,0.9782,1.0287,,
+3,regrow,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0077,0.9989,1.0166,,
+3,regrow,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.0011,,,,
+3,regrow,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,1.0040,,,,
+4,regrow,all,peak RSS head/base,10,1.0000,1.0000,1.0000,1.02,pass
+price,regrow,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,large,all,time head/base,10,0.9986,0.9924,1.0047,1.010 / 1.03,pass
+3,large,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0064,,,,
+3,large,AMD EPYC 9V45 96-Core Processor,time head/base,4,0.9965,0.9814,1.0118,,
+3,large,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0006,0.9912,1.0101,,
+3,large,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.0072,,,,
+3,large,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,0.9846,,,,
+4,large,all,peak RSS head/base,10,1.0001,1.0000,1.0001,1.02,pass
+price,large,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,wild,all,time head/base,10,1.0011,0.9973,1.0049,1.010 / 1.03,pass
+3,wild,AMD EPYC 7763 64-Core Processor,time head/base,1,0.9960,,,,
+3,wild,AMD EPYC 9V45 96-Core Processor,time head/base,4,1.0033,0.9976,1.0090,,
+3,wild,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0018,0.9809,1.0232,,
+3,wild,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,0.9986,,,,
+3,wild,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,0.9976,,,,
+4,wild,all,peak RSS head/base,10,1.0001,1.0000,1.0002,1.02,pass
+price,wild,all,peak commit head/base,10,1.0000,1.0000,1.0000,,
+3,phase,all,time head/base,10,1.0006,0.9977,1.0035,1.010 / 1.03,pass
+3,phase,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0061,,,,
+3,phase,AMD EPYC 9V45 96-Core Processor,time head/base,4,0.9985,0.9905,1.0065,,
+3,phase,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.0027,1.0001,1.0053,,
+3,phase,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,0.9981,,,,
+3,phase,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,0.9996,,,,
+4,phase,all,peak RSS head/base,10,1.0000,1.0000,1.0001,1.02,pass
+price,phase,all,peak commit head/base,10,1.0000,1.0000,1.0001,,
+3,large_dense,all,time head/base,10,1.4031,1.3322,1.4777,1.010 / 1.03,FAIL
+3,large_dense,AMD EPYC 7763 64-Core Processor,time head/base,1,1.4599,,,,
+3,large_dense,AMD EPYC 9V45 96-Core Processor,time head/base,4,1.4711,1.3624,1.5885,,
+3,large_dense,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.2824,1.2532,1.3123,,
+3,large_dense,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.3656,,,,
+3,large_dense,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,1.5011,,,,
+4,large_dense,all,peak RSS head/base,10,0.8234,0.8234,0.8234,1.02,pass
+price,large_dense,all,peak commit head/base,10,0.8705,0.8705,0.8705,,
+3,vecgrow,all,time head/base,10,1.1409,1.1119,1.1707,1.010 / 1.03,FAIL
+3,vecgrow,AMD EPYC 7763 64-Core Processor,time head/base,1,1.0938,,,,
+3,vecgrow,AMD EPYC 9V45 96-Core Processor,time head/base,4,1.1671,1.1430,1.1917,,
+3,vecgrow,AMD EPYC 9V74 80-Core Processor,time head/base,3,1.1412,1.1092,1.1740,,
+3,vecgrow,INTEL(R) XEON(R) PLATINUM 8573C,time head/base,1,1.1752,,,,
+3,vecgrow,Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz,time head/base,1,1.0546,,,,
+4,vecgrow,all,peak RSS head/base,10,1.1133,1.1133,1.1133,1.02,FAIL
+price,vecgrow,all,peak commit head/base,10,1.5439,1.5439,1.5439,,

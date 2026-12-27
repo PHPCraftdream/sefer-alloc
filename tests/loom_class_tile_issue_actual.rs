@@ -31,7 +31,7 @@
 //! real integration routes in `tests/class_code_tile_records.rs`. No
 //! reduced-geometry loom harness exists. Full schedules/counterfactuals:
 //! `docs/research/256_implementation_notes.md`.
-#![cfg(loom)]
+#![cfg(all(loom, feature = "internals"))]
 
 // Crate-path alias for the source-included canonical `support/reservation_state.rs`
 // (reads the codec through `crate::segment::segment_header`).
@@ -987,7 +987,7 @@ fn loom_class_tile_reset_vs_reader_and_cut_zeroed_intermediate() {
         // Exact-start rejection at the PUBLISHER gate (design §3,
         // `SidecarBitmap::publish`): the interior granule encodes no class, so
         // the misuse guard must reject the publication (return `false`) instead
-        // of setting a pending bit the owner's cut would abort on. Requires
+        // of setting a pending bit the owner's cut would only drop. Requires
         // `misuse-checks` (enabled by the loom feature strings for this target;
         // loom CI runs `--release`, so `debug_assertions` is off). The
         // shadow_reject stub is a no-op, so rejection is boolean `false`.

@@ -108,6 +108,10 @@ impl AllocCore {
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::B4_FIND_SEGMENT_CALLS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            self.diag_counted_keep = false;
+        }
         #[cfg(all(
             feature = "alloc-global",
             feature = "alloc-xthread",
@@ -177,6 +181,10 @@ impl AllocCore {
     /// a directory bug could otherwise cause. Directory feature, no NUMA.
     #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
     pub(crate) fn find_segment_with_free_forced(&mut self, class_idx: usize) -> Option<*mut u8> {
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            self.diag_counted_keep = true;
+        }
         self.find_segment_with_free_impl(
             class_idx,
             FindSegmentScanContext {

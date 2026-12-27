@@ -131,6 +131,26 @@ test('RED counterfactuals: dropping, then duplicating, a real shard row throws n
     `duplicate of ${row} must be a named defect`);
 });
 
+test('release class-run-records row pins owner-drop behavior and README debug behavior', () => {
+  const row = PER_PR_ROWS.find((r) => r.id === 'test-class-run-records-release');
+  assert.ok(row, 'release class-run-records row exists');
+  assert.equal(row.kind, 'test');
+  assert.equal(row.target?.flag, '--test');
+  assert.equal(row.target?.name, 'class_run_records_real');
+  assert.match(row.features, /(?:^|\s)production-fast(?:\s|$)/);
+  assert.doesNotMatch(row.features, /(?:^|\s)misuse-checks(?:\s|$)/);
+  assert.ok(row.extraArgs?.includes('--release'), 'row runs in release mode');
+  assert.ok(row.extraArgs?.some((arg, i, args) => arg === '--test' && args[i + 1] === 'class_run_records_bad_free'),
+    'row includes class_run_records_bad_free');
+  assert.match(row.note, /owner.*drop|drop.*owner/i);
+  assert.doesNotMatch(row.note, /abort/i);
+
+  const readme = readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
+  const paragraph = readme.match(/- \*\*Cross-thread frees of interior pointers[\s\S]*?(?=\n\n- \*\*)/);
+  assert.ok(paragraph, 'README cross-thread interior-free paragraph exists');
+  assert.match(paragraph[0], /debug assertions[\s\S]*without[\s\S]*misuse-checks[\s\S]*(?:abort|terminat)/i);
+});
+
 test('malformed --shard specs exit nonzero under --list, naming the flag', () => {
   for (const spec of ['bogus', `0/${N}`, `${N + 1}/${N}`, '2/1']) {
     assert.throws(() => execFileSync(process.execPath,
