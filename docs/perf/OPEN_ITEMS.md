@@ -141,9 +141,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 172. **[L] `class-run-records` — class record per carved run instead of per block: in `production-fast`.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); not in `production`.
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); **not adopted into `production`** (T668, 2026-12-27: NO-GO).
    > - **Current number-or-verdict:** 30 Linux hosts, over `production-fast` without it (AMD): `grow64` 0.9677, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios 0.9971 to 1.0015; threaded exchange 1.0028 to 1.0159. Peak RSS of `grow64` 64 MiB lower, `growmix` 18, `regrow` 8; `grow1k` 2 MiB higher.
-   > - **Next trigger:** a request for it in `production` (it needs its own series over `production`), or a program with frees from other threads that slows down.
+   > - **T668 over `production`** (seeded paired series with the owed top-up runs, target `grow64`/`growmix`/`regrow` head/base at most 0.990): NO-GO on EPYC 7763 on Linux and on Windows (`regrow` 0.9914 and 0.9930, `growmix` 0.9925), UNDECIDED on the other class; the exchange series did not reach GO on every class. `docs/perf/t668/*/digest.md`.
+   > - **Next trigger:** a program with frees from other threads that slows down, or a change that moves the `production` growth scenarios; no further series for adoption without one.
    > - **Evidence:** `docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md` and its generated table; `tests/class_run_records_*.rs`, `tests/loom_class_run_records.rs`.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
