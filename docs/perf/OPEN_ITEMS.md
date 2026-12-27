@@ -2777,27 +2777,26 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md`
     §2, revision `743b27a`.)
 
-    - **Status:** OPEN — Linux preregistered census (P3/P4) NOT yet run: the
-      measurement plan exists (`docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`,
-      2026-12-26) but no census process has executed; P3/P4 stay open pending it,
-      specifically the follow-up review of protection and release semantics.
+    - **Status:** OPEN — the Linux census (P3/P4) ran on 2026-12-27
+      (`docs/perf/P679_LINUX_VMA_CENSUS_RESULTS.md`); P3/P4 stay open for the
+      follow-up review of protection and release semantics.
       P1/P2 (Windows) remain unmeasured with their own separate trigger below.
       Checked against this index first (per the report's own §2 preamble):
       P1/P2/P3 have zero prior mentions here; P4 is adjacent to items 48/53
       (the Unix over-reserve slack) but a different axis (mapping protection,
       not VA/pool cost).
-    - **Current-number-or-verdict:** no verdict for any of the four. P3/P4:
-      census preregistered but not run — no number exists. P1/P2: unmeasured,
+    - **Current-number-or-verdict:** P3/P4: about two VMAs per reservation
+      (Large 1 MiB and 16 MiB consistent; small incomplete, 2 of 5 repetitions
+      invalid at N = 64); strict overcommit not measured. P1/P2: unmeasured,
       no number exists.
-    - **Next trigger:** two separate triggers. (a) Linux P3/P4: run the
-      preregistered census per the P679 plan (its own completion and
-      consistency criteria), then the separate review of protection and
-      release semantics; no policy change may be inferred from the census
+    - **Next trigger:** two separate triggers. (a) Linux P3/P4: the separate
+      review of protection and release semantics; no policy change may be
+      inferred from the census
       alone. (b) Windows P1/P2: reopen on a complaint about Windows reserve
       cost. (Moved to [L] on 2026-12-23, task #587: unmeasured ideas; the
       largest was declined at 4.3-4.8 % avoidable cost (F11, `f6c3a61e`).)
     - **Evidence:** `docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`
-      (preregistered plan, not run);
+      (plan), `docs/perf/P679_LINUX_VMA_CENSUS_RESULTS.md` (results);
       `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md` §2
       (P1–P4 source observations).
     - **Trigger before the move:** a `bench-internals` path-activation harness for
