@@ -304,6 +304,33 @@ pub fn arm_refuse_next_64k_pages(n: u32) {
     FAIL_NEXT_WIDE_PAGES.store(n, Ordering::Relaxed);
 }
 
+/// Armed refusals of the plain aligned `VirtualAlloc2` reservation.
+static FAIL_NEXT_ALIGNED_RESERVE: AtomicU32 = AtomicU32::new(0);
+
+/// Refuse the next `n` aligned `VirtualAlloc2` reservations of ordinary pages:
+/// each is not made and takes the probe path, as on a system without the call.
+/// Consulted only on the native 64-bit Windows backend.
+#[cfg_attr(docsrs, doc(cfg(feature = "fault-injection")))]
+pub fn arm_refuse_next_aligned_reserve(n: u32) {
+    FAIL_NEXT_ALIGNED_RESERVE.store(n, Ordering::Relaxed);
+}
+
+/// Internal: consume one armed aligned-reservation refusal.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock)
+))]
+#[allow(deprecated)] // `fetch_update` is deprecated for `try_update`, which needs a newer MSRV.
+pub(crate) fn should_refuse_aligned_reserve() -> bool {
+    FAIL_NEXT_ALIGNED_RESERVE
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n > 0).then(|| n - 1)
+        })
+        .is_ok()
+}
+
 /// The Win32 error of one armed refusal (`0` = disarmed).
 #[cfg(feature = "windows-64k-pages")]
 static WIDE_PAGES_ERROR: AtomicU32 = AtomicU32::new(0);

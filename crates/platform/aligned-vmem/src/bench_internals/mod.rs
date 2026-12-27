@@ -121,16 +121,17 @@ pub(crate) use unix::{
 #[cfg(feature = "bench-internals")]
 pub use windows::{
     windows_large_page_alignment_failures, windows_large_page_plain_fallback_successes,
-    windows_large_page_retry_failures, windows_reserve_commit_calls,
-    windows_reserve_commit_single_calls, windows_reserve_commit_two_call_pairs,
-    windows_virtualfree_decommit_attempts, windows_virtualfree_decommit_failures,
-    windows_virtualfree_release_attempts, windows_virtualfree_release_failures,
+    windows_large_page_retry_failures, windows_reserve_commit_aligned_calls,
+    windows_reserve_commit_calls, windows_reserve_commit_single_calls,
+    windows_reserve_commit_two_call_pairs, windows_virtualfree_decommit_attempts,
+    windows_virtualfree_decommit_failures, windows_virtualfree_release_attempts,
+    windows_virtualfree_release_failures,
 };
 #[cfg(all(feature = "bench-internals", windows, not(miri)))]
 pub(crate) use windows::{
-    WINDOWS_LARGE_PAGE_ALIGNMENT_FAILURES, WINDOWS_LARGE_PAGE_PLAIN_FALLBACK_SUCCESSES,
-    WINDOWS_LARGE_PAGE_RETRY_FAILURES, WINDOWS_RESERVE_COMMIT_SINGLE_CALLS,
-    WINDOWS_RESERVE_COMMIT_TWO_CALL_PAIRS, WINDOWS_VIRTUALFREE_DECOMMIT_ATTEMPTS,
-    WINDOWS_VIRTUALFREE_DECOMMIT_FAILURES, WINDOWS_VIRTUALFREE_RELEASE_ATTEMPTS,
-    WINDOWS_VIRTUALFREE_RELEASE_FAILURES,
+    WINDOWS_ALIGNED_RESERVE_CALLS, WINDOWS_LARGE_PAGE_ALIGNMENT_FAILURES,
+    WINDOWS_LARGE_PAGE_PLAIN_FALLBACK_SUCCESSES, WINDOWS_LARGE_PAGE_RETRY_FAILURES,
+    WINDOWS_RESERVE_COMMIT_SINGLE_CALLS, WINDOWS_RESERVE_COMMIT_TWO_CALL_PAIRS,
+    WINDOWS_VIRTUALFREE_DECOMMIT_ATTEMPTS, WINDOWS_VIRTUALFREE_DECOMMIT_FAILURES,
+    WINDOWS_VIRTUALFREE_RELEASE_ATTEMPTS, WINDOWS_VIRTUALFREE_RELEASE_FAILURES,
 };

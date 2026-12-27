@@ -64,6 +64,14 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1
       shell: bash
+    # Task #698: the aligned reservation call and its probe fallback.
+    - name: aligned reservation (aligned-vmem, Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        cargo test --locked -p aligned-vmem --features "fault-injection bench-internals" --test windows_aligned_single_region --test windows_aligned_reserve_refused 2>&1 | tee "$RUNNER_TEMP/win-aligned-reserve.log"
+        grep -F "test aligned_eager_reserve_is_one_exact_region ... ok" "$RUNNER_TEMP/win-aligned-reserve.log"
+        grep -F "test a_refused_aligned_call_takes_the_probe_path ... ok" "$RUNNER_TEMP/win-aligned-reserve.log"
+      shell: bash
     - name: windows-64k-pages (aligned-vmem, Windows)
       if: ${{ !cancelled() }}
       run: |

@@ -13,6 +13,12 @@ use core::sync::atomic::{AtomicU64, Ordering};
 #[doc(hidden)]
 pub(crate) static WINDOWS_RESERVE_COMMIT_SINGLE_CALLS: AtomicU64 = AtomicU64::new(0);
 
+/// `bench-internals`: number of `win_reserve_commit` calls served by one aligned
+/// `VirtualAlloc2` (also counted in the single-call counter; 64-bit Windows only).
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub(crate) static WINDOWS_ALIGNED_RESERVE_CALLS: AtomicU64 = AtomicU64::new(0);
+
 /// `bench-internals`: number of successful `win_reserve_commit` calls that took the
 /// two-call path (Windows only — always 0 on Unix/miri; that internal helper
 /// is private and platform-gated, so it is named here in code font rather than linked).
@@ -141,6 +147,15 @@ pub fn windows_reserve_commit_calls() -> u64 {
 #[must_use]
 pub fn windows_reserve_commit_single_calls() -> u64 {
     WINDOWS_RESERVE_COMMIT_SINGLE_CALLS.load(Ordering::Relaxed)
+}
+
+/// `bench-internals`: how many reservations one aligned `VirtualAlloc2` served.
+/// Diagnostic only.
+#[cfg(feature = "bench-internals")]
+#[cfg_attr(docsrs, doc(cfg(feature = "bench-internals")))]
+#[must_use]
+pub fn windows_reserve_commit_aligned_calls() -> u64 {
+    WINDOWS_ALIGNED_RESERVE_CALLS.load(Ordering::Relaxed)
 }
 
 /// `bench-internals`: relaxed snapshot of the internal

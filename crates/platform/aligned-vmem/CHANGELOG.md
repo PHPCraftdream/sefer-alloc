@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Unreleased
 
+### Changed
+
+- 64-bit Windows: a fully committed reservation aligned above 64 KiB is one `VirtualAlloc2` call instead of the reserve, release, reserve+commit probe, which stays the path where the call is missing or refused. New: `windows_reserve_commit_aligned_calls()` (`bench-internals`), `arm_refuse_next_aligned_reserve` (`fault-injection`).
+
 ### Fixed
 
 - `decommit_lazy` on Linux/Android: a refusal with `EINVAL` (no `MADV_FREE` before 4.5) is followed by one `MADV_DONTNEED` (with `huge-pages`, for 2 MiB-aligned ranges only). Test hook: `arm_fail_next_lazy_advice`.
