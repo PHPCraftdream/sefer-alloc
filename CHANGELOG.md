@@ -20,6 +20,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Opt-in huge page for the first small segment of a heap, task #693 (2026-12-27)
+
+- [api] `LargeCacheConfig::primordial_huge_page(true)` advises the primordial segment `MADV_HUGEPAGE` on Linux, off by default. A fresh heap slot serves a short-lived thread from that segment, which was never advised: one attribution run counted 427 minor faults against 1 for mimalloc (`docs/perf/P693_SHORT_THREAD_RESULTS.md`). Cost: under 4 MiB of extra resident memory per fresh slot. No speedup is measured yet.
+
+### One-block refill for a moving realloc under `small-lane-batch`, tasks #692 #697 (2026-12-27)
+
+- [fix] A growing `realloc` into a size class with an empty magazine now refills one block instead of the class depth, up to 64 blocks that the chain never popped. Builds without `small-lane-batch` are unaffected. No speedup is measured yet.
+
 ### out-of-lock fresh slab reserves on Linux, task #664 (2026-12-27)
 
 - [change] Fresh slab reserves in the leaf facade now run outside the pool lock on Linux; no measured speedup.
