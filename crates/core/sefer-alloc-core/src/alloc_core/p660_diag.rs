@@ -192,10 +192,7 @@ impl crate::alloc_core::alloc_core::AllocCore {
         // Slots 4 and 6 (`peak_large_share()` / `pool_grant`) only exist
         // under `peak-retention`; report zeros without it.
         #[cfg(feature = "peak-retention")]
-        let (large_grant, pool_grant) = (
-            self.peak_large_share(),
-            usize::from(self.pool_grant) * crate::alloc_core::os::SEGMENT,
-        );
+        let (large_grant, pool_grant) = (self.peak_large_share(), self.pool_grant.bytes());
         #[cfg(not(feature = "peak-retention"))]
         let (large_grant, pool_grant) = (0usize, 0usize);
         [

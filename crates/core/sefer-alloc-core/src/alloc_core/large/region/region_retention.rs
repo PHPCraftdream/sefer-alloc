@@ -415,7 +415,7 @@ impl crate::alloc_core::alloc_core::AllocCore {
     #[allow(unsafe_code)] // reads this core's own region sidecar, owner-only.
     pub fn p660_region_grant_bytes(&self) -> usize {
         // SAFETY: non-null is this core's live sidecar; read-only here.
-        unsafe { self.region.set.as_ref() }.map_or(0, |set| set.grant)
+        unsafe { self.region.set.as_ref() }.map_or(0, |set| set.grant.bytes())
     }
 
     /// Full region trim with a released-byte return value: exactly
