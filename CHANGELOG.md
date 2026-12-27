@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Opt-in medium classes for over-aligned requests only, task #698 (2026-12-27)
+
+- [api] `perf(opt-in)`: new feature `aligned-medium-classes`, in no default, `production` or `production-fast`. A request with alignment above 16 may get a medium size class (256 KiB to 1 MiB) in a shared segment; with alignment at most 16 behaviour is as without medium classes. Its effect on time and memory is not yet measured.
+
 ### One call for an aligned reservation on 64-bit Windows, task #698 (2026-12-27)
 
 - [change] A Large or segment reservation aligned above 64 KiB is one `VirtualAlloc2` call instead of three calls; the old path stays where the call is missing. Measured on hosted Windows: a fresh 256 KiB block at 64 KiB alignment takes 6.1-6.9 us instead of 16.5-19.1 in `production-fast` and 6.8-7.6 instead of 8.3-10.2 in `production` (`docs/perf/P698_ALIGNED_64K_WINDOWS.md`). Still about twice mimalloc.
