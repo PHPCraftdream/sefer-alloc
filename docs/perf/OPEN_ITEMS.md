@@ -1134,8 +1134,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
     > **Current state**
     > - **Status:** OPEN — three kernel calls became one; the rest is one call per fresh block against mimalloc's own reserved memory.
-    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10). `large-region`, which would avoid the call, was rejected on Windows (card 174).
-    > - **Next trigger:** a way to carve Large blocks from reserved memory on Windows that passes card 174's longest-call rule.
+    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10).
+    > - **Next trigger:** the `medium-classes` run of `docs/perf/T698C_PREREG.md`
+    >   (shared segments instead of one mapping per block); `large-region` does not
+    >   apply (64-bit Linux only, alignment up to 4096 bytes).
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`, `docs/perf/t698b/vs_mimalloc/digest.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
