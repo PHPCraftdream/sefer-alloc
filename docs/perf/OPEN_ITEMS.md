@@ -1122,6 +1122,22 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ### [L] Low-priority — "honest reject" with a documented revisit trigger
 
+310. **[L] `production-fast` is slower than `production` on two loads.** (Filed 2026-12-27, tasks #670, #697.)
+
+    > **Current state**
+    > - **Status:** OPEN — causes by feature known, not fixed; `production` is not affected.
+    > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
+    > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop.
+    > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`.
+
+311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
+
+    > **Current state**
+    > - **Status:** OPEN — three kernel calls became one; the rest is one call per fresh block against mimalloc's own reserved memory.
+    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10). `large-region`, which would avoid the call, was rejected on Windows (card 174).
+    > - **Next trigger:** a way to carve Large blocks from reserved memory on Windows that passes card 174's longest-call rule.
+    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`, `docs/perf/t698b/vs_mimalloc/digest.md`.
+
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
     convention gap, not yet codified.**
