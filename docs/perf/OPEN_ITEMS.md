@@ -3254,10 +3254,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Status:** OPEN — cause unknown.
     > - **Current-number-or-verdict:** head/base 1.12 to 1.20 in all ten jobs of
     >   run `52028961575`; descriptive only, no job passed its per-seed control.
-    > - **Next trigger:** attribute the loss to a feature (series with one extra
-    >   removed at a time), and check why the per-seed control rejects a
-    >   deterministic holdout.
-    > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`.
+    >   One-extra-removed series (task #692) nominate nothing; `small-lane-batch`
+    >   and `class-run-records` stand out descriptively.
+    > - **Next trigger:** run round two (those features alone and together).
+    > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
+    >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
 
 ## Recently resolved (closure trail — do not re-list as open)
 
