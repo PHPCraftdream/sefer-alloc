@@ -1133,12 +1133,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
     > **Current state**
-    > - **Status:** OPEN — three kernel calls became one; the rest is one call per fresh block against mimalloc's own reserved memory.
-    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10).
-    > - **Next trigger:** the `medium-classes` run of `docs/perf/T698C_PREREG.md`
-    >   (shared segments instead of one mapping per block); `large-region` does not
-    >   apply (64-bit Linux only, alignment up to 4096 bytes).
-    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`, `docs/perf/t698b/vs_mimalloc/digest.md`.
+    > - **Status:** OPEN — closed by an opt-in only.
+    > - **Current-number-or-verdict:** `aligned_64k`, against mimalloc: `production-fast`
+    >   2.06; with `aligned-medium-classes` 1.01 pooled, `realloc` unchanged; GO on
+    >   EPYC 7763, UNDECIDED on 9V45, so not in `production-fast`.
+    > - **Next trigger:** three anchor-valid jobs on EPYC 9V45 under a new
+    >   preregistration, before the feature joins `production-fast`.
+    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
+    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a

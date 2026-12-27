@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### Opt-in medium classes for over-aligned requests only, task #698 (2026-12-27)
 
-- [api] `perf(opt-in)`: new feature `aligned-medium-classes`, in no default, `production` or `production-fast`. A request with alignment above 16 may get a medium size class (256 KiB to 1 MiB) in a shared segment; with alignment at most 16 behaviour is as without medium classes. Its effect on time and memory is not yet measured.
+- [api] `perf(opt-in)`: new feature `aligned-medium-classes`, in no default, `production` or `production-fast`. A request with alignment above 16 may get a medium size class (256 KiB to 1 MiB) in a shared segment; with alignment at most 16 behaviour is as without medium classes. Measured on Windows: `aligned_64k` 1.01 of mimalloc pooled against 2.06 without the feature, `realloc` chains unchanged; the verdict is GO on EPYC 7763 and UNDECIDED on 9V45 (`docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`). Memory was reported, not judged.
 
 ### One call for an aligned reservation on 64-bit Windows, task #698 (2026-12-27)
 
