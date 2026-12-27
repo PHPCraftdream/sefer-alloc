@@ -3268,12 +3268,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 307. **[A] `production-fast` is slower than `production` on `realloc_x1p25`.** (Filed 2026-12-27, task #659.)
 
     > **Current state**
-    > - **Status:** OPEN — cause unknown.
-    > - **Current-number-or-verdict:** head/base 1.12 to 1.20 in all ten jobs of
-    >   run `52028961575`; descriptive only, no job passed its per-seed control.
-    >   One-extra-removed series (task #692) nominate nothing; `small-lane-batch`
-    >   and `class-run-records` stand out descriptively.
-    > - **Next trigger:** run round two (those features alone and together).
+    > - **Status:** OPEN — the large part is fixed, the rest has no nominated cause.
+    > - **Current-number-or-verdict:** `production-fast` against `production`
+    >   pooled 1.09 after the one-block refill (NO-GO against 1.05; 1.10 and 1.12
+    >   by CPU class), was 1.12 to 1.20. It stays faster than mimalloc (0.66).
+    > - **Next trigger:** a Linux profile of the chain, `production-fast` against
+    >   `production`.
     > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
     >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
 

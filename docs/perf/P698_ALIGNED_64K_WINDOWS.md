@@ -119,3 +119,16 @@ mimalloc takes such blocks from memory it reserved earlier. Regions that would
 do the same here (`large-region`) were tried on Windows and rejected (card 174).
 The judge series that decide this change are preregistered in
 `t698b/{vs_mimalloc,vs_before}/prereg.json`.
+
+## Verdicts of the judge series
+
+Windows, scenario `aligned_64k`, commit `a71258242` for the changed code; the
+ratios are pooled and descriptive, the verdicts are per CPU class.
+
+| series | compares | pooled | verdict |
+|---|---|---|---|
+| `t698b/vs_mimalloc` | `production-fast` against mimalloc | 2.06 | NO-GO against 1.10: EPYC 9V45 at 2.02, EPYC 7763 short of jobs |
+| `t698b/vs_before` | `production` with the call against without it (`6cfee1f1d`) | 0.90 | UNDECIDED after the one top-up: EPYC 7763 GO, EPYC 9V45 has 1 anchor-valid job of 3 |
+
+Plain `production` stays about 3.5 times mimalloc on this load
+(`vs_before/digest.md`, head against mimalloc).

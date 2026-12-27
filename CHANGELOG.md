@@ -32,7 +32,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### One-block refill for a moving realloc under `small-lane-batch`, tasks #692 #697 (2026-12-27)
 
-- [fix] A growing `realloc` into a size class with an empty magazine now refills one block instead of the class depth, up to 64 blocks that the chain never popped. Builds without `small-lane-batch` are unaffected. No speedup is measured yet.
+- [fix] A growing `realloc` into a size class with an empty magazine now refills one block instead of the class depth, up to 64 blocks that the chain never popped. Builds without `small-lane-batch` are unaffected. Measured: `production-fast` against `production` on `realloc_x1p25` is 1.09 pooled (was 1.12 to 1.20 on other machines), still above the 1.05 bound (`docs/perf/T692_REALLOC_X1P25_RESULTS.md`).
 
 ### out-of-lock fresh slab reserves on Linux, task #664 (2026-12-27)
 
