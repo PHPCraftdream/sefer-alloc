@@ -3260,6 +3260,25 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
     >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
 
+308. **[A] Short-lived threads are 2.3 to 3.1 times slower than mimalloc on Linux.** (Filed 2026-12-27, task #669.)
+
+    > **Current state**
+    > - **Status:** OPEN — cause unknown.
+    > - **Current-number-or-verdict:** wall ratio 2.3 to 3.1 in cell `short` on
+    >   three hosts, `production` and `production-fast`; Windows 0.80 to 0.85.
+    > - **Next trigger:** attribute the thread start and exit cost on Linux.
+    > - **Evidence:** `docs/perf/P669_CHURN_RESULTS.md`.
+
+309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
+
+    > **Current state**
+    > - **Status:** OPEN — measured, not changed.
+    > - **Current-number-or-verdict:** `leaf_reserve` median maximum 204 us,
+    >   `sidecar_reserve` 4.2 us.
+    > - **Next trigger:** reserve outside the lock if a contended program shows
+    >   the wait, or when the pool code changes.
+    > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
+
 ## Recently resolved (closure trail — do not re-list as open)
 
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
