@@ -4,6 +4,9 @@ Plan: [p664_prereg.md](p664_prereg.md). `SLOW` means the median of the maximum
 call time in the branch is more than 5 times the control's; it is not a defect
 by itself.
 
+Entry point: a `SeferAlloc` static driven directly (it is not installed as the
+global allocator in this mode), with peak retention off.
+
 | system | case | verdict | median hit | control ratio |
 |---|---|---|---|---|
 | Linux | `leaf_reserve` (slab reserve under the pool lock) | SLOW | 204 us | 3918 |

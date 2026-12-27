@@ -4,6 +4,9 @@ Plan: [T692_REALLOC_X1P25_PREREG.md](T692_REALLOC_X1P25_PREREG.md). All four
 verdicts are **UNDECIDED**: no preregistered CPU class reached 3 anchor-valid
 jobs. **Nothing is nominated.**
 
+Entry point: `SeferAlloc` and mimalloc statics called directly through
+`GlobalAlloc` in `examples/g1_wild_judge.rs`, not an installed global allocator.
+
 Descriptive only (ten jobs per series, outside the verdict), head against
 `production` on the same commit:
 

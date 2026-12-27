@@ -5,6 +5,9 @@ Plan: [P669_CHURN_PREREG.md](P669_CHURN_PREREG.md). Verdict per the plan:
 `production-fast`), **Windows does not**. A flag is for follow-up only, not a
 cause.
 
+Entry point: the installed `#[global_allocator]` of `examples/p669_churn.rs`, the
+layer a user program goes through.
+
 Wall time against mimalloc, cell `short` (gmean across streams), three hosts
 per system:
 
