@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### out-of-lock fresh slab reserves on Linux, task #664 (2026-12-27)
+
+- [change] Fresh slab reserves in the leaf facade now run outside the pool lock on Linux; no measured speedup.
+
 ### peak-retention: one shared recent-peak share type, task #662 (2026-12-27)
 
 - [refactor] The recent-peak share rule, written three times (small pool, Large cache, regions), now lives in one shared type over the process `PeakRetentionBudget` ledger; the behavior is unchanged.

@@ -3272,11 +3272,30 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
 
     > **Current state**
-    > - **Status:** OPEN — measured, not changed.
-    > - **Current-number-or-verdict:** `leaf_reserve` median maximum 204 us,
-    >   `sidecar_reserve` 4.2 us.
-    > - **Next trigger:** reserve outside the lock if a contended program shows
-    >   the wait, or when the pool code changes.
+    > - **Status:** OPEN — implementation landed (reserve moved outside the pool
+    >   mutex on both pools), awaiting native CI and a contention-peak perf run;
+    >   no measured speedup is claimed yet.
+    > - **Current-number-or-verdict:** historic medians across run maxima:
+    >   `leaf_reserve` 204 us, `sidecar_reserve` 4.2 us.
+    > - **Implementation now in tree (verification pending):** both pools
+    >   reserve/advise outside the mutex, then recheck under it and adopt only a
+    >   still-needed candidate; at most two unpublished reservations per pool
+    >   (the loser is released outside the lock). Leaf: a third exhausted miss
+    >   waits without holding the mutex and does not fabricate OOM — a real
+    >   refusal still returns null unless capacity appeared meanwhile. Sidecar:
+    >   saturation or a real mmap refusal falls back to a private span (retry
+    >   allowed); a needed discard/advice failure stays sticky, a surplus
+    >   failure is ignored, and an already-sticky failure still wins. No
+    >   background thread and no production TLS; the stack owns the candidate
+    >   and permit through unwind and normal teardown; published mappings live
+    >   for the process. Fork contract unchanged from the README: quiescent
+    >   single-thread fork unaffected, multithread fork plus immediate exec
+    >   supported, child allocator use before exec unsupported, no atfork hooks.
+    >   No existing Loom model exercises these pools (tests include a leaf
+    >   stub; the sidecar backing is selected out via Vmem availability under
+    >   Loom).
+    > - **Next trigger:** run the perf follow-up (lock wait and contention
+    >   peak) and confirm on native CI before closing the card.
     > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
 
 ## Recently resolved (closure trail — do not re-list as open)
