@@ -2975,6 +2975,12 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
 
 ### When the OS refuses memory
 
+On Linux one reservation is usually two kernel mappings (measured for Large
+blocks, `docs/perf/P679_LINUX_VMA_CENSUS_RESULTS.md`). With `vm.max_map_count`
+at the kernel default of 65530 the process would run out of mappings near 32
+thousand live reservations (derived, not observed); raise the limit for such a
+program.
+
 Before `alloc`, `alloc_zeroed` or `realloc` returns null, the heap gives back
 what it holds (the Large cache, the pooled segments), collects what other
 threads freed into it, does the same for the heaps of exited threads, and

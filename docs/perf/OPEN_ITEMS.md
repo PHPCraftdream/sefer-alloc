@@ -190,10 +190,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 660. **[A] Idle worker memory: `production-fast` RSS stays high after free.** (Filed 2026-12-26, P675, task #660.)
 
    > **Current state**
-   > - **Status:** OPEN — cause not attributed; candidate owner trim preregistered, not run.
-   > - **Current number-or-verdict:** Linux 16 workers after free and five seconds later: 3784 MiB on each host for `production-fast` vs 2908–3088 for mimalloc; split unknown.
-   > - **Next trigger:** run the preregistered owner-trim experiment (voluntary release of up to 64 MiB of whole free units per worker before parking, per `docs/perf/P660_IDLE_RETENTION.md`); acceptance per its paired-median criteria.
-   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`.
+   > - **Status:** OPEN — trim measured in a pilot (2026-12-27): DEFER, no default change.
+   > - **Current number-or-verdict:** Linux, 16 workers: a full trim returns about 3.6 GiB and a bounded one about 1.0 GiB, but the first burst after idle is 6 to 9 and 2.8 to 4.2 times slower (gate 1.05).
+   > - **Next trigger:** a trim that keeps the wake cost within the gate, or three dedicated hosts per system for a deciding run.
+   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`, `docs/perf/P660_IDLE_RESULTS.md`.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
