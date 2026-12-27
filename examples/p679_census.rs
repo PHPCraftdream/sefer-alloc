@@ -58,6 +58,7 @@ mod judge {
     const HG: i32 = 14;
     const NH: i32 = 15;
     const CAP: usize = 64;
+    const READ_CHUNK: usize = 64 * 1024;
     unsafe extern "C" {
         fn syscall(number: i64, ...) -> i64;
         fn getpagesize() -> i32;
@@ -233,7 +234,9 @@ mod judge {
         let mut f = File::open(path).map_err(|_| "incomplete_open")?;
         let mut n = 0;
         while n < buf.len() {
-            let k = f.read(&mut buf[n..]).map_err(|_| "incomplete_read")?;
+            // Bounded: `/proc/sys/*` refuses one read of KMALLOC_MAX_SIZE (4 MiB) or more.
+            let end = buf.len().min(n + READ_CHUNK);
+            let k = f.read(&mut buf[n..end]).map_err(|_| "incomplete_read")?;
             if k == 0 {
                 return Ok(&buf[..n]);
             }
