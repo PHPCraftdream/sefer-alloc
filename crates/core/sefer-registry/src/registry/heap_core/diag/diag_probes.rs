@@ -798,3 +798,36 @@ impl HeapCore {
         self.core.dbg_find_segment_with_free(class_idx)
     }
 }
+
+impl HeapCore {
+    /// P660 (task #660) bounded owner trim bridge: flush the local batches
+    /// (magazines/tcache) owned by this `HeapCore` — the same flush the
+    /// production `trim_cold_retention` performs — so flushed blocks can
+    /// empty segments before the pool step, then delegate to
+    /// `AllocCore::dbg_p660_bounded_trim` with the preregistered 64 MiB
+    /// budget. Returns `[large, region, pool]` bytes released.
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "alloc-decommit",
+        feature = "fastbin"
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_p660_bounded_trim(&mut self) -> [usize; 3] {
+        self.flush_all_tcache();
+        self.core.dbg_p660_bounded_trim(64 << 20)
+    }
+
+    /// P660 (task #660) cumulative stats readout: forwards
+    /// `AllocCore::dbg_p660_stats` (see that module for the slot layout).
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "alloc-decommit"
+    ))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_p660_stats(&self) -> [usize; 9] {
+        self.core.dbg_p660_stats()
+    }
+}

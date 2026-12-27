@@ -1,6 +1,10 @@
 #[path = "p455_touch_diag.rs"]
 mod p455_touch_diag;
 
+/// Task #668 minimal portable untimed leaf-promotion diagnostic (see leaf_promo_diag.rs).
+#[path = "leaf_promo_diag.rs"]
+mod leaf_promo_diag;
+
 // P316 `sefer_thp2` / `sefer_thp4`, G1 `sefer_rm1` / `sefer_rm4` (see thp.rs)
 // and the task-#410 `sefer_rmmin1` arm: compiled ONLY under `all(internals,
 // alloc-decommit, not(numa-aware))` — the exact availability conjunction of `dbg_resolved_thp_tuple`
@@ -116,6 +120,16 @@ use thp_request::thp_request_json;
 /// task #353). See the module docs there.
 #[path = "scenarios.rs"]
 mod scenarios;
+
+/// Task #671: opt-in aligned scenarios `aligned_128` / `aligned_64k` (see
+/// aligned_scenarios.rs).
+#[path = "aligned_scenarios.rs"]
+mod aligned_scenarios;
+
+/// Task #671: opt-in producer-consumer hand-off scenario `small_handoff`
+/// (see small_handoff.rs).
+#[path = "small_handoff.rs"]
+mod small_handoff;
 
 /// P610 lean arms (`sefer_lean_pool` / `sefer_lean_large`) — configs, oracles,
 /// dispatch (see p610_stack.rs).
@@ -305,6 +319,10 @@ pub(super) fn run_main() {
     // allocator call and the timer (same point as p613_stack::begin; nothing
     // enters the window).
     let p619_pre = p619_stack::begin(arm);
+    // Task #668: logical class-leaf promotion baseline (grow64 / sefer_default
+    // only); nothing runs outside internals + bench-internals.
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    let leaf_promo_pre = leaf_promo_diag::begin(&a[1], arm);
     let (wall_ns, idle_row) = (entry.timed)(
         &a,
         arm,
@@ -813,6 +831,20 @@ pub(super) fn run_main() {
     let os = format!("{os}{p610_json}");
     let os = format!("{os}{p613_json}");
     let os = format!("{os}{p619_json}");
+    // Task #668: append the `leaf_promotions` delta in place (no re-format of
+    // the whole buffer; nothing runs outside internals + bench-internals).
+    #[cfg_attr(
+        not(all(feature = "internals", feature = "bench-internals")),
+        allow(unused_mut)
+    )]
+    let mut os = os;
+    #[cfg(all(feature = "internals", feature = "bench-internals"))]
+    {
+        let leaf_promo_json = leaf_promo_diag::finish(leaf_promo_pre);
+        if !leaf_promo_json.is_empty() {
+            os.push_str(&leaf_promo_json);
+        }
+    }
     // Which path the timed window ran.
     let os = format!("{os},\"dispatch\":\"{}\"", entry.dispatch);
     #[cfg(all(

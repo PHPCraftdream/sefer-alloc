@@ -37,7 +37,7 @@ on:
         type: string
         default: production
       scenarios:
-        description: Scenarios, empty means the seven G1 ones; large_dense is allowed
+        description: Scenarios, empty means the seven G1 ones; large_dense and the exchange_* p321 cells are allowed, and exchange_* must not be mixed with G1 scenarios
         required: false
         type: string
         default: ""
@@ -73,6 +73,7 @@ jobs:
       head_features: ${{ steps.plan.outputs.head_features }}
       scenarios: ${{ steps.plan.outputs.scenarios }}
       seeds: ${{ steps.plan.outputs.seeds }}
+      example: ${{ steps.plan.outputs.example }}
       hosts: ${{ steps.plan.outputs.hosts }}
       runner: ${{ steps.plan.outputs.runner }}
     steps:
@@ -122,6 +123,7 @@ jobs:
       HEAD_FEATURES: ${{ needs.plan.outputs.head_features }}
       SCENARIOS: ${{ needs.plan.outputs.scenarios }}
       SEEDS: ${{ needs.plan.outputs.seeds }}
+      EXAMPLE: ${{ needs.plan.outputs.example }}
       SRC_A: ca
       SRC_B: ${{ needs.plan.outputs.same == 'true' && 'ca' || 'cb' }}
     steps:
@@ -185,8 +187,8 @@ jobs:
             case $b in A) src="$SRC_A"; f="$BASE_FEATURES" ;; B) src="$SRC_B"; f="$HEAD_FEATURES" ;; esac
             export CARGO_TARGET_DIR="$T/p651-$b"
             for seed in $(seq 1 12); do
-              (cd "$W/$src" && cargo rustc --release --locked --example g1_wild_judge --features "$f" -- -C "link-arg=-Wl,--shuffle-sections=.text*=$seed")
-              cp "$CARGO_TARGET_DIR/release/examples/g1_wild_judge" "$T/p651-bin/$b$seed"
+              (cd "$W/$src" && cargo rustc --release --locked --example "$EXAMPLE" --features "$f" -- -C "link-arg=-Wl,--shuffle-sections=.text*=$seed")
+              cp "$CARGO_TARGET_DIR/release/examples/$EXAMPLE" "$T/p651-bin/$b$seed"
               echo "$b $seed $(sha256sum "$T/p651-bin/$b$seed" | cut -d' ' -f1)" >> "$OUT/layouts.txt"
             done
           done
@@ -202,7 +204,7 @@ jobs:
           for b in A B; do
             case $b in A) src="$SRC_A"; f="$BASE_FEATURES" ;; B) src="$SRC_B"; f="$HEAD_FEATURES" ;; esac
             (cd "$W/$src" && CARGO_TARGET_DIR="$T/p651-$b" P645_CAPTURE="$T/p651-cap-$b" \
-              cargo rustc --release --locked --example g1_wild_judge --features "$f" -- -C "linker=$shim")
+              cargo rustc --release --locked --example "$EXAMPLE" --features "$f" -- -C "linker=$shim")
             test -f "$T/p651-cap-$b/link.json"
             $LAYOUT relink --capture "$T/p651-cap-$b" --build "$b" --bin-dir "$T/p651-bin" \
               --layouts "$OUT/layouts.txt" --stats "$OUT/layout_stats.jsonl"

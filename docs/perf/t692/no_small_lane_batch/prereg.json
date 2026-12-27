@@ -1,0 +1,19 @@
+{
+ "note": "t692 realloc x1p25, no small lane batch",
+ "os": "linux",
+ "kind": "opt-in",
+ "target": [
+  "realloc_x1p25"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.05,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeds": [
+  1
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V74 80-Core Processor"
+ ]
+}

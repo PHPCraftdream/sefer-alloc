@@ -2904,6 +2904,22 @@ required-features = ["production"]
 name = "p675_mt_g1"
 required-features = ["production"]
 
+# P660 (task #660): idle-worker owner-trim judge, paired RSS gate capture
+# (docs/perf/P660_IDLE_RETENTION.md). Runs the P675 idle replay per worker
+# (fill about 200 MiB, free, one 64 B block every 10 ms for 5 s) with an
+# owner trim after the fill: `none` (control, timed mode only), the existing
+# full `trim_current_thread()`, or the bounded `dbg_p660_bounded()` candidate
+# (at most 64 MiB of whole free units per worker, applied after the
+# local-batch flush). Three positional args: `profile` (production-fast |
+# production | mimalloc), `workers` (1 | 4 | 16), `arm` (none | full |
+# bounded). One JSON object per run on stdout. The mimalloc control builds
+# with `RUSTFLAGS="--cfg rp2_mimalloc"`; it needs the `dbg_p660_*` hooks,
+# hence `internals` + `bench-internals`.
+# Measurement only — no default, version or dependency change.
+[[example]]
+name = "p660_idle"
+required-features = ["production", "internals", "bench-internals"]
+
 # P454 (task #454, design docs/perf/P454_P410_GLOBAL_ALLOCATOR_DESIGN.md):
 # installed-`#[global_allocator]` judge for the P410
 # `LargeCacheConfig::huge_page_realloc_min_bytes` knob. THREE structurally

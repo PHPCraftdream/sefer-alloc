@@ -6,25 +6,12 @@ use super::stream::{
 
 use core::cell::Cell;
 
-/// P422/task #391 — owner release-cause tags for RELEASED events (three-bit
-/// tag space, `AdviceEvent::RELEASE_CAUSE_SHIFT`). Bench-internals diagnostic
-/// attribution ONLY: a tag never changes a native outcome, a retry, or any
-/// allocator policy. `0` = unspecified (every release that is not explicitly
-/// tagged by a cause-recording call site).
-pub struct AdviceReleaseCause;
-impl AdviceReleaseCause {
-    pub const UNSPECIFIED: u8 = 0;
-    /// P416 §4.2 idle policy: one FIFO-oldest whole cached span released by
-    /// the opt-in owner-idle-release mode after a full quiet interval.
-    pub const IDLE_RELEASE: u8 = 1;
-    /// Admission-pressure FIFO eviction: the byte-budget/slot-capacity
-    /// evict-and-retry loop on a Large deposit (P416 §4.2 rule 4).
-    pub const FIFO_ADMISSION: u8 = 2;
-    /// Existing Lazy-decay step release (`run_decay_step`/`evict_at_least`).
-    pub const LAZY_DECAY: u8 = 3;
-    /// Full-cache teardown/trim release (`evict_all` / full trim paths).
-    pub const TRIM: u8 = 4;
-}
+/// Opaque caller-supplied release-cause tag for RELEASED events (three-bit
+/// wire range, `AdviceEvent::RELEASE_CAUSE_SHIFT`), bounded by the private
+/// OS protocol max of 4. Bench-internals diagnostic attribution ONLY: a tag never changes a native
+/// outcome, a retry, or any release path. `0` = unspecified (every release
+/// that is not explicitly tagged by a cause-recording call site).
+const UNSPECIFIED_RELEASE_CAUSE: u8 = 0;
 
 // Pending cause tag for the NEXT release attempt on this thread. Exactly-once
 // discipline: armed only by `set_release_tag` while capture is running, and
@@ -94,8 +81,7 @@ impl AdviceCapture {
             // then); if capture stopped between an arm and this call, the
             // associated release is not being captured either, so clearing
             // never loses an attributed event.
-            let _ =
-                PENDING_RELEASE_TAG.try_with(|slot| slot.set((AdviceReleaseCause::UNSPECIFIED, 0)));
+            let _ = PENDING_RELEASE_TAG.try_with(|slot| slot.set((UNSPECIFIED_RELEASE_CAUSE, 0)));
             return None;
         }
         match AdviceReleaseScope::enter(reservation, len) {
@@ -112,8 +98,11 @@ impl AdviceCapture {
     /// failure into the caller, never affects release outcome, and is reset
     /// to unspecified by the consuming `release_begin` regardless of whether
     /// an event is ultimately recorded. The tag and usable size are stored
-    /// distinctly from the captured mapping length. Reserved tags (`> 4`)
-    /// are rejected: the tag is silently downgraded to unspecified.
+    /// distinctly from the captured mapping length. The tag is an opaque,
+    /// caller-supplied classification within the private OS protocol wire
+    /// range `0..=4` (`0` = unspecified);
+    /// out-of-range input is ignored and does NOT overwrite an earlier
+    /// pending tag — the previously armed tag stays in place.
     ///
     /// The tag is armed ONLY while a capture is actually running
     /// (`EVENTS.is_started()`). When capture is inactive no `release_begin`
@@ -121,7 +110,10 @@ impl AdviceCapture {
     /// leave a stale tag that a later, unrelated capture release would
     /// misattribute; refusing to arm closes that path at the source.
     pub fn set_release_tag(cause: u8, usable_size: usize) {
-        if Self::native_available() && EVENTS.is_started() && cause <= AdviceReleaseCause::TRIM {
+        if Self::native_available()
+            && EVENTS.is_started()
+            && cause <= AdviceEvent::MAX_RELEASE_CAUSE
+        {
             let _ = PENDING_RELEASE_TAG.try_with(|slot| slot.set((cause, usable_size)));
         }
     }
@@ -133,8 +125,8 @@ impl AdviceCapture {
         // release event. `try_with` failure (thread-local torn down) degrades
         // to unspecified exactly like `AdviceReleaseScope`'s semantics.
         let tag = PENDING_RELEASE_TAG
-            .try_with(|slot| slot.replace((AdviceReleaseCause::UNSPECIFIED, 0)))
-            .unwrap_or((AdviceReleaseCause::UNSPECIFIED, 0));
+            .try_with(|slot| slot.replace((UNSPECIFIED_RELEASE_CAUSE, 0)))
+            .unwrap_or((UNSPECIFIED_RELEASE_CAUSE, 0));
         if Self::native().is_err() {
             return None;
         }

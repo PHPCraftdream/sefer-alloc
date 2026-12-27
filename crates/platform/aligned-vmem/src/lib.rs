@@ -241,8 +241,6 @@ pub use validate_page_size::validate_page_size;
 #[cfg(feature = "bench-internals")]
 mod bench_internals;
 #[cfg(feature = "bench-internals")]
-pub use bench_internals::advice::AdviceReleaseCause;
-#[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub use bench_internals::advice::{
     AdviceCapture, AdviceCaptureSnapshot, AdviceEvent, AdviceEventLog, AdviceLifetimeLedger,

@@ -75,3 +75,12 @@ test('pre-data amendment links the runner, census judge and reconciler', () => {
     assert.ok(links.includes(join(repoRoot, path)), `amendment must link ${path}`);
   }
 });
+
+// /proc/sys rejects one read of 4 MiB or more (ENOMEM): the first census run
+// recorded `incomplete_read` for every sample with an 8 MiB read.
+test('the census judge reads proc files in bounded chunks', () => {
+  const judge = readFileSync(new URL('../examples/p679_census.rs', import.meta.url), 'utf8');
+  assert.match(judge, /const READ_CHUNK: usize = 64 \* 1024;/);
+  assert.match(judge, /f\.read\(&mut buf\[n\.\.end\]\)/);
+  assert.doesNotMatch(judge, /f\.read\(&mut buf\[n\.\.\]\)/);
+});

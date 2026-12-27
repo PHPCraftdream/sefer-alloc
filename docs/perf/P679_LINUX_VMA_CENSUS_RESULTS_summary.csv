@@ -1,0 +1,10 @@
+pop,n,reps_total,reps_valid,verdict_cell,verdict_pop,median_net_per_target,min_net_per_target,max_net_per_target,median_net,min_net,max_net,advice_accepted,refused,skipped
+small,16,5,5,consistent,incomplete,2.0000,2.0000,2.0000,32,32,32,80,0,0
+small,64,5,3,incomplete,incomplete,2.0000,2.0000,2.0000,128,128,128,320,0,0
+small,256,5,5,consistent,incomplete,2.0000,2.0000,2.0000,512,512,512,1280,0,0
+large1,16,5,5,consistent,consistent,2.0000,1.9375,2.0000,32,31,32,80,0,0
+large1,64,5,5,consistent,consistent,1.9844,1.9844,2.0000,127,127,128,320,0,0
+large1,256,5,5,consistent,consistent,1.9961,1.9961,2.0000,511,511,512,1280,0,0
+large16,16,5,5,consistent,consistent,1.9375,1.9375,2.0000,31,31,32,80,0,0
+large16,64,5,5,consistent,consistent,2.0000,1.9844,2.0000,128,127,128,320,0,0
+large16,256,5,5,consistent,consistent,2.0000,1.9961,2.0000,512,511,512,1280,0,0

@@ -591,10 +591,10 @@ fn idle_tail_impl<A: ArmAlloc>(
             snap.boundary
         ));
     }
-    const CAUSE_IDLE: u8 = aligned_vmem::AdviceReleaseCause::IDLE_RELEASE;
-    const CAUSE_FIFO: u8 = aligned_vmem::AdviceReleaseCause::FIFO_ADMISSION;
-    const CAUSE_LAZY: u8 = aligned_vmem::AdviceReleaseCause::LAZY_DECAY;
-    const CAUSE_TRIM: u8 = aligned_vmem::AdviceReleaseCause::TRIM;
+    const CAUSE_IDLE: u8 = sefer_alloc_core::AdviceReleaseCause::IDLE_RELEASE;
+    const CAUSE_FIFO: u8 = sefer_alloc_core::AdviceReleaseCause::FIFO_ADMISSION;
+    const CAUSE_LAZY: u8 = sefer_alloc_core::AdviceReleaseCause::LAZY_DECAY;
+    const CAUSE_TRIM: u8 = sefer_alloc_core::AdviceReleaseCause::TRIM;
     // Whole-run counters (reconciliation scope) ...
     let mut idle_events = 0u64;
     let mut idle_confirmed = 0u64;

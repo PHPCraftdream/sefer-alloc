@@ -16,7 +16,8 @@
       "name": "config",
       "crates": [],
       "modules": [
-        "alloc_core.config"
+        "alloc_core.config",
+        "peak_share"
       ]
     },
     {
@@ -24,7 +25,9 @@
       "name": "core",
       "crates": [],
       "modules": [
-        "alloc_core.alloc_core"
+        "alloc_core.alloc_core",
+        "advice_release_cause",
+        "alloc_core.p660_diag"
       ]
     },
     {

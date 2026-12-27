@@ -36,10 +36,16 @@ impl AdviceEvent {
     /// RELEASED events; `words[3]` is the release-begin marker slot) carries
     /// the releasing owner's reported usable size,
     /// `0` = unreported — again kept DISTINCT from the mapping length.
-    /// Only the five `AdviceReleaseCause` values `0..=4` are valid; reserved
-    /// tags `5..=7` are rejected by the constructors and the decoder alike.
+    /// Only the opaque caller-supplied cause tags `0..=4` are valid on the
+    /// wire; reserved tags `5..=7` are rejected by the constructors and the
+    /// decoder alike.
     pub const RELEASE_CAUSE_SHIFT: u32 = 12;
     const RELEASE_CAUSE_MASK: u64 = 0x7;
+    /// Private OS protocol bound: the three-bit wire range accepts the opaque
+    /// caller-supplied tags `0..=4`; `0` = unspecified. Anything above this
+    /// bound is reserved on the wire and rejected/ignored exactly like any
+    /// other reserved tag.
+    pub(crate) const MAX_RELEASE_CAUSE: u8 = 4;
     /// RELEASED events store the owner-reported usable size in the (formerly
     /// always-zero) `words[4]` slot. (`words[3]` is already the release-begin
     /// marker slot — `RELEASE_BEGIN == USABLE == 3` — so it cannot host the
@@ -207,7 +213,7 @@ impl AdviceEvent {
         if begin > 65536 {
             return Err("release marker exceeds capture bound");
         }
-        if cause > crate::bench_internals::advice::AdviceReleaseCause::TRIM {
+        if cause > Self::MAX_RELEASE_CAUSE {
             return Err("reserved release cause tag");
         }
         let usable = u64::try_from(usable_size).map_err(|_| "event integer conversion overflow")?;
@@ -285,7 +291,7 @@ impl AdviceEvent {
                         (words[0] >> Self::RELEASE_CAUSE_SHIFT) & Self::RELEASE_CAUSE_MASK,
                     )
                     .map_err(|_| "invalid release cause tag")?;
-                    if cause > crate::bench_internals::advice::AdviceReleaseCause::TRIM {
+                    if cause > Self::MAX_RELEASE_CAUSE {
                         return Err("reserved release cause tag");
                     }
                     let usable = usize::try_from(words[Self::RELEASE_USABLE])

@@ -3,7 +3,6 @@
 
 use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
-use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
 
 /// Region calls between two clock reads.
@@ -119,23 +118,30 @@ impl AllocCore {
             return;
         };
         let idle = set.idle_bytes();
-        let held = if closed { 0 } else { set.peak.min(set.grant) };
+        let held = if closed {
+            0
+        } else {
+            set.peak.min(set.grant.bytes())
+        };
         if set.idle_pages <= set.purge_floor || idle <= base + held {
             return;
         }
         if self.region.config.get().uses_share() && !closed {
             let want = (idle - base).min(set.peak);
-            if want > set.grant {
-                let add = (want - set.grant).next_multiple_of(PeakRetentionBudget::STEP);
-                if PeakRetentionBudget::try_take(add, self.decay_config.peak_retention_bytes()) {
-                    set.grant += add;
-                } else {
-                    set.share_refused += 1;
-                    set.share_blocked = self.region.config.get().mode() == LargeRegionMode::Auto;
-                }
+            if !set
+                .grant
+                .grow_unchecked(want, self.decay_config.peak_retention_bytes())
+            {
+                set.share_refused += 1;
+                set.share_blocked = self.region.config.get().mode() == LargeRegionMode::Auto;
             }
         }
-        let limit = base + if closed { 0 } else { set.peak.min(set.grant) };
+        let limit = base
+            + if closed {
+                0
+            } else {
+                set.peak.min(set.grant.bytes())
+            };
         if idle <= limit {
             return;
         }
@@ -163,6 +169,11 @@ impl AllocCore {
             return 0;
         };
         let mut freed = 0;
+        // P660 (task #660): capture the idle-page count before the purge
+        // loop so the accounting below measures only pages this call
+        // confirmed purged.
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        let p660_before_idle_pages = set.idle_pages;
         while set.idle_bytes() > limit {
             let Some((index, first)) = set.oldest_idle(before) else {
                 break;
@@ -198,6 +209,16 @@ impl AllocCore {
                 set.purge_refused += 1;
             }
         }
+        // P660 (task #660): bench-only per-heap cumulative region release
+        // accounting — confirmed purged pages count once, whatever the
+        // caller (decay slice, trim slice, full trim).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        {
+            let p660_purged = p660_before_idle_pages.saturating_sub(set.idle_pages);
+            if p660_purged != 0 {
+                self.p660_note_region_release(p660_purged * PAGE_BYTES);
+            }
+        }
         freed
     }
 
@@ -209,14 +230,8 @@ impl AllocCore {
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
-        let keep = set
-            .idle_bytes()
-            .saturating_sub(base)
-            .next_multiple_of(PeakRetentionBudget::STEP);
-        if set.grant > keep {
-            PeakRetentionBudget::give_back(set.grant - keep);
-            set.grant = keep;
-        }
+        let keep_floor = set.idle_bytes().saturating_sub(base);
+        set.grant.trim(keep_floor);
     }
 
     /// One slice of [`region_trim`](Self::region_trim); `true` once all is done.
@@ -260,8 +275,18 @@ impl AllocCore {
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
+        // P660: an unmapped region's still-idle pages left the process with
+        // it (bench-only; accumulated under the live `set` borrow, noted
+        // after it ends).
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        let mut p660_unmapped_total = 0usize;
         for region in &mut set.regions[..set.used] {
             if region.is_empty() {
+                // Captured before the map reset below zeroes them.
+                #[cfg(all(feature = "bench-internals", feature = "internals"))]
+                {
+                    p660_unmapped_total += region.map.idle_pages() * PAGE_BYTES;
+                }
                 set.idle_pages -= region.map.idle_pages();
                 release_large_mapping(0, region.reservation, region.reservation_len);
                 region.base = core::ptr::null_mut();
@@ -274,6 +299,10 @@ impl AllocCore {
         set.purge_floor = 0;
         set.purge_before = 0;
         self.region_return_share();
+        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+        if p660_unmapped_total != 0 {
+            self.p660_note_region_release(p660_unmapped_total);
+        }
     }
 
     /// Whether an OS refusal has region memory to reclaim.
@@ -301,7 +330,7 @@ impl AllocCore {
         }
         set.used = 0;
         set.mapped = 0;
-        let share = core::mem::take(&mut set.grant);
+        let share = set.grant.take();
         // The set holds its own token: move it out, then unmap the set.
         let token = set.token.take();
         self.region.set = core::ptr::null_mut();
@@ -316,7 +345,7 @@ impl AllocCore {
         // SAFETY: non-null is this core's live sidecar; only read here.
         match unsafe { self.region.set.as_ref() } {
             Some(set) if set.purge_before != 0 => self.region_purge_slice(),
-            Some(set) if set.grant != 0 => self.region_decay_step(),
+            Some(set) if !set.grant.is_empty() => self.region_decay_step(),
             _ => {}
         }
     }
@@ -338,7 +367,7 @@ impl AllocCore {
             runs_freed: set.map_or(0, |s| s.runs_freed),
             live_bytes: set.map_or(0, |s| s.live_bytes),
             idle_bytes: set.map_or(0, LargeRegionSet::idle_bytes),
-            share_bytes: set.map_or(0, |s| s.grant),
+            share_bytes: set.map_or(0, |s| s.grant.bytes()),
             purged_bytes: set.map_or(0, |s| s.purged_bytes),
             purge_refused: set.map_or(0, |s| s.purge_refused),
             map_refused: set.map_or(0, |s| s.map_refused),
@@ -358,5 +387,45 @@ impl AllocCore {
         if let Some(set) = unsafe { self.region_set_mut() } {
             set.refuse_purge = refuse;
         }
+    }
+}
+
+// P660 (task #660, bench-only): read/trim seams for the bounded owner trim
+// (`crate::alloc_core::p660_diag`). Measurement-only: nothing here changes
+// policy, and everything is compiled out without the gate below (the file
+// itself only compiles under `large-region`, which the gate implies).
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "alloc-decommit"
+))]
+impl crate::alloc_core::alloc_core::AllocCore {
+    /// Currently idle (decommitable) region bytes, whole pages.
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // reads this core's own region sidecar, owner-only.
+    pub fn p660_region_idle_bytes(&self) -> usize {
+        // SAFETY: non-null is this core's live sidecar; read-only here.
+        unsafe { self.region.set.as_ref() }.map_or(0, LargeRegionSet::idle_bytes)
+    }
+
+    /// Current `peak-retention` region share (grant bytes).
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // reads this core's own region sidecar, owner-only.
+    pub fn p660_region_grant_bytes(&self) -> usize {
+        // SAFETY: non-null is this core's live sidecar; read-only here.
+        unsafe { self.region.set.as_ref() }.map_or(0, |set| set.grant.bytes())
+    }
+
+    /// Full region trim with a released-byte return value: exactly
+    /// [`Self::region_trim`], plus the delta of idle bytes it consumed
+    /// (purged pages + pages that left with unmapped empty regions).
+    #[doc(hidden)]
+    #[allow(unsafe_code)] // same owner-only sidecar access as `region_trim`.
+    pub fn p660_region_trim_bytes(&mut self) -> usize {
+        let before = self.p660_region_idle_bytes();
+        self.region_trim();
+        before.saturating_sub(self.p660_region_idle_bytes())
     }
 }

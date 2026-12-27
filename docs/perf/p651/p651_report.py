@@ -12,7 +12,7 @@ MIN_JOBS = 3
 PREREG_DEFAULT = {'note': None, 'kind': 'runtime', 'os': None, 'target': [],
                   'target_ratio': 'head/base', 'target_bound': 1.00,
                   'others_bound': 1.015, 'memory': 'guard', 'max_runs': 2,
-                  'class_warnings': False}
+                  'class_warnings': False, 'seeded_control': None}
 # O-8/O-9 fix (task #659): a prereg over seeded jobs must also name the exact
 # workload seeds and the CPU classes it is judged on; one run only.
 NEW_PREREG_KEYS = frozenset(('seeds', 'cpu_classes'))
@@ -42,7 +42,10 @@ def pack(B, art_root, out_dir):
                             int(m['host']))
         if name in archives:
             raise B.Invalid('%s is already packed' % name)
-        blobs = {f: (d / f).read_bytes() for f in B.JOB_FILES if (d / f).is_file()}
+        # EXTRA_JOB_FILES (task #668 exchange oracle.jsonl) are packed when
+        # the job carries them
+        blobs = {f: (d / f).read_bytes()
+                 for f in B.JOB_FILES + B.EXTRA_JOB_FILES if (d / f).is_file()}
         big = [f for f, v in blobs.items() if len(v) >= pack_tools.MAX_UNCOMPRESSED]
         if big:
             raise B.Invalid('%s is above the packer limit' % big[0])
@@ -81,6 +84,12 @@ def load_prereg(B, results):
         if type(pre['max_runs']) is not int or pre['max_runs'] != 1:
             raise B.Invalid('prereg.json: a seeded prereg counts exactly one '
                             'run; max_runs must be 1 (the seeded default)')
+    if 'seeded_control' in given:
+        if pre['seeded_control'] != 'job-geomean':
+            raise B.Invalid("prereg.json: seeded_control must be "
+                            "'job-geomean' when present")
+        if 'seeds' not in pre:
+            raise B.Invalid('prereg.json: seeded_control needs seeds')
     if pre['kind'] not in ('runtime', 'opt-in') \
             or pre['memory'] not in ('guard', 'reported') \
             or pre['target_ratio'] not in ('head/base', 'head/mi') \
@@ -133,14 +142,32 @@ def load_package(B, results):
     series = sorted(r for r, v in runs.items()
                     if note and v['title'] == 'p651 ' + note
                     and not note.startswith('trial'))
-    for r in series:
+    job_control = bool(pre and pre['seeded_control'])
+    counted = series[:(pre or PREREG_DEFAULT)['max_runs']]
+    for r in (series[:1] if job_control else series):
         if runs[r]['status'] != 'completed':
             raise B.Invalid('run %d is not completed; wait for it' % r)
-    counted = series[:(pre or PREREG_DEFAULT)['max_runs']]
     jobs, voids, reference, work = [], [], None, None
+
+    def select_top_up():
+        counts = {c: sum(j['cls'] == c for j in jobs)
+                  for c in pre['cpu_classes']}
+        eligible = bool(series) and any(n < MIN_JOBS for n in counts.values())
+        second = series[1] if len(series) > 1 else None
+        if eligible and second is not None:
+            if runs[second]['status'] != 'completed':
+                raise B.Invalid('run %d is not completed; wait for it'
+                                % second)
+            counted.append(second)
+        return {'first': series[0] if series else None, 'counts': counts,
+                'eligible': eligible, 'second': second}
+
+    top_up = None
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         for (run, attempt, host), job_note, data in packed:
+            if job_control and series and top_up is None and run > series[0]:
+                top_up = select_top_up()
             label = 'run %d host %d' % (run, host)
             if run not in runs:
                 raise B.Invalid('packed %s is not in %s' % (label, LEDGER))
@@ -158,8 +185,13 @@ def load_package(B, results):
                 if job_note != note:
                     raise B.Void('another decision: note %r' % job_note)
                 if run not in counted:
+                    if job_control and top_up is not None \
+                            and run == top_up['second']:
+                        raise B.Void('top-up refused: every preregistered '
+                                     'CPU class completed at least 3 jobs '
+                                     'in the first run')
                     raise B.Void('beyond the preregistered number of runs')
-                j = B.load_job(d)
+                j = B.load_job(d, job_control=job_control)
                 key = {k: j['spec'][k] for k in B.SPEC_SERIES}
                 key['seeds'] = j['spec'].get('seeds')
                 seeds = B.spec_seeds(j['spec']['seeds']) \
@@ -188,10 +220,13 @@ def load_package(B, results):
     if pre and 'seeds' not in pre and any(
             'seeds' in j['spec'] for j in jobs):
         raise B.Invalid('a prereg without seeds cannot judge seeded jobs')
+    if job_control and top_up is None:
+        top_up = select_top_up()
     have = {k[0] for k, _n, _d in packed}
     return {'jobs': jobs, 'voids': voids, 'prereg': pre, 'note': note,
             'spec': jobs[0]['spec'] if jobs else None,
-            'runs': counted, 'no_data': [r for r in series if r not in have]}
+            'runs': counted, 'no_data': [r for r in series if r not in have],
+            'top_up': top_up}
 
 
 # ------------------------------------------------------------------ numbers
@@ -321,7 +356,7 @@ def _counter(jobs, scenario, key, arm):
             if key in j['direct'][scenario]['median']]
 
 
-def class_report(B, title, jobs, spec):
+def class_report(B, title, jobs, spec, job_control=False):
     names = spec['scenarios']
     out = ['## ' + title, '', '%d valid jobs.' % len(jobs), '',
            '| scenario | head/base per job (run.host) | head/base pooled '
@@ -337,23 +372,55 @@ def class_report(B, title, jobs, spec):
             ('head/base', 'head/mi', 'base/mi', 'base_again/base'))))
     seeds = B.spec_seeds(spec['seeds']) if spec.get('seeds') else None
     if seeds:
-        out += ['', 'Per-seed head/base, pooled over the jobs above (equal '
-                'weight per seed, only jobs whose own control passed); the '
-                'control is the base_again/base point in [%.3f, %.3f], '
-                'inclusive per seed.' % B.SEED_CONTROL_WINDOW, '',
-                '| scenario | seed | head/base pooled | control ok |',
-                '|---|---|---|---|']
+        if job_control:
+            out += ['', 'Per-seed head/base, pooled over the jobs above (equal '
+                    'weight per seed); under the seeded-control amendment the '
+                    'control is the job-level base_again/base geometric mean '
+                    'over seeds and rounds in [%.3f, %.3f], inclusive, and the '
+                    'per-seed values decide nothing.' % B.SEED_CONTROL_WINDOW, '']
+        else:
+            out += ['', 'Per-seed head/base, pooled over the jobs above (equal '
+                    'weight per seed, only jobs whose own control passed); the '
+                    'control is the base_again/base point in [%.3f, %.3f], '
+                    'inclusive per seed.' % B.SEED_CONTROL_WINDOW, '']
+        out += ['| scenario | seed | head/base pooled | control ok |',
+                '|---|---|---|---|'] if not job_control else \
+            ['| scenario | seed | head/base pooled |', '|---|---|---|']
         for s in names:
             for seed in map(str, seeds):
-                ok_jobs = [j for j in jobs
-                           if j['direct'][s]['seed_anchor_ok'][seed]]
+                ok_jobs = jobs if job_control else \
+                    [j for j in jobs
+                     if j['direct'][s]['seed_anchor_ok'][seed]]
                 pts = [j['direct'][s]['per_seed'][seed]['head/base'][0]
                        for j in ok_jobs]
                 cell = '-' if not pts else \
                     (B.P._ci(B.T.geom_ci(pts)) if len(pts) > 1
                      else '%.4f (1 job)' % pts[0])
-                out.append('| %s | %s | %s | %d/%d |' % (
-                    s, seed, cell, len(ok_jobs), len(jobs)))
+                if job_control:
+                    # amendment: per-seed control decides nothing, so the
+                    # per-seed table carries no control column
+                    out.append('| %s | %s | %s |' % (s, seed, cell))
+                else:
+                    out.append('| %s | %s | %s | %d/%d |' % (
+                        s, seed, cell, len(ok_jobs), len(jobs)))
+        if job_control:
+            # amendment: the seed-level control points are diagnostic only;
+            # every job is listed, no filtering on a seed
+            out += ['', 'Seed-level base_again/base control points per job '
+                    '(run.host, diagnostic only; they decide nothing).', '',
+                    '| scenario | seed | ' + ' | '.join(
+                        '%d.%d' % (j['run'], j['host']) for j in jobs) + ' |',
+                    '|---|---|' + '---|' * len(jobs)]
+            lo, hi = B.SEED_CONTROL_WINDOW
+            for s in names:
+                for seed in map(str, seeds):
+                    cells = ['%.4f%s' % (
+                        j['direct'][s]['per_seed'][seed]['base_again/base'][0],
+                        '' if lo <= j['direct'][s]['per_seed'][seed]
+                        ['base_again/base'][0] <= hi else ' *')
+                        for j in jobs]
+                    out.append('| %s | %s | %s |' % (s, seed, ' | '.join(cells)))
+            out += ['', '* outside [%.3f, %.3f]; diagnostic only.' % (lo, hi)]
     mib = B.T.MIB
     windows = spec['os'] == 'windows'
     columns = [('peak working set, MiB' if windows else 'peak RSS, MiB',
@@ -445,9 +512,47 @@ def render(B, pkg):
     out += ['', 'A ratio below 1 means the first arm is faster. Per job: 95 % '
             'interval over twelve link orders; pooled: over jobs.', '']
     pre = pkg['prereg']
+    amended = bool(pre and pre.get('seeded_control'))
+    if amended:
+        out += ['', 'Amended control (task #694): a scenario holds when the '
+                'job base_again/base geometric mean over all seeds and rounds '
+                'is in [%.3f, %.3f]. The per-seed values are printed and '
+                'decide nothing.' % B.SEED_CONTROL_WINDOW]
+        tu = pkg.get('top_up')
+        if tu is not None:
+            first_line = '- counted first run: %s' % (
+                tu['first'] if tu['first'] is not None else 'none')
+            if tu['first'] is None:
+                tu_line = '- top-up: not evaluated: no first run'
+            else:
+                tu_line = '- top-up: %s' % (
+                    'counted (run %s)' % tu['second']
+                    if tu['second'] is not None and tu['eligible'] else
+                    'refused: every preregistered CPU class completed at '
+                    'least %d jobs in the first run' % MIN_JOBS
+                    if not tu['eligible'] else
+                    'eligible but no second run')
+            out += [first_line,
+                    '- first-run jobs per preregistered CPU class: %s' % (
+                        ', '.join('%s: %d' % (c, n)
+                                  for c, n in sorted(tu['counts'].items()))
+                        or 'none'),
+                    tu_line]
     if pre:
         word, why = verdict(B, pkg)
         rule = \
+            ('Rule: kind %s, seeds %s, control base_again/base job geometric '
+             'mean over all seeds and rounds in [%.3f, %.3f] inclusive, '
+             'target %s (%s at most %.3f), others %.3f, memory %s, one run '
+             'plus one optional top-up when a preregistered CPU class has '
+             'fewer than %d completed jobs, judged per preregistered CPU '
+             'class: %s. Pooling all classes is descriptive only.' % (
+                 pre['kind'], ' '.join(map(str, pre['seeds'])),
+                 B.SEED_CONTROL_WINDOW[0], B.SEED_CONTROL_WINDOW[1],
+                 ', '.join(pre['target']) or 'none', pre['target_ratio'],
+                 pre['target_bound'], pre['others_bound'], pre['memory'],
+                 MIN_JOBS, ', '.join(pre['cpu_classes']))) \
+            if amended else \
             ('Rule: kind %s, seeds %s, per-seed control base_again/base point '
              'in [%.3f, %.3f] inclusive, target %s (%s at most %.3f), others '
              '%.3f, memory %s, one run, judged per preregistered CPU class: '
@@ -473,8 +578,9 @@ def render(B, pkg):
         all_title = 'All CPU classes'
         if pre and 'seeds' in pre:
             all_title += ' (descriptive pooling; the verdict is per CPU class)'
-        out += class_report(B, all_title, jobs, spec)
+        out += class_report(B, all_title, jobs, spec, job_control=amended)
         for c in sorted({j['cls'] for j in jobs}):
-            out += class_report(B, c, [j for j in jobs if j['cls'] == c], spec)
+            out += class_report(B, c, [j for j in jobs if j['cls'] == c],
+                                spec, job_control=amended)
         out += activation(jobs)
     return '\n'.join(out).rstrip('\n') + '\n'

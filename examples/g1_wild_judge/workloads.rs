@@ -4,11 +4,13 @@
 //! diagnostic hooks. Returns the idle dense-phase timer (`None` everywhere
 //! except the idle rows), exactly as the inline block did.
 
+use super::aligned_scenarios;
 use super::arm_alloc::ArmAlloc;
 use super::idle_diag;
 use super::pre_timer::PreTimer;
 use super::run::Run;
 use super::scenarios::Rng;
+use super::small_handoff;
 #[cfg(all(
     feature = "internals",
     feature = "bench-internals",
@@ -130,6 +132,15 @@ pub(super) fn run_workload<A: ArmAlloc>(
         // before the timer, outside the counter/advice window).
         "realloc_x2_cold" | "realloc_x2_warm" => scenarios::realloc_chain_x2::<A>(run),
         "realloc_x1p25" => scenarios::realloc_chain_x1p25::<A>(run),
+        // Task #671: opt-in aligned scenarios — an explicit identical
+        // Layout through the arm's allocator static (see aligned_scenarios.rs).
+        "aligned_128" => aligned_scenarios::aligned_128(run, &mut r, scale),
+        "aligned_64k" => aligned_scenarios::aligned_64k(run, &mut r, scale),
+        // Task #671: opt-in producer-consumer hand-off; the FULL window runs
+        // through the remote frees and the consumer join inside the scenario
+        // itself, so no timer override and no arm_entry change (see
+        // small_handoff.rs).
+        "small_handoff" => small_handoff::small_handoff::<A>(run, &mut r, scale),
         x => panic!("unknown scenario {x}"),
     }
     idle_wall_ns

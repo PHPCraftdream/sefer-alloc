@@ -116,3 +116,27 @@ on ALL hosts, per (build, seed):
   no cross-SHA comparison to P673 or anything else. VM physical independence
   unknown, not claimed. A class below the 3-anchor-valid-job floor is
   UNDECIDED, not negative.
+
+## Results directories and dispatch (added before any dispatch)
+
+One decision directory per series under `docs/perf/t670/`, each with its own
+`prereg.json`. `<SHA>` is the frozen commit of the Refs rule above; every series
+uses it as both `base_ref` and `head_ref`, with `base_features=production`,
+`scenarios=large_handoff`, `seeds=1,3,5,7,9,11,13,15`, `hosts=10`.
+
+`ALL` below means `production,small-lane-batch,peak-retention,dense-large-huge,windows-64k-pages,class-run-records,large-region,windows-large-spans,windows-large-64k-pages`.
+
+| directory | `note` | `os` | `head_features` |
+|---|---|---|---|
+| `linux` | `t670 large handoff, linux` | linux | `production-fast` |
+| `windows` | `t670 large handoff, windows` | windows | `production-fast` |
+| `linux_no_region` | `t670 large handoff, linux no region` | linux | `ALL` without `large-region` |
+| `windows_no_spans` | `t670 large handoff, windows no spans` | windows | `ALL` without `windows-large-spans` |
+| `windows_no_64k` | `t670 large handoff, windows no 64k` | windows | `ALL` without `windows-large-64k-pages` |
+
+```sh
+gh workflow run p651_pair.yml -f note="<note>" -f os=<os> -f hosts=10 \
+  -f base_ref=<SHA> -f head_ref=<SHA> \
+  -f base_features=production -f head_features=<head_features> \
+  -f scenarios=large_handoff -f seeds="1,3,5,7,9,11,13,15"
+```

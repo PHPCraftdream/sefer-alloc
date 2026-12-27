@@ -99,6 +99,55 @@ fn fresh_owner_event(ac: &mut AllocCore, mib: usize) -> Option<(core::ptr::NonNu
     Some((unsafe { core::ptr::NonNull::new_unchecked(ptr) }, l))
 }
 
+/// O-26 (#662): each historical `AdviceReleaseCause` tag `0..=4` lands in
+/// bits 12..14 of `words[0]` of a tagged large RELEASED event and decodes
+/// back verbatim; a reserved tag shifted into the wire bits is rejected on
+/// decode. Wire-level only — no allocator is exercised.
+#[test]
+#[cfg(feature = "bench-internals")]
+fn release_cause_wire_golden_bits() {
+    use aligned_vmem::AdviceEvent;
+    use sefer_alloc_core::AdviceReleaseCause;
+
+    for (cause, expected) in [
+        (AdviceReleaseCause::UNSPECIFIED, 0u8),
+        (AdviceReleaseCause::IDLE_RELEASE, 1),
+        (AdviceReleaseCause::FIFO_ADMISSION, 2),
+        (AdviceReleaseCause::LAZY_DECAY, 3),
+        (AdviceReleaseCause::TRIM, 4),
+    ] {
+        let event =
+            AdviceEvent::large_released_at_tagged(0x1000, 0x2000, true, 3, 0x1000, cause).unwrap();
+        assert_eq!(
+            (event.words()[0] >> 12) & 7,
+            u64::from(expected),
+            "bits 12..14 must carry the historical wire tag {expected}"
+        );
+        assert_eq!(
+            AdviceEvent::from_words(event.words())
+                .unwrap()
+                .release_cause(),
+            expected
+        );
+    }
+
+    let mut reserved = AdviceEvent::large_released_at_tagged(
+        0x1000,
+        0x2000,
+        true,
+        3,
+        0x1000,
+        AdviceReleaseCause::UNSPECIFIED,
+    )
+    .unwrap()
+    .words();
+    reserved[0] |= 5 << 12;
+    assert!(
+        AdviceEvent::from_words(reserved).is_err(),
+        "reserved tag 5 must be rejected on decode"
+    );
+}
+
 #[test]
 fn idle_release_policy() {
     // ── A. one-handle opt-in resolves every other knob to defaults ──────────

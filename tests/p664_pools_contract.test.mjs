@@ -171,7 +171,8 @@ test('hook reserve counter is Linux-only instrumentation', () => {
 test('backing counter increments only on successful fresh reserve path', () => {
   assert.match(backing, /reserves: usize/);
   const freshPath = backing.slice(
-    backing.indexOf('pool.left = SLAB_BYTES'), backing.indexOf('let raw = pool.cur'),
+    backing.indexOf('pool.left = SLAB_BYTES'),
+    backing.indexOf('Some((raw, span))', backing.indexOf('pool.left = SLAB_BYTES')),
   );
   assert.match(freshPath, /pool\.reserves \+= 1;/);
   const freeListTake = backing.slice(

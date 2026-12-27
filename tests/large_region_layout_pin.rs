@@ -31,12 +31,13 @@ use sefer_alloc::registry::HeapCore;
 // Pinned again for P669: the decay counter became `u8` + `u8` + `u16`.
 // Task #669: the `bench-internals` Large-notification counter joined `AllocCore`.
 const CORE: [usize; 28] = [
-    0, 840, 1336, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1443, 1264, 1272, 1280, 1288, 1328,
-    1332, 1436, 1438, 1440, 1296, 672, 1304, 784, 1445, 728, 1496,
+    0, 840, 1392, 848, 1232, 1240, 608, 1248, 1256, 624, 656, 1499, 1264, 1272, 1280, 1288, 1384,
+    1388, 1492, 1494, 1496, 1296, 672, 1304, 784, 1501, 728, 1552,
 ];
 // Pinned again for P674: the magazine depths moved into one array.
 // P682: the magazine heads array, 400 bytes.
-const HEAP: [usize; 9] = [0, 1496, 1512, 1520, 52440, 52460, 52448, 52456, 52464];
+// Task #660: the `bench-internals` release counters joined `AllocCore`.
+const HEAP: [usize; 9] = [0, 1552, 1568, 1576, 52496, 52516, 52504, 52512, 52520];
 
 const fn same(a: &[usize], b: &[usize]) -> bool {
     let mut i = 0;

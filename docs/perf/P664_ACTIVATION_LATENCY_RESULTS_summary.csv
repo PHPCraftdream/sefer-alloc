@@ -1,0 +1,8 @@
+os,case,reps,verdict,probe_med_ns,peak_ns,window_med_ns,ratio
+Linux,adaptive_scan,5,SLOW,1301,1423,3113015,23.65
+Linux,leaf_reserve,5,SLOW,203720,213784,206726,3917.69
+Linux,reuse_trim,5,OK,3814,5005,3884,0.10
+Linux,sidecar_reserve,5,SLOW,4220,10820,259612,15.51
+Windows,adaptive_scan,5,SLOW,2500,2600,3953100,25.00
+Windows,exit_trim,5,OK,84100,111700,865100,1.12
+Windows,reuse_trim,5,OK,13600,26300,13700,0.23

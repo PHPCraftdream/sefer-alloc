@@ -32,9 +32,9 @@ use crate::alloc_core::alloc_core::LARGE_CACHE_OCC_WORDS;
 #[cfg(feature = "large-cache-adaptive")]
 use crate::alloc_core::alloc_core::{LARGE_CACHE_SIZE_FACTOR, LARGE_CACHE_SLOTS};
 #[cfg(feature = "peak-retention")]
-use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
-#[cfg(feature = "peak-retention")]
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
+#[cfg(feature = "peak-retention")]
+use crate::peak_share::PeakShare;
 
 /// Charged bytes one decay step gives back at most.
 #[cfg(feature = "peak-retention")]
@@ -91,7 +91,7 @@ pub(crate) struct AdaptiveState {
     pub(in crate::alloc_core) mistakes_total: u64,
     /// `peak-retention`: share of the process budget charged by this heap.
     #[cfg(feature = "peak-retention")]
-    pub(in crate::alloc_core) peak_grant: usize,
+    pub(in crate::alloc_core) peak_grant: PeakShare<usize>,
     /// Cached bytes admitted on the share, never above `peak_grant`.
     #[cfg(feature = "peak-retention")]
     pub(in crate::alloc_core) peak_held: usize,
@@ -370,7 +370,7 @@ impl AllocCore {
 }
 
 /// `peak-retention`: extension slots above the learned `active` count hold a
-/// span only on a share of [`PeakRetentionBudget`], up to the recent peak of
+/// span only on a share of `PeakRetentionBudget`, up to the recent peak of
 /// live Large bytes.
 #[cfg(feature = "peak-retention")]
 impl AllocCore {
@@ -403,7 +403,7 @@ impl AllocCore {
         let e = unsafe {
             large_cache_extended::deref_large_cache_extension(self.large_cache_extension, self)
         };
-        e.adapt.peak_grant
+        e.adapt.peak_grant.bytes()
     }
 
     pub(in crate::alloc_core) fn holds_peak_large(&self) -> bool {
@@ -474,16 +474,8 @@ impl AllocCore {
             return false;
         }
         let need = a.peak_held.saturating_add(usable);
-        if need > a.peak_grant {
-            let Some(add) =
-                (need - a.peak_grant).checked_next_multiple_of(PeakRetentionBudget::STEP)
-            else {
-                return false;
-            };
-            if !PeakRetentionBudget::try_take(add, budget) {
-                return false;
-            }
-            a.peak_grant += add;
+        if !a.peak_grant.grow_checked(need, budget) {
+            return false;
         }
         a.peak_held = need;
         a.peak_bits[slot / 64] |= 1u64 << (slot % 64);
@@ -539,14 +531,7 @@ impl AllocCore {
                 &*self,
             )
         };
-        let keep = e
-            .adapt
-            .peak_held
-            .next_multiple_of(PeakRetentionBudget::STEP);
-        if e.adapt.peak_grant > keep {
-            PeakRetentionBudget::give_back(e.adapt.peak_grant - keep);
-            e.adapt.peak_grant = keep;
-        }
+        e.adapt.peak_grant.trim(e.adapt.peak_held);
     }
 
     /// Teardown: hand the share to the caller, who returns it after every
@@ -562,7 +547,7 @@ impl AllocCore {
                     &*self,
                 )
             };
-            e.adapt.peak_grant = 0;
+            e.adapt.peak_grant.take();
         }
         share
     }

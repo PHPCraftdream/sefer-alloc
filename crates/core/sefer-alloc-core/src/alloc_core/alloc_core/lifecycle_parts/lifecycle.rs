@@ -551,7 +551,10 @@ impl AllocCore {
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             adaptive_pool_target: 1,
             #[cfg(feature = "peak-retention")]
-            pool_grant: 0,
+            pool_grant: crate::peak_share::PeakShare::<
+                u16,
+                { crate::alloc_core::os::SEGMENT },
+            >::ZERO,
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             last_pool_decay_tick: 0,
             #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]
@@ -575,6 +578,10 @@ impl AllocCore {
             diag_ingress_keep: 0,
             #[cfg(all(feature = "bench-internals", feature = "internals"))]
             diag_counted_keep: true,
+            // P660 (task #660): bench-only release counters start at zero;
+            // see `crate::alloc_core::p660_diag`.
+            #[cfg(all(feature = "bench-internals", feature = "internals", feature = "alloc-decommit"))]
+            p660: crate::alloc_core::p660_diag::P660Diag::new(),
         })
     }
 }

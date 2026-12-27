@@ -68,7 +68,7 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     /// Recent peak of `live_bytes`.
     pub(super) peak: usize,
     /// Bytes charged to the `peak-retention` budget.
-    pub(super) grant: usize,
+    pub(super) grant: crate::peak_share::PeakShare<usize>,
     pub(super) calls: u32,
     /// Sequence number of the next free.
     pub(super) seq: u64,

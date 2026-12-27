@@ -190,10 +190,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 660. **[A] Idle worker memory: `production-fast` RSS stays high after free.** (Filed 2026-12-26, P675, task #660.)
 
    > **Current state**
-   > - **Status:** OPEN — cause not attributed; candidate owner trim preregistered, not run.
-   > - **Current number-or-verdict:** Linux 16 workers after free and five seconds later: 3784 MiB on each host for `production-fast` vs 2908–3088 for mimalloc; split unknown.
-   > - **Next trigger:** run the preregistered owner-trim experiment (voluntary release of up to 64 MiB of whole free units per worker before parking, per `docs/perf/P660_IDLE_RETENTION.md`); acceptance per its paired-median criteria.
-   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`.
+   > - **Status:** OPEN — trim measured in a pilot (2026-12-27): DEFER, no default change.
+   > - **Current number-or-verdict:** Linux, 16 workers: a full trim returns about 3.6 GiB and a bounded one about 1.0 GiB, but the first burst after idle is 6 to 9 and 2.8 to 4.2 times slower (gate 1.05).
+   > - **Next trigger:** a trim that keeps the wake cost within the gate, or three dedicated hosts per system for a deciding run.
+   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`, `docs/perf/P660_IDLE_RESULTS.md`.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
@@ -2777,27 +2777,26 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md`
     §2, revision `743b27a`.)
 
-    - **Status:** OPEN — Linux preregistered census (P3/P4) NOT yet run: the
-      measurement plan exists (`docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`,
-      2026-12-26) but no census process has executed; P3/P4 stay open pending it,
-      specifically the follow-up review of protection and release semantics.
+    - **Status:** OPEN — the Linux census (P3/P4) ran on 2026-12-27
+      (`docs/perf/P679_LINUX_VMA_CENSUS_RESULTS.md`); P3/P4 stay open for the
+      follow-up review of protection and release semantics.
       P1/P2 (Windows) remain unmeasured with their own separate trigger below.
       Checked against this index first (per the report's own §2 preamble):
       P1/P2/P3 have zero prior mentions here; P4 is adjacent to items 48/53
       (the Unix over-reserve slack) but a different axis (mapping protection,
       not VA/pool cost).
-    - **Current-number-or-verdict:** no verdict for any of the four. P3/P4:
-      census preregistered but not run — no number exists. P1/P2: unmeasured,
+    - **Current-number-or-verdict:** P3/P4: about two VMAs per reservation
+      (Large 1 MiB and 16 MiB consistent; small incomplete, 2 of 5 repetitions
+      invalid at N = 64); strict overcommit not measured. P1/P2: unmeasured,
       no number exists.
-    - **Next trigger:** two separate triggers. (a) Linux P3/P4: run the
-      preregistered census per the P679 plan (its own completion and
-      consistency criteria), then the separate review of protection and
-      release semantics; no policy change may be inferred from the census
+    - **Next trigger:** two separate triggers. (a) Linux P3/P4: the separate
+      review of protection and release semantics; no policy change may be
+      inferred from the census
       alone. (b) Windows P1/P2: reopen on a complaint about Windows reserve
       cost. (Moved to [L] on 2026-12-23, task #587: unmeasured ideas; the
       largest was declined at 4.3-4.8 % avoidable cost (F11, `f6c3a61e`).)
     - **Evidence:** `docs/perf/P679_LINUX_VMA_MAPCOUNT_PREREGISTERED.md`
-      (preregistered plan, not run);
+      (plan), `docs/perf/P679_LINUX_VMA_CENSUS_RESULTS.md` (results);
       `docs/reviews/2026-08-23-152224-aligned-vmem-readonly-review-oh.md` §2
       (P1–P4 source observations).
     - **Trigger before the move:** a `bench-internals` path-activation harness for
@@ -3248,6 +3247,56 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current verdict (ИЗМЕРЕНО, perf stat, b4_pmu_probe, sefer arm, 7 interleaved repeats, judge alignment flags):** instructions change only on bulk16k (0.990×), cycles there 0.993×; the control shapes that never call flush (pair16, mixed — instructions 1.000×) move +2.5 … +5.3 % in cycles from code layout alone, more than the whole K6 effect (+8.5 % on pair16 without alignment flags).
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
+
+307. **[A] `production-fast` is slower than `production` on `realloc_x1p25`.** (Filed 2026-12-27, task #659.)
+
+    > **Current state**
+    > - **Status:** OPEN — cause unknown.
+    > - **Current-number-or-verdict:** head/base 1.12 to 1.20 in all ten jobs of
+    >   run `52028961575`; descriptive only, no job passed its per-seed control.
+    >   One-extra-removed series (task #692) nominate nothing; `small-lane-batch`
+    >   and `class-run-records` stand out descriptively.
+    > - **Next trigger:** run round two (those features alone and together).
+    > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
+    >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
+
+308. **[A] Short-lived threads are 2.3 to 3.1 times slower than mimalloc on Linux.** (Filed 2026-12-27, task #669.)
+
+    > **Current state**
+    > - **Status:** OPEN — cause unknown.
+    > - **Current-number-or-verdict:** wall ratio 2.3 to 3.1 in cell `short` on
+    >   three hosts, `production` and `production-fast`; Windows 0.80 to 0.85.
+    > - **Next trigger:** attribute the thread start and exit cost on Linux.
+    > - **Evidence:** `docs/perf/P669_CHURN_RESULTS.md`.
+
+309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
+
+    > **Current state**
+    > - **Status:** OPEN — implementation landed (reserve moved outside the pool
+    >   mutex on both pools), awaiting native CI and a contention-peak perf run;
+    >   no measured speedup is claimed yet.
+    > - **Current-number-or-verdict:** historic medians across run maxima:
+    >   `leaf_reserve` 204 us, `sidecar_reserve` 4.2 us.
+    > - **Implementation now in tree (verification pending):** both pools
+    >   reserve/advise outside the mutex, then recheck under it and adopt only a
+    >   still-needed candidate; at most two unpublished reservations per pool
+    >   (the loser is released outside the lock). Leaf: a third exhausted miss
+    >   waits without holding the mutex and does not fabricate OOM — a real
+    >   refusal still returns null unless capacity appeared meanwhile. Sidecar:
+    >   saturation or a real mmap refusal falls back to a private span (retry
+    >   allowed); a needed discard/advice failure stays sticky, a surplus
+    >   failure is ignored, and an already-sticky failure still wins. No
+    >   background thread and no production TLS; the stack owns the candidate
+    >   and permit through unwind and normal teardown; published mappings live
+    >   for the process. Fork contract unchanged from the README: quiescent
+    >   single-thread fork unaffected, multithread fork plus immediate exec
+    >   supported, child allocator use before exec unsupported, no atfork hooks.
+    >   No existing Loom model exercises these pools (tests include a leaf
+    >   stub; the sidecar backing is selected out via Vmem availability under
+    >   Loom).
+    > - **Next trigger:** run the perf follow-up (lock wait and contention
+    >   peak) and confirm on native CI before closing the card.
+    > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
 
 ## Recently resolved (closure trail — do not re-list as open)
 

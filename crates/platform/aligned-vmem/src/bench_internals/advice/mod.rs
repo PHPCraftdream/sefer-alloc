@@ -5,7 +5,6 @@ mod replay;
 pub use replay::{AdviceReplay, AdviceReplaySnapshot, AdviceWindowSnapshot};
 
 pub use capture::AdviceCapture;
-pub use capture::AdviceReleaseCause;
 mod snapshot;
 mod stream;
 

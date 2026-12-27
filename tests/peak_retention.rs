@@ -288,3 +288,57 @@ fn a_smaller_limit_bounds_the_ledger() {
     assert_eq!(shares(&narrow), (0, 0, 0));
     assert_eq!(Budget::used(), taken);
 }
+
+/// One shared budget, two charge sites. A foreign reservation leaves 64 MiB
+/// of the process budget. The small pool charges exactly the two remaining
+/// steps, and a larger share is denied - to the pool and to the Large cache
+/// of another heap; the pool release returns exactly its charge. A separate
+/// step is reserved for the last phase: a Large heap takes exactly that one
+/// remaining step, eight spans of the 4 MiB layout and no more, and its
+/// trim returns exactly that step before the release does.
+#[test]
+fn pool_and_large_cache_share_the_process_budget() {
+    let _serial = serial();
+    let foreign = Budget::BYTES - 2 * Budget::STEP;
+    assert!(Budget::try_take(foreign, Budget::BYTES));
+
+    // The pool charges the whole remaining cap in two steps and nothing more.
+    let mut pool_heap = core();
+    round(&mut pool_heap, small(), SMALL_BLOCKS);
+    let (share, _, _) = shares(&pool_heap);
+    assert_eq!(share, 2 * Budget::STEP);
+    assert!(pool_heap.dbg_pooled_count() <= 64 + 16);
+    assert_eq!(Budget::used(), Budget::BYTES);
+
+    // A larger share is denied while the cap holds it all, also to the
+    // Large-cache charge site of a second heap.
+    let mut denied = core();
+    round(&mut denied, large(), 80);
+    assert_eq!(shares(&denied), (0, 0, 0));
+    drop(denied);
+
+    // The pool release gives back exactly its charged two steps.
+    drop(pool_heap);
+    assert_eq!(Budget::used(), foreign);
+
+    // A step stays aside for the cleanup; the Large heap takes exactly the
+    // one remaining step. Eight spans fill it, the ninth is refused.
+    assert!(Budget::try_take(Budget::STEP, Budget::BYTES));
+    let mut large_heap = core();
+    round(&mut large_heap, large(), 80);
+    assert_eq!(shares(&large_heap), (0, Budget::STEP, 8 * SEG));
+    assert_eq!(Budget::used(), Budget::BYTES);
+
+    // The shared trim releases the charged spans and returns the whole step;
+    // the ledger only moves when the memory itself did.
+    large_heap.evict_all();
+    assert_eq!(shares(&large_heap), (0, 0, 0));
+    assert_eq!(Budget::used(), foreign + Budget::STEP);
+
+    // The Large release returns exactly the charged step.
+    drop(large_heap);
+    assert_eq!(Budget::used(), foreign + Budget::STEP);
+    Budget::give_back(Budget::STEP);
+    Budget::give_back(foreign);
+    assert_eq!(Budget::used(), 0);
+}
