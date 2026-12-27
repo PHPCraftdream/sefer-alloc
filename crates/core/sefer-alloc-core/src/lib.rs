@@ -60,3 +60,9 @@ mod peak_share;
 #[cfg(feature = "alloc-core")]
 #[doc(hidden)]
 pub mod alloc_core;
+
+#[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+mod advice_release_cause;
+#[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
+#[doc(hidden)]
+pub use advice_release_cause::AdviceReleaseCause;

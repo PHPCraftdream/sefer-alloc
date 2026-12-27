@@ -25,7 +25,8 @@
       "name": "core",
       "crates": [],
       "modules": [
-        "alloc_core.alloc_core"
+        "alloc_core.alloc_core",
+        "advice_release_cause"
       ]
     },
     {

@@ -92,7 +92,7 @@ impl AllocCore {
                 // features only; idle OFF → no tag, no new code).
                 #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
                 aligned_vmem::AdviceCapture::set_release_tag(
-                    aligned_vmem::AdviceReleaseCause::FIFO_ADMISSION,
+                    crate::AdviceReleaseCause::FIFO_ADMISSION,
                     victim_size,
                 );
                 return self.evict_one_at(victim_idx);
@@ -100,7 +100,7 @@ impl AllocCore {
         }
         #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
         {
-            self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::FIFO_ADMISSION)
+            self.evict_one_oldest_tagged(crate::AdviceReleaseCause::FIFO_ADMISSION)
         }
         // Untagged fallback covers bench-internals WITHOUT the idle feature
         // too: the legacy path is code-identical there.
@@ -144,7 +144,7 @@ impl AllocCore {
             // length/usable size unchanged. Idle OFF → no tag, no new code.
             #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
             aligned_vmem::AdviceCapture::set_release_tag(
-                aligned_vmem::AdviceReleaseCause::LAZY_DECAY,
+                crate::AdviceReleaseCause::LAZY_DECAY,
                 victim.usable_size,
             );
             release_large_mapping(charge, victim.reservation(), victim.reservation_len);
@@ -175,7 +175,7 @@ impl AllocCore {
         // re-arms the idle policy, so the first post-trim eligible owner
         // event only primes.
         #[cfg(all(feature = "bench-internals", feature = "large-cache-idle-release"))]
-        while self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::TRIM) {}
+        while self.evict_one_oldest_tagged(crate::AdviceReleaseCause::TRIM) {}
         #[cfg(not(all(feature = "bench-internals", feature = "large-cache-idle-release")))]
         while self.evict_one_oldest() {}
         #[cfg(feature = "peak-retention")]

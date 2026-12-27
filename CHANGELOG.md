@@ -24,6 +24,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [refactor] The recent-peak share rule, written three times (small pool, Large cache, regions), now lives in one shared type over the process `PeakRetentionBudget` ledger; the behavior is unchanged.
 - [test] `tests/peak_retention.rs`: the pool and the Large cache competing for one ledger. A foreign reservation leaves the budget 64 MiB below its limit: the pool charges exactly the remaining two steps, a larger share is denied to it and to the Large cache of another heap, and each release returns exactly what was charged — one step for the Large heap, eight spans of the 4 MiB layout, the ninth refused.
+### O-26 allocator-side release-cause namespace (2026-12-27)
+
+- [refactor] #662 O-26: `AdviceReleaseCause` moves from `aligned-vmem` to `sefer-alloc-core` (private `advice_release_cause` module, root `#[doc(hidden)]` re-export under `all(bench-internals, large-cache-idle-release)`; constants `UNSPECIFIED`/`IDLE_RELEASE`/`FIFO_ADMISSION`/`LAZY_DECAY`/`TRIM` keep their `0..4` values). Only the `bench-internals` API surface changes; core producers and the `g1_wild_judge` idle_diag example now tag via `sefer-alloc-core`. The judge output is unchanged; the new module is mapped to a layer.
 
 ### `large-region` under address-space limits, task #657 (2026-12-26)
 

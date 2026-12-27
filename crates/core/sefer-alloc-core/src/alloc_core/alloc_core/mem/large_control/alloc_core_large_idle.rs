@@ -124,7 +124,7 @@ impl super::super::alloc_core::AllocCore {
         self.last_decay_tick = Some(now);
         #[cfg(feature = "bench-internals")]
         {
-            if self.evict_one_oldest_tagged(aligned_vmem::AdviceReleaseCause::IDLE_RELEASE) {
+            if self.evict_one_oldest_tagged(crate::AdviceReleaseCause::IDLE_RELEASE) {
                 LARGE_CACHE_IDLE_RELEASES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             }
         }
@@ -139,7 +139,7 @@ impl super::super::alloc_core::AllocCore {
     /// span per qualifying owner event after a full quiet interval). Not a
     /// confirmed-native-release count: pair it with the bench-internals
     /// AdviceCapture RELEASED events tagged
-    /// `aligned_vmem::AdviceReleaseCause::IDLE_RELEASE`, whose `confirmed`
+    /// `crate::AdviceReleaseCause::IDLE_RELEASE`, whose `confirmed`
     /// flag reports the OS outcome (attempted / confirmed / failed-unknown
     /// stay distinct; the THP ledger refunds success-only in the existing
     /// confirmed-release code). Zero in every other build.
