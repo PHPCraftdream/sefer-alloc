@@ -726,7 +726,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // (tests/p302_positive_rescue_retry.rs) = 555; task #427 (P481) adds four
   // more (p481_dense_defaults_off, p481_prefault_fresh_large,
   // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
-  assert.equal(c.targets, 603); // +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first; +5: class-record, slow-path, limit and teardown targets of the second audit wave
+  assert.equal(c.targets, 604); // +1: t671_judge_contract; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first; +5: class-record, slow-path, limit and teardown targets of the second audit wave
   assert.equal(c.targetsTestFalse, 9);
   // declaredExplicit: main's 30 + the seven carve-first test targets + the
   // four P481 test targets, each declared with an explicit [[test]] section
