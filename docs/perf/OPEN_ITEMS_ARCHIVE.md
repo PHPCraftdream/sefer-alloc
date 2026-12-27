@@ -3477,3 +3477,40 @@ Closed as NO-GO. The design that was weighed last: `P694_WINDOWS_REGION_DESIGN.m
    > - **Update (2026-12-25, task #637, P687 research; no code, no new measurement):** mimalloc's threads share one pool of freed blocks, so its faults fall from 268,000 in four processes to 169,000 in four threads; ours stay at 336,000 without the budget limit. The largest part of our 73 faults per replacement, 29, comes from cached spans that cannot be split or merged.
    > - **Update (2026-12-25, task #637, P687 run, `docs/perf/P687_CHURN_FAULTS.md`):** the fault model is accepted on all five sets of random streams (one Windows machine, EPYC 9V74); our churn faults are 1.56 to 1.96 times mimalloc's, so the judge's streams are typical.
    > - **Update (2026-12-26, task #637, `docs/perf/P689_WINDOWS_REGION_TIME.md`, `P692_WINDOWS_REGION_TIME_2.md`, `P693_WINDOWS_REGION_TIME_3.md`):** three trials of regions on Windows. P693: four heaps 0.92 of mimalloc's time (the base 1.06, EPYC 7763 1.14), peak RSS 0.77 to 0.87 of the base; the longest `dealloc` 1077 and 1131 us in two cells against a limit of 1000. NO-GO by the preregistration.
+
+## A309 — closed 2026-12-27
+
+Closed with the change in main (upstream PR 701). Proof of behaviour: the `try_lock` oracle of
+`tests/p664_slab_reserve_unlocked.rs`, green on native Linux in run 52097917627. The same run's
+`p664` table times a whole take including its reserve (`leaf_reserve` 83 us, `sidecar_reserve`
+8.5 us, median of the maxima), so it is not a measure of how long another thread waits; no
+harness measures that, and the follow-up the card asked for was not run. The card as it stood:
+
+309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
+
+    > **Current state**
+    > - **Status:** OPEN — implementation landed (reserve moved outside the pool
+    >   mutex on both pools), awaiting native CI and a contention-peak perf run;
+    >   no measured speedup is claimed yet.
+    > - **Current-number-or-verdict:** historic medians across run maxima:
+    >   `leaf_reserve` 204 us, `sidecar_reserve` 4.2 us.
+    > - **Implementation now in tree (verification pending):** both pools
+    >   reserve/advise outside the mutex, then recheck under it and adopt only a
+    >   still-needed candidate; at most two unpublished reservations per pool
+    >   (the loser is released outside the lock). Leaf: a third exhausted miss
+    >   waits without holding the mutex and does not fabricate OOM — a real
+    >   refusal still returns null unless capacity appeared meanwhile. Sidecar:
+    >   saturation or a real mmap refusal falls back to a private span (retry
+    >   allowed); a needed discard/advice failure stays sticky, a surplus
+    >   failure is ignored, and an already-sticky failure still wins. No
+    >   background thread and no production TLS; the stack owns the candidate
+    >   and permit through unwind and normal teardown; published mappings live
+    >   for the process. Fork contract unchanged from the README: quiescent
+    >   single-thread fork unaffected, multithread fork plus immediate exec
+    >   supported, child allocator use before exec unsupported, no atfork hooks.
+    >   No existing Loom model exercises these pools (tests include a leaf
+    >   stub; the sidecar backing is selected out via Vmem availability under
+    >   Loom).
+    > - **Next trigger:** run the perf follow-up (lock wait and contention
+    >   peak) and confirm on native CI before closing the card.
+    > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.

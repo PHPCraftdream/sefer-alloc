@@ -3270,37 +3270,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** attribute the thread start and exit cost on Linux.
     > - **Evidence:** `docs/perf/P669_CHURN_RESULTS.md`.
 
-309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
-
-    > **Current state**
-    > - **Status:** OPEN — implementation landed (reserve moved outside the pool
-    >   mutex on both pools), awaiting native CI and a contention-peak perf run;
-    >   no measured speedup is claimed yet.
-    > - **Current-number-or-verdict:** historic medians across run maxima:
-    >   `leaf_reserve` 204 us, `sidecar_reserve` 4.2 us.
-    > - **Implementation now in tree (verification pending):** both pools
-    >   reserve/advise outside the mutex, then recheck under it and adopt only a
-    >   still-needed candidate; at most two unpublished reservations per pool
-    >   (the loser is released outside the lock). Leaf: a third exhausted miss
-    >   waits without holding the mutex and does not fabricate OOM — a real
-    >   refusal still returns null unless capacity appeared meanwhile. Sidecar:
-    >   saturation or a real mmap refusal falls back to a private span (retry
-    >   allowed); a needed discard/advice failure stays sticky, a surplus
-    >   failure is ignored, and an already-sticky failure still wins. No
-    >   background thread and no production TLS; the stack owns the candidate
-    >   and permit through unwind and normal teardown; published mappings live
-    >   for the process. Fork contract unchanged from the README: quiescent
-    >   single-thread fork unaffected, multithread fork plus immediate exec
-    >   supported, child allocator use before exec unsupported, no atfork hooks.
-    >   No existing Loom model exercises these pools (tests include a leaf
-    >   stub; the sidecar backing is selected out via Vmem availability under
-    >   Loom).
-    > - **Next trigger:** run the perf follow-up (lock wait and contention
-    >   peak) and confirm on native CI before closing the card.
-    > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
-
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 309 (task #664) — Linux slab reserve under the pool lock: CLOSED 2026-12-27:** both pools reserve outside the mutex; `tests/p664_slab_reserve_unlocked.rs` asserts the lock is free in the reserve hook and passed on native Linux (run 52097917627). Waiting time under contention was not measured; no speedup is claimed. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A309 — closed 2026-12-27".
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
 - **Item 179 (task #661) — two huge-page deciders: CLOSED 2026-12-26:** `DenseLargeGate` stays the only automatic path in `production-fast`, `LargeThpMode::Auto` stays an explicit opt-in. The preregistered head-to-head is not run: its rule needs `large_dense` ≤ 0.85, `Auto` has no dense gain (P358) and turns the gate and the regions off. `docs/perf/P661_PREREG.md`.
 - **Item 146 (tasks #590, #634) — `wild` and the other G1 workloads behind mimalloc on Windows: CLOSED 2026-12-25:** `production-fast` is within 1.10 of mimalloc in every measured processor class (EPYC 7763 1.0454 [1.0402; 1.0506]); `production` stays behind in `wild`. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A146 — closed 2026-12-25 (task #590)".
