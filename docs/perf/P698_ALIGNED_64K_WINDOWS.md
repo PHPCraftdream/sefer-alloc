@@ -82,3 +82,40 @@ closes the gap.
 1,3,5,7,9,11,13,15, job-level seeded control. If `aligned_64k` still misses the
 bound, the span size is not the whole cause and the time has to be attributed on
 a native Windows profile.
+
+## Result of that series: the span size was not the cause of the time
+
+Run 52084016785 (`t698/aligned_windows/digest.md`): `production-fast` commits
+29 MiB against mimalloc's 31 MiB and is still 4.35 times slower on
+`aligned_64k` (pooled, descriptive), and 1.17 times slower than `production`.
+The verdict is UNDECIDED per CPU class (too few jobs whose control held). The
+statement above that `production-fast` would close the gap was wrong: it closes
+the memory gap only.
+
+## The time: three kernel calls for every fresh Large block
+
+A Large root is aligned to 4 MiB, and `aligned-vmem` found that address with a
+probe: reserve with slack, release, reserve and commit. A timing probe on
+hosted Windows (`examples` of branch tag `measured/p698-probe-before`, runs
+52103923763 and, with the change, 52106053264; raw
+`t698b/_raw_p698_probe_{before,after}.log`, rows `t698b/probe_summary.csv`)
+timed 64 reservations of 320 KiB: about 10-17 us each with the probe, about
+3-4 us with one `VirtualAlloc2` that takes the alignment. The allocator now
+uses that call where it exists and keeps the probe as the fallback.
+
+Time of a fresh 256 KiB block through the `SeferAlloc` static (entry point:
+`GlobalAlloc::alloc` on a named static, not an installed global allocator),
+microseconds, range of three hosts' medians:
+
+| features | before | after | mimalloc (after run) |
+|---|---|---|---|
+| `production` | 8.3-10.2 | 6.8-7.6 | 3.2-3.7 |
+| `production-fast` | 16.5-19.1 | 6.1-6.9 | 2.6-2.9 |
+
+The before and after runs are on different hosted machines.
+
+About twice mimalloc remains. One `VirtualAlloc2` is still about 3 us of it, and
+mimalloc takes such blocks from memory it reserved earlier. Regions that would
+do the same here (`large-region`) were tried on Windows and rejected (card 174).
+The judge series that decide this change are preregistered in
+`t698b/{vs_mimalloc,vs_before}/prereg.json`.
