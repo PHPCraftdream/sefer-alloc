@@ -10,7 +10,7 @@
 
 #[cfg(not(feature = "free-lane-own-bank"))]
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
-use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SIZE2CLASS};
+use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SMALL_ALIGN_S2C_LEN};
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
 use core::alloc::Layout;
@@ -37,8 +37,8 @@ impl HeapCore {
         let (size, align) = (layout.size(), layout.align());
         // `size - 1` wraps for size 0, which the chain classifies as before.
         let seed = size.wrapping_sub(1) >> MIN_BLOCK_SHIFT;
-        // The last bucket is past SMALL_MAX: `class_for` rejects it.
-        if align > MIN_BLOCK || seed >= SIZE2CLASS.len() - 1 {
+        // Past the small-align bound `class_for` rejects the size.
+        if align > MIN_BLOCK || seed >= SMALL_ALIGN_S2C_LEN - 1 {
             return lane_miss(ptr, layout, self);
         }
         // The tag's range bounds `c < SMALL_CLASS_COUNT`.
@@ -132,7 +132,7 @@ impl HeapCore {
 #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
 fn lane_second_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
     let seed = layout.size().wrapping_sub(1) >> MIN_BLOCK_SHIFT;
-    debug_assert!(layout.align() <= MIN_BLOCK && seed < SIZE2CLASS.len() - 1);
+    debug_assert!(layout.align() <= MIN_BLOCK && seed < SMALL_ALIGN_S2C_LEN - 1);
     let tag = LiveTag::of_seed(seed);
     let c = tag.class();
     let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
@@ -151,7 +151,7 @@ fn lane_second_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
 #[inline(never)]
 fn lane_bank_chance(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
     let seed = layout.size().wrapping_sub(1) >> MIN_BLOCK_SHIFT;
-    debug_assert!(layout.align() <= MIN_BLOCK && seed < SIZE2CLASS.len() - 1);
+    debug_assert!(layout.align() <= MIN_BLOCK && seed < SMALL_ALIGN_S2C_LEN - 1);
     let tag = LiveTag::of_seed(seed);
     let c = tag.class();
     let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);

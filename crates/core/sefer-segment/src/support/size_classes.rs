@@ -33,6 +33,9 @@
 //!   of `production`):** six more EXACT classes (256 KiB … 1 MiB) merged into
 //!   the SAME sorted table via the crate's `extras`, taking `SMALL_CLASS_COUNT`
 //!   from 49 to 55 and `SMALL_MAX` to 1 MiB. See `EXTRAS`.
+//!   `aligned-medium-classes` (without `medium-classes`) builds the same table
+//!   but lets only requests with `align > MIN_BLOCK` reach the medium classes;
+//!   see [`SMALL_ALIGN_SMALL_MAX`].
 //! - **Large:** allocations larger than `SMALL_MAX` get a dedicated
 //!   whole-segment span. Alignment alone does not force Large: `align >
 //!   MIN_BLOCK` is still served by a small class whenever one exists whose
@@ -106,9 +109,9 @@ const GEO_COUNT: usize = 40;
 /// exact medium classes (256 KiB … 1 MiB, R6-OPT-P0-3a) — all `>` the top of
 /// the 49-entry table, so the combined slice stays strictly increasing and
 /// disjoint from the geometric run.
-#[cfg(not(feature = "medium-classes"))]
+#[cfg(not(any(feature = "medium-classes", feature = "aligned-medium-classes")))]
 const EXTRAS: &[usize] = &[256, 512, 1024, 2048, 4096, 6144, 8192, 12288, 16384];
-#[cfg(feature = "medium-classes")]
+#[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))]
 const EXTRAS: &[usize] = &[
     256,
     512,
@@ -129,6 +132,9 @@ const EXTRAS: &[usize] = &[
 /// The total number of small-class table entries in THIS build: 49 without
 /// `medium-classes`, 55 with `medium-classes`. Equal to `GEO_COUNT + EXTRAS.len()`.
 pub const TABLE_LEN: usize = GEO_COUNT + EXTRAS.len();
+
+/// The number of classes in a build without any medium classes.
+const BASE_TABLE_LEN: usize = GEO_COUNT + 9;
 
 /// The huge threshold: allocations of this size or larger are flagged "huge"
 /// so future phases can apply distinct policy. Passed to the crate as the
@@ -216,6 +222,28 @@ pub const SMALL_MAX: usize = SIZE_CLASS_TABLE[TABLE_LEN - 1];
 /// The `SIZE2CLASS` array length: one `u8` per `MIN_BLOCK` bucket up to and
 /// including `SMALL_MAX`.
 pub const S2C_LEN: usize = size2class_len(SMALL_MAX, MIN_BLOCK);
+
+/// The largest size a request with `align <= MIN_BLOCK` may be served small.
+/// Below [`SMALL_MAX`] only under `aligned-medium-classes` without
+/// `medium-classes`: there the medium classes are for `align > MIN_BLOCK`.
+pub const SMALL_ALIGN_SMALL_MAX: usize = if cfg!(all(
+    feature = "aligned-medium-classes",
+    not(feature = "medium-classes")
+)) {
+    SIZE_CLASS_TABLE[BASE_TABLE_LEN - 1]
+} else {
+    SMALL_MAX
+};
+
+/// [`S2C_LEN`] for the `align <= MIN_BLOCK` path: a seed at or past
+/// `SMALL_ALIGN_S2C_LEN - 1` is not small. Every lane that indexes by seed
+/// without `class_for` must use this bound.
+pub const SMALL_ALIGN_S2C_LEN: usize = size2class_len(SMALL_ALIGN_SMALL_MAX, MIN_BLOCK);
+
+// The base prefix of the table ends below the first medium class.
+const _: () = assert!(SIZE_CLASS_TABLE[BASE_TABLE_LEN - 1] < 256 * 1024);
+#[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))]
+const _: () = assert!(SIZE_CLASS_TABLE[BASE_TABLE_LEN] == 256 * 1024);
 
 /// Sefer's concrete size-class scheme — one const instantiation of the crate's
 /// `const`-generic [`SizeClassesImpl`]. Drives every classification query.
@@ -366,7 +394,9 @@ impl SizeClasses {
     ///   would have).
     /// - huge `size`: both paths take `seed_idx >= S2C_LEN - 1 -> None`
     ///   (the crate's own index-space guard; the fast path uses the same
-    ///   const `S2C_LEN`).
+    ///   const, narrowed to [`SMALL_ALIGN_S2C_LEN`]). Under
+    ///   `aligned-medium-classes` alone the narrower bound is the point: the
+    ///   answer equals that of a build without medium classes.
     /// - the slow divisibility walk is unreachable: every class block size
     ///   is a multiple of `MIN_BLOCK >= align`, so with
     ///   `align <= (1 << MIN_BLOCK_SHIFT)` the original always returned
@@ -381,7 +411,7 @@ impl SizeClasses {
         } else {
             (size - 1) >> MIN_BLOCK_SHIFT
         };
-        if seed_idx >= S2C_LEN - 1 {
+        if seed_idx >= SMALL_ALIGN_S2C_LEN - 1 {
             return None;
         }
         Some(crate::alloc_core::live_tag::LiveTag::of_seed(seed_idx).class())
@@ -396,6 +426,10 @@ impl SizeClasses {
     /// round-4 prepublish review, P2-1).
     #[must_use = "this returns a Result, not just a class index -- the Err case must be handled"]
     pub const fn try_class_for(size: usize, align: usize) -> Result<Option<usize>, InvalidAlign> {
+        // The generic scheme knows nothing of the narrower small-align bound.
+        if align.is_power_of_two() && align <= MIN_BLOCK {
+            return Ok(Self::class_for_small_align(size));
+        }
         SC.try_class_for(size, align)
     }
 
