@@ -15,14 +15,14 @@
 
 | scenario | median head/mi peak | worst job head/mi peak | worst job excess, MiB | jobs in breach |
 |---|---|---|---|---|
-| grow64 | 1.010 | 1.010 | +11.6 | 0 |
-| grow1k | 1.011 | 1.011 | +11.5 | 0 |
-| growmix | 1.035 | 1.035 | +40.5 | 0 |
-| regrow | 1.034 | 1.034 | +20.3 | 0 |
-| large | 0.453 | 0.453 | -671.9 | 0 |
+| grow64 | 1.010 | 1.010 | +11.7 | 0 |
+| grow1k | 1.011 | 1.011 | +11.6 | 0 |
+| growmix | 1.035 | 1.035 | +40.6 | 0 |
+| regrow | 1.034 | 1.035 | +20.4 | 0 |
+| large | 0.453 | 0.453 | -671.8 | 0 |
 | wild | 0.275 | 0.275 | -305.2 | 0 |
-| phase | 0.545 | 0.545 | -248.8 | 0 |
-| large_dense | 0.928 | 0.928 | -130.2 | 0 |
+| phase | 0.545 | 0.545 | -248.7 | 0 |
+| large_dense | 0.928 | 0.928 | -130.1 | 0 |
 
 Goal: NOT MET
 
@@ -48,8 +48,8 @@ Goal: NOT MET
 | growmix | 1.029 | 1.029 | +33.6 | 0 |
 | regrow | 1.029 | 1.029 | +17.0 | 0 |
 | large | 0.797 | 0.797 | -5.9 | 0 |
-| wild | 1.009 | 1.009 | +0.5 | 0 |
-| phase | 1.149 | 1.149 | +30.6 | 0 |
+| wild | 1.008 | 1.009 | +0.5 | 0 |
+| phase | 1.149 | 1.149 | +30.7 | 0 |
 | large_dense | 1.004 | 1.004 | +7.6 | 0 |
 
 Goal: NOT MET
@@ -57,3 +57,4 @@ Goal: NOT MET
 - all CPU classes, wild: upper bound 1.1060 above 1.10
 - AMD EPYC 7763 64-Core Processor, wild: upper bound 1.1343 above 1.10
 - AMD EPYC 9V74 80-Core Processor, wild: upper bound 1.1033 above 1.10
+

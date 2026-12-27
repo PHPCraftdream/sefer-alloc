@@ -3,7 +3,7 @@
 Measurement, 2026-12-24, task #594. Preregistration `docs/perf/P668_PREREG.md`. Generated tables:
 `docs/perf/P668_GOAL.md` (the goal, per CPU class, and memory), `docs/perf/P668_LINUX_DIGEST.md`,
 `docs/perf/P668_WINDOWS_DIGEST.md`, `docs/perf/P668_RESULTS_summary.csv`; raw records `docs/perf/p668/`. Entry point
-`sefer_default`, a real global-allocator path. Head `production-fast` at `11db90d837e7ec9d7f246f7725592ca70cc215ca`, base
+`sefer_default`: direct `GlobalAlloc` calls on a named static, not an installed `#[global_allocator]`. Head `production-fast` at `11db90d837e7ec9d7f246f7725592ca70cc215ca`, base
 `production-fast` at `0071b5d29119a7f970aeb8cf0f1e05f08d071785`. Linux runs 51520451974, 51520459159, 51520466454; Windows
 runs 51520474308, 51520481459, 51520488460; thirty valid hosts per system, none void.
 

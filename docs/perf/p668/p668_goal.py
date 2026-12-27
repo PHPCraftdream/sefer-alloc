@@ -21,6 +21,15 @@ def module(name):
 B, R = module('p651_tools'), module('p651_report')
 
 
+def peaks_of(jobs, scenario):
+    """(head, mi) median peak RSS of every job, in job order."""
+    out = []
+    for j in jobs:
+        peak = j['direct'][scenario]['median']['peak_rss']
+        out.append((peak['head'], peak['mi']))
+    return out
+
+
 def check(results):
     pkg = R.load_package(B, results)
     jobs, names = pkg['jobs'], pkg['spec']['scenarios']
@@ -50,9 +59,7 @@ def check(results):
     out += ['', '| scenario | median head/mi peak | worst job head/mi peak '
             '| worst job excess, MiB | jobs in breach |', '|---|---|---|---|---|']
     for s in names:
-        peaks = [(j['direct'][s]['median']['peak_rss'][a] for a in ('head', 'mi'))
-                 for j in jobs]
-        peaks = [tuple(p) for p in peaks]
+        peaks = peaks_of(jobs, s)
         n = sum(h / m > PEAK_RATIO and h - m > PEAK_EXCESS for h, m in peaks)
         out.append('| %s | %.3f | %.3f | %+.1f | %d |' % (
             s, statistics.median(h / m for h, m in peaks),
