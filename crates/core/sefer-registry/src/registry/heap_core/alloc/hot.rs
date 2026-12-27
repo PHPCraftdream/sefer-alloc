@@ -101,6 +101,40 @@ impl HeapCore {
             self.alloc_with_class(layout, class)
         }
     }
+    /// The destination of a moving `realloc` of a Small block. Under
+    /// `small-lane-batch` an empty magazine with nothing parked is refilled
+    /// with that one block only: a growing chain visits each class once, so a
+    /// deep refill there is carved and never popped (task #692,
+    /// `docs/perf/P692_REALLOC_LANE_BATCH.md`). Everything else, and every
+    /// other build, is `alloc_with_class`.
+    #[inline(always)]
+    pub(crate) fn alloc_for_move_leg(&mut self, layout: Layout, class: Option<usize>) -> *mut u8 {
+        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+        if let Some(c) = class {
+            let cold = &self.tcache.classes[c];
+            if self.tcache.counts[c] == 0 && cold.parked == 0 && cold.ovf == 0 {
+                return self.refill_one_for_move_leg(c);
+            }
+        }
+        self.alloc_with_class(layout, class)
+    }
+
+    /// `refill_magazine_slow` for exactly one block: the same Large probe,
+    /// rescue retry and magazine tail, without the depth of the class.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    #[inline(never)]
+    fn refill_one_for_move_leg(&mut self, c: usize) -> *mut u8 {
+        debug_assert!(self.tcache.head_in_step(c), "stale magazine head");
+        self.drain_large_sidecar_ingress_hot_bounded();
+        let mut n = self.refill_magazine_slots(c, 1);
+        if n == 0 {
+            n = self.refill_magazine_slots_after_rescue(c, 1);
+        }
+        if n == 0 {
+            return ::core::ptr::null_mut();
+        }
+        self.finish_magazine_refill(c, n)
+    }
 
     /// The body of [`alloc`](Self::alloc), taking the size-class
     /// classification as a parameter so callers that already computed it do

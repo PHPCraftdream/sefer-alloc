@@ -537,9 +537,14 @@ class-run-records = ["alloc-global", "sefer-segment?/class-run-records"]
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-bank", "sefer-alloc-core?/free-lane-own-bank", "sefer-registry?/free-lane-own-bank"]
 # Default-off bundle on top of `free-lane-own-bank`: 128-slot magazine for
 # 16..144 B and 64-slot up to 1024 B (64 blocks per depot exchange), grouped free-list links written by magazine flushes, and a
-# write prefetch of the next block on small issue. x86_64: the CPU must accept
-# `prefetchw` (64-bit NetBurst does not). `hardened` removes the whole
-# bundle. NOT part of `production` (`free-lane-own-bank`, which it implies, is).
+# write prefetch of the next block on small issue. A growing `realloc` whose
+# destination class has an empty magazine refills it with one block, not the
+# class depth (task #692,
+# `docs/perf/P692_REALLOC_LANE_BATCH.md`); cost: the grown size's class stays
+# un-warmed (a later same-class `alloc` pays one magazine miss). x86_64: the
+# CPU must accept `prefetchw` (64-bit NetBurst does not). `hardened` removes
+# the whole bundle. NOT part of `production` (`free-lane-own-bank`, which it
+# implies, is).
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
 # Ten-feature production bundle (listed below), excluding diagnostic features
 # `alloc-stats`, `internals`, and `bench-internals`. The allocator uses
