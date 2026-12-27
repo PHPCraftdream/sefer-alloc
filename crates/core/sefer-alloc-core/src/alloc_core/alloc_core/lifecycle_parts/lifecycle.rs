@@ -303,7 +303,7 @@ impl AllocCore {
         // different value is inert, which is also why re-claims do not need
         // to re-publish).
         #[cfg(not(feature = "numa-aware"))]
-        if !crate::alloc_core::small::alloc_core_small::publish_primordial_huge_page(
+        if !crate::alloc_core::alloc_core::bootstrap::publish_primordial_huge_page(
             config.resolved_primordial_huge_page(),
         ) {
             Self::note_process_config_conflict();

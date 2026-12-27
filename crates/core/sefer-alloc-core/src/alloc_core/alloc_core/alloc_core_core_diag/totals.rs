@@ -170,7 +170,7 @@ impl AllocCore {
     ))]
     #[must_use]
     pub fn dbg_thp_hinted_primordial_segments() -> u64 {
-        crate::alloc_core::small::alloc_core_small::THP_HINTED_PRIMORDIAL
+        crate::alloc_core::alloc_core::bootstrap::THP_HINTED_PRIMORDIAL
             .load(core::sync::atomic::Ordering::Relaxed)
     }
 

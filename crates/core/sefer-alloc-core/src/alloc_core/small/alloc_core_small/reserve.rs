@@ -67,49 +67,6 @@ pub(crate) fn huge_page_after() -> u64 {
     }
 }
 
-/// P693 (task #693): process-wide opt-in flag (default OFF) advising the
-/// PRIMORDIAL small segment at bootstrap, exactly like TH-1 advises the
-/// ordinary small segments. The primordial is not an ordinary reservation,
-/// so TH-1's process-wide reservation counter never reaches it; this flag
-/// closes that gap for a measured short-thread deployment. Published by the
-/// first config BEFORE the first primordial reservation, so the first
-/// materialisation honours it (`AllocCore::new_with_config_and_owner`).
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
-static PRIMORDIAL_THP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-/// Publish the primordial THP flag; the first call wins and a later
-/// different value is ignored. Returns `false` for an ignored value
-/// (the caller counts a process-config conflict, like
-/// [`publish_huge_page_after`]).
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
-pub(crate) fn publish_primordial_huge_page(on: bool) -> bool {
-    match PRIMORDIAL_THP.compare_exchange(false, on, Ordering::Relaxed, Ordering::Relaxed) {
-        Ok(_) => true,
-        Err(current) => current == on,
-    }
-}
-
-/// The flag in force (default `false`): read at bootstrap before the first
-/// header write of a fresh primordial segment.
-#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
-#[inline]
-pub(crate) fn primordial_huge_page() -> bool {
-    PRIMORDIAL_THP.load(Ordering::Relaxed)
-}
-
-/// P693 (bench-internals): primordial segments the huge-page hint was issued
-/// for. Counts ADVICE ATTEMPTS at bootstrap, not kernel acceptance or
-/// residency — the same attempt semantics as `THP_HINTED_SMALL_SEGMENTS`,
-/// kept a separate counter so the TH-1 threshold tests
-/// (`huge_page_after_threshold` et al.) keep their exact
-/// `hinted == reserved - (after - 1)` oracle over ORDINARY segments.
-#[cfg(all(
-    feature = "bench-internals",
-    feature = "alloc-decommit",
-    not(feature = "numa-aware")
-))]
-pub(crate) static THP_HINTED_PRIMORDIAL: AtomicU64 = AtomicU64::new(0);
-
 // ── end Phase 3 ──────────────────────────────────────────────────────────
 /// `windows-64k-pages`: threshold published by the first config.
 #[cfg(all(

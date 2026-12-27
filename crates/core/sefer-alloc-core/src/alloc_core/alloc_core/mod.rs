@@ -40,7 +40,7 @@
 mod alloc_core_core_diag;
 
 #[path = "lifecycle_parts/bootstrap.rs"]
-mod bootstrap;
+pub(crate) mod bootstrap;
 
 /// Group module: the always-compiled bench/diagnostic statics
 /// (`DECOMMIT_CALLS`, the decay/Tier-1 routing oracles, the zero-pass and
