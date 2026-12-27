@@ -20,7 +20,8 @@
         feature = "alloc-stats",
         feature = "experimental",
         feature = "pinning",
-        feature = "batch-api"
+        feature = "batch-api",
+        feature = "virgin-zero-skip"
     ))
 ))]
 
