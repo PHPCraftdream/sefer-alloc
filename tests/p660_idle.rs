@@ -31,6 +31,7 @@ use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 const BOUNDED_CAP_BYTES: usize = 64 << 20;
 /// Target resident bytes of the cached-large fixtures (bounded + full trim).
 const FIXTURE_BYTES: usize = 128 << 20;
+#[cfg(feature = "large-region")]
 const PAGE: usize = 4096;
 
 static SERIAL: Mutex<()> = Mutex::new(());
