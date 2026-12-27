@@ -132,3 +132,7 @@ ratios are pooled and descriptive, the verdicts are per CPU class.
 
 Plain `production` stays about 3.5 times mimalloc on this load
 (`vs_before/digest.md`, head against mimalloc).
+
+Regression proof: run 52137296350 (fork, Windows). Both `aligned-vmem` tests
+(`windows_aligned_single_region`, `windows_aligned_reserve_refused`) pass with
+the call and fail with it switched off.
