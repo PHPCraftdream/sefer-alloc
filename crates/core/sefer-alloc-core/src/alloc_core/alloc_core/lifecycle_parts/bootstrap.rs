@@ -477,7 +477,13 @@ fn base_plus(base: *mut u8, off: usize) -> *mut u8 {
 /// first config BEFORE the first primordial reservation, so the first
 /// materialisation honours it (`AllocCore::new_with_config_and_owner`).
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
-static PRIMORDIAL_THP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static PRIMORDIAL_THP: core::sync::atomic::AtomicU8 =
+    core::sync::atomic::AtomicU8::new(PRIMORDIAL_THP_UNSET);
+
+/// Nothing published yet: distinct from "off", so a first config that leaves
+/// the knob off still wins.
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+const PRIMORDIAL_THP_UNSET: u8 = u8::MAX;
 
 /// Publish the primordial THP flag; the first call wins and a later
 /// different value is ignored. Returns `false` for an ignored value
@@ -486,13 +492,13 @@ static PRIMORDIAL_THP: core::sync::atomic::AtomicBool = core::sync::atomic::Atom
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 pub(crate) fn publish_primordial_huge_page(on: bool) -> bool {
     match PRIMORDIAL_THP.compare_exchange(
-        false,
-        on,
+        PRIMORDIAL_THP_UNSET,
+        u8::from(on),
         core::sync::atomic::Ordering::Relaxed,
         core::sync::atomic::Ordering::Relaxed,
     ) {
         Ok(_) => true,
-        Err(current) => current == on,
+        Err(current) => current == u8::from(on),
     }
 }
 
@@ -501,7 +507,7 @@ pub(crate) fn publish_primordial_huge_page(on: bool) -> bool {
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 #[inline]
 pub(crate) fn primordial_huge_page() -> bool {
-    PRIMORDIAL_THP.load(core::sync::atomic::Ordering::Relaxed)
+    PRIMORDIAL_THP.load(core::sync::atomic::Ordering::Relaxed) == 1
 }
 
 /// P693 (bench-internals): primordial segments the huge-page hint was issued
