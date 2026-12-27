@@ -29,3 +29,6 @@ a CPU class). Heads: `production` plus `small-lane-batch`, plus
 Reading: a series with NO-GO shows that its features alone slow the chain in
 that class; GO for both features together with the round-one loss points at
 another extra.
+
+Amendment before any dispatch: `hosts=10`, not 20 (the slot allows at most 10).
+Base and head are the round-one commit `3da98addb3756818d5536945b2f7e21636098569`.
