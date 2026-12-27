@@ -109,6 +109,9 @@ pub mod large_region;
 #[path = "large_cache_config/knobs/peak_retention.rs"]
 mod peak_retention;
 #[cfg(feature = "alloc-decommit")]
+#[path = "large_cache_config/knobs/primordial_thp.rs"]
+mod primordial_thp;
+#[cfg(feature = "alloc-decommit")]
 mod thp;
 #[cfg(feature = "windows-64k-pages")]
 pub use crate::windows_64k_pages::DEFAULT_WINDOWS_64K_PAGES_AFTER_SEGMENTS;
@@ -303,6 +306,15 @@ pub struct LargeCacheConfig {
     /// [`resolved_huge_page_after_segments`](Self::resolved_huge_page_after_segments).
     pub huge_page_after_segments: Option<usize>,
 
+    /// P693 (opt-in, default off): advise the PRIMORDIAL small segment with
+    /// `madvise(MADV_HUGEPAGE)` at bootstrap (Linux). `None`/`false` keeps
+    /// the primordial on 4 KiB pages — the `production` behaviour unchanged.
+    /// Process-wide, first config wins, exactly like
+    /// [`huge_page_after_segments`](Self::huge_page_after_segments); the full
+    /// contract (mechanism, cost, exclusions) lives on the builder
+    /// [`primordial_huge_page`](Self::primordial_huge_page) and its module.
+    pub primordial_huge_page: Option<bool>,
+
     /// Large-THP advice mode for fresh ordinary Large reservations; `None`
     /// resolves to the `ThpTuple::DEFAULT` mode (`Always` on supported Linux,
     /// `Off` elsewhere; Android default `Off`, unmeasured); see module docs.
@@ -439,6 +451,7 @@ impl LargeCacheConfig {
             depot_budget_bytes: None,
             route_pin_cache_slots: None,
             huge_page_after_segments: None,
+            primordial_huge_page: None,
             huge_page_mode: None,
             huge_page_block_min_bytes: None,
             huge_page_budget_bytes: None,

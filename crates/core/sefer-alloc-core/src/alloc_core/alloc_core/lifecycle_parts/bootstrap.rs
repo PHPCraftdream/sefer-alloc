@@ -112,6 +112,25 @@ pub(crate) fn primordial() -> Option<Primordial> {
     };
     #[cfg(not(all(feature = "primordial-lazy-commit", not(feature = "numa-aware"))))]
     let segment = Segment::reserve(super::super::os::SEGMENT)?;
+    // P693 (task #693; opt-in via `LargeCacheConfig::primordial_huge_page`,
+    // default OFF — `production` is unchanged): the SAME TH-1 advice the
+    // ordinary small segments get (`Reservation::advise_huge_pages`, Linux
+    // `madvise(MADV_HUGEPAGE)` over the whole usable span; a no-op on other
+    // targets and under miri), issued right after the reservation and BEFORE
+    // the first header write below, so a fresh heap slot's primordial — the
+    // only small segment a short thread usually touches — is THP-eligible
+    // from the very first touch instead of faulting 4 KiB at a time (P693:
+    // 427 minor faults in the alloc phase against mimalloc's 1). Advisory:
+    // the kernel may still keep 4 KiB pages. `numa-aware` stays excluded,
+    // matching TH-1's small-segment arm; without `alloc-decommit` there is
+    // no config path to publish the flag, so the default (off) applies.
+    #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+    if crate::alloc_core::small::alloc_core_small::primordial_huge_page() {
+        segment.advise_huge_pages();
+        #[cfg(feature = "bench-internals")]
+        crate::alloc_core::small::alloc_core_small::THP_HINTED_PRIMORDIAL
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
     let base = segment.as_ptr();
     let reservation = segment.reservation();
     let reservation_len = segment.reservation_len();

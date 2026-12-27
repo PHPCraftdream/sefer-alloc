@@ -41,8 +41,16 @@ pub(crate) use reserve::publish_huge_page_after;
     not(feature = "small-segment-lazy-commit")
 ))]
 pub(crate) use reserve::publish_windows_64k_pages_after;
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+pub(crate) use reserve::THP_HINTED_PRIMORDIAL;
 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
 pub(crate) use reserve::{huge_page_after, SMALL_SEGMENTS_RESERVED, THP_HINTED_SMALL_SEGMENTS};
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+pub(crate) use reserve::{primordial_huge_page, publish_primordial_huge_page};
 
 mod alloc_core_small_impl;
 #[allow(unused_imports)]

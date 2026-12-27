@@ -294,6 +294,20 @@ impl AllocCore {
         config: crate::alloc_core::large_cache_config::LargeCacheConfig,
         owner: Option<u32>,
     ) -> Option<Self> {
+        // P693 (opt-in, default off): publish the primordial THP flag BEFORE
+        // `new_inner` — this construction's primordial reservation reads it
+        // in `bootstrap::primordial()`, before the first header write, so the
+        // advice covers the metadata window too. Every alloc-decommit
+        // materialisation goes through this constructor, so every fresh
+        // primordial sees the first published value (first-wins; a later
+        // different value is inert, which is also why re-claims do not need
+        // to re-publish).
+        #[cfg(not(feature = "numa-aware"))]
+        if !crate::alloc_core::small::alloc_core_small::publish_primordial_huge_page(
+            config.resolved_primordial_huge_page(),
+        ) {
+            Self::note_process_config_conflict();
+        }
         let mut core = Self::new_inner(owner)?;
         Self::publish_process_settings(&config);
         // J13b: only a config that sets a THP knob publishes the process tuple (first wins).
