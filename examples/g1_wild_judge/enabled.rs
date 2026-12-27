@@ -121,6 +121,16 @@ use thp_request::thp_request_json;
 #[path = "scenarios.rs"]
 mod scenarios;
 
+/// Task #671: opt-in aligned scenarios `aligned_128` / `aligned_64k` (see
+/// aligned_scenarios.rs).
+#[path = "aligned_scenarios.rs"]
+mod aligned_scenarios;
+
+/// Task #671: opt-in producer-consumer hand-off scenario `small_handoff`
+/// (see small_handoff.rs).
+#[path = "small_handoff.rs"]
+mod small_handoff;
+
 /// P610 lean arms (`sefer_lean_pool` / `sefer_lean_large`) — configs, oracles,
 /// dispatch (see p610_stack.rs).
 #[path = "p610_stack.rs"]

@@ -1,0 +1,8 @@
+{"note": "t671 small handoff production-fast vs mimalloc, linux",
+ "os": "linux", "kind": "opt-in",
+ "target": ["small_handoff"],
+ "target_ratio": "head/mi", "target_bound": 1.1,
+ "memory": "reported", "max_runs": 1,
+ "seeds": [1, 3, 5, 7, 9, 11, 13, 15],
+ "cpu_classes": ["AMD EPYC 7763 64-Core Processor",
+                 "AMD EPYC 9V74 80-Core Processor"]}

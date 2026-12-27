@@ -61,6 +61,8 @@ SCENARIOS = tuple(T.SCENARIOS)
 ALLOWED_SCENARIOS = SCENARIOS + ('large_dense', 'vecgrow', 'realloc_x2_cold',
                                  'realloc_x2_warm', 'realloc_x1p25',
                                  'large_handoff',  # task #670: opt-in only
+                                 'aligned_128', 'aligned_64k',  # task #671
+                                 'small_handoff',  # task #671: opt-in only
                                  # task #668: the four P647 p321_mt_judge
                                  # xmalloc remote cells, opt-in only; a
                                  # dispatch is either all G1 or all exchange.

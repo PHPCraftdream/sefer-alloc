@@ -133,6 +133,11 @@ def inputs():
     need(B.check_scenarios('large_handoff') == ['large_handoff'], 'opt-in')
     need(B.check_scenarios('large_handoff,wild')
          == ['wild', 'large_handoff'], 'opt-in order')
+    # task #671: the aligned and hand-off scenarios are opt-in only.
+    for name in ('aligned_128', 'aligned_64k', 'small_handoff'):
+        need(B.check_scenarios(name) == [name], 'task #671 opt-in: %s' % name)
+        need(name not in B.check_scenarios(''),
+             'task #671 not a default scenario: %s' % name)
     need(B.check_scenarios('large_dense,wild') == ['wild', 'large_dense'], 'order')
     refused(B.check_scenarios, 'wild wild')
     refused(B.check_scenarios, 'vec;rm')

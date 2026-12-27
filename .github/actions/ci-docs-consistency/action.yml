@@ -113,7 +113,7 @@ runs:
         set -euo pipefail
         test_dir="$(mktemp -d)"
         trap 'rm -rf "$test_dir"' EXIT
-        for test_source in tests/no_stale_doc_references.rs tests/r1_03_pool_docs_contract.rs tests/unsafe_allow_placement.rs; do
+        for test_source in tests/no_stale_doc_references.rs tests/r1_03_pool_docs_contract.rs tests/unsafe_allow_placement.rs tests/t671_judge_contract.rs; do
           test_name="$(basename "$test_source" .rs)"
           CARGO_MANIFEST_DIR="$GITHUB_WORKSPACE" rustc --test --edition=2021 "$test_source" -o "$test_dir/$test_name"
           "$test_dir/$test_name"
