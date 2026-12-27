@@ -17,4 +17,6 @@ pub use sefer_segment::support::size_classes_impl::{
     not(feature = "hardened")
 ))]
 #[doc(hidden)]
-pub use sefer_segment::support::size_classes_impl::{MIN_BLOCK_SHIFT, SIZE2CLASS};
+pub use sefer_segment::support::size_classes_impl::{
+    MIN_BLOCK_SHIFT, SIZE2CLASS, SMALL_ALIGN_S2C_LEN,
+};

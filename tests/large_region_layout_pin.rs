@@ -14,6 +14,7 @@
         feature = "numa-aware",
         feature = "hardened",
         feature = "medium-classes",
+        feature = "aligned-medium-classes",
         feature = "large-cache-idle-release",
         feature = "large-reserved-capacity",
         feature = "exact-span-large",

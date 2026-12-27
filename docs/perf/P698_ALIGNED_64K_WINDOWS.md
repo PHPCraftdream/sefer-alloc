@@ -136,3 +136,13 @@ Plain `production` stays about 3.5 times mimalloc on this load
 Regression proof: run 52137296350 (fork, Windows). Both `aligned-vmem` tests
 (`windows_aligned_single_region`, `windows_aligned_reserve_refused`) pass with
 the call and fail with it switched off.
+
+## Corrections and next step
+
+- "Process cycles near parity" above is not a sound reading: process start
+  dominates that counter on so short a load.
+- `large-region` would not avoid the call here: it exists on 64-bit Linux only
+  and refuses alignment above 4096 bytes
+  (`large/region/region_block.rs`).
+- Next: the existing `medium-classes` feature puts these blocks into shared
+  segments; its run is preregistered in `T698C_PREREG.md`.

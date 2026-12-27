@@ -1,0 +1,10 @@
+sha=c33c949dfb79d256b3a48ba75a43865dc4c9a9ea
+run=52152434997
+cpu=AMD EPYC 9V74 80-Core Processor
+thp_enabled=always [madvise] never
+production=16bdf969c383a5ee45faebd45ebf996607b914d4646d5beeed0b9fb877209e5a
+mech-production=mech,production,sefer,primordial_thp=off
+production-thp=f01ebf2522a4c9806b98ece10285bebc6c4ff84f62a91f5d2726584f5cacac97
+mech-production-thp=mech,production-thp,sefer,primordial_thp=on
+mi=18f137b48a69870f6f875a525f7ffc0a1adad029a0706167e89e356218d0b551
+mech-mi=mech,mi,mimalloc,mi_version=30302

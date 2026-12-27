@@ -1133,10 +1133,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
     > **Current state**
-    > - **Status:** OPEN — three kernel calls became one; the rest is one call per fresh block against mimalloc's own reserved memory.
-    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10). `large-region`, which would avoid the call, was rejected on Windows (card 174).
-    > - **Next trigger:** a way to carve Large blocks from reserved memory on Windows that passes card 174's longest-call rule.
-    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`, `docs/perf/t698b/vs_mimalloc/digest.md`.
+    > - **Status:** OPEN — closed by an opt-in only.
+    > - **Current-number-or-verdict:** `aligned_64k`, against mimalloc: `production-fast`
+    >   2.06; with `aligned-medium-classes` 1.01 pooled, `realloc` unchanged; GO on
+    >   EPYC 7763, UNDECIDED on 9V45, so not in `production-fast`.
+    > - **Next trigger:** three anchor-valid jobs on EPYC 9V45 under a new
+    >   preregistration, before the feature joins `production-fast`.
+    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
+    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
@@ -3277,17 +3281,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
     >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
 
-308. **[A] Short-lived threads are 2.3 to 3.1 times slower than mimalloc on Linux.** (Filed 2026-12-27, task #669.)
-
-    > **Current state**
-    > - **Status:** OPEN — cause unknown.
-    > - **Current-number-or-verdict:** wall ratio 2.3 to 3.1 in cell `short` on
-    >   three hosts, `production` and `production-fast`; Windows 0.80 to 0.85.
-    > - **Next trigger:** attribute the thread start and exit cost on Linux.
-    > - **Evidence:** `docs/perf/P669_CHURN_RESULTS.md`.
-
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 308 (task #693) — short-lived threads against mimalloc on Linux: CLOSED 2026-12-27:** the 2.3 to 3.1 gap of P669 does not reproduce (`production` 0.91 to 1.18 of mimalloc on `short`, faster on `churn`); cause of the old gap not established. `docs/perf/P693C_RESULTS.md`.
 - **Item 309 (task #664) — Linux slab reserve under the pool lock: CLOSED 2026-12-27:** both pools reserve outside the mutex; `tests/p664_slab_reserve_unlocked.rs` asserts the lock is free in the reserve hook and passed on native Linux (run 52097917627). Waiting time under contention was not measured; no speedup is claimed. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A309 — closed 2026-12-27".
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
 - **Item 179 (task #661) — two huge-page deciders: CLOSED 2026-12-26:** `DenseLargeGate` stays the only automatic path in `production-fast`, `LargeThpMode::Auto` stays an explicit opt-in. The preregistered head-to-head is not run: its rule needs `large_dense` ≤ 0.85, `Auto` has no dense gain (P358) and turns the gate and the regions off. `docs/perf/P661_PREREG.md`.

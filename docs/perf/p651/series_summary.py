@@ -42,9 +42,13 @@ def render(dirs):
     table.write("| series | verdict | per CPU class |\n|---|---|---|\n")
     detail = io.StringIO()
     detail.write("| series | scenario | ratio | pooled (descriptive) |\n|---|---|---|---|\n")
+    names = [series.name for series in dirs]
     for series in dirs:
         overall, verdicts, ratios = read(series)
+        # Two studies may both have a `windows` series: name them by parent too.
         name = series.name
+        if names.count(name) > 1:
+            name = f"{series.parent.name}/{name}"
         table.write(f"| `{name}` | {overall} | {'<br>'.join(verdicts)} |\n")
         for scenario, ratio, value, low, high in ratios:
             writer.writerow([name, scenario, ratio, value, low, high, overall])

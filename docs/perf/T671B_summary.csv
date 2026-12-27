@@ -1,0 +1,21 @@
+series,scenario,ratio,value,low,high,series_verdict
+exchange_linux,exchange_fixed64_t8,head/base pooled,1.0838,1.0736,1.0942,UNDECIDED
+exchange_linux,exchange_fixed64_t8,head/mi pooled,0.8223,0.7994,0.8458,UNDECIDED
+exchange_linux,exchange_fixed64_t16,head/base pooled,1.1188,1.0776,1.1616,UNDECIDED
+exchange_linux,exchange_fixed64_t16,head/mi pooled,0.8339,0.7577,0.9178,UNDECIDED
+exchange_linux,exchange_mixed_t8,head/base pooled,1.0717,1.0587,1.0848,UNDECIDED
+exchange_linux,exchange_mixed_t8,head/mi pooled,0.7717,0.7481,0.7961,UNDECIDED
+exchange_linux,exchange_mixed_t16,head/base pooled,1.0788,1.0729,1.0848,UNDECIDED
+exchange_linux,exchange_mixed_t16,head/mi pooled,0.8395,0.8097,0.8705,UNDECIDED
+exchange_windows,exchange_fixed64_t8,head/base pooled,1.0035,0.9987,1.0083,NO-GO
+exchange_windows,exchange_fixed64_t8,head/mi pooled,1.0700,1.0274,1.1143,NO-GO
+exchange_windows,exchange_fixed64_t16,head/base pooled,0.9986,0.9940,1.0033,NO-GO
+exchange_windows,exchange_fixed64_t16,head/mi pooled,1.1688,1.1524,1.1855,NO-GO
+exchange_windows,exchange_mixed_t8,head/base pooled,1.0042,0.9999,1.0086,NO-GO
+exchange_windows,exchange_mixed_t8,head/mi pooled,0.9710,0.9632,0.9790,NO-GO
+exchange_windows,exchange_mixed_t16,head/base pooled,0.9986,0.9939,1.0035,NO-GO
+exchange_windows,exchange_mixed_t16,head/mi pooled,0.9812,0.9747,0.9877,NO-GO
+frag_linux,frag_mix,head/base pooled,1.0482,1.0353,1.0613,GO
+frag_linux,frag_mix,head/mi pooled,1.0151,0.9804,1.0511,GO
+frag_windows,frag_mix,head/base pooled,0.9997,0.9963,1.0031,GO
+frag_windows,frag_mix,head/mi pooled,0.9548,0.9517,0.9579,GO

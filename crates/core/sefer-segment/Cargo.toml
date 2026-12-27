@@ -23,6 +23,9 @@ alloc-decommit = ["aligned-vmem/lazy-commit", "sefer-policy/alloc-decommit", "se
 alloc-global = ["alloc-core", "alloc-xthread", "sefer-platform/alloc-global"]
 alloc-segment-directory = ["alloc-core"]
 alloc-stats = []
+# Leaf of the root `aligned-medium-classes` feature: the medium classes, only for
+# requests with alignment above 16. Deliberately not `medium-classes`.
+aligned-medium-classes = []
 alloc-xthread = []
 exact-span-large = ["sefer-policy/exact-span-large", "sefer-platform/exact-span-large"]
 bench-internals = ["alloc-core", "sefer-policy/bench-internals", "sefer-platform/bench-internals"]
