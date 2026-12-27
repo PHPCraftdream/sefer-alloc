@@ -133,8 +133,9 @@ def inputs():
     need(B.check_scenarios('large_handoff') == ['large_handoff'], 'opt-in')
     need(B.check_scenarios('large_handoff,wild')
          == ['wild', 'large_handoff'], 'opt-in order')
-    # task #671: the aligned and hand-off scenarios are opt-in only.
-    for name in ('aligned_128', 'aligned_64k', 'small_handoff'):
+    # task #671: the aligned, hand-off and fragmentation scenarios are
+    # opt-in only.
+    for name in ('aligned_128', 'aligned_64k', 'small_handoff', 'frag_mix'):
         need(B.check_scenarios(name) == [name], 'task #671 opt-in: %s' % name)
         need(name not in B.check_scenarios(''),
              'task #671 not a default scenario: %s' % name)
@@ -256,20 +257,29 @@ def digests(td):
 
 
 def exchange_inputs():
-    """Task #668: the four exchange scenario names are exact, opt-in, must not
-    mix with G1 scenarios, and the P647 cell ids match p647_tools exactly."""
-    need(sorted(B.EXCHANGE) == ['exchange_fixed64_t2', 'exchange_fixed64_t4',
-                                'exchange_mixed_t2', 'exchange_mixed_t4'],
+    """Task #668 + #671: the eight exchange scenario names are exact, opt-in,
+    must not mix with G1 scenarios, and the P647 cell ids match p647_tools
+    exactly (also for the task-#671 8/16-thread cells)."""
+    need(sorted(B.EXCHANGE) == ['exchange_fixed64_t16', 'exchange_fixed64_t2',
+                                'exchange_fixed64_t4', 'exchange_fixed64_t8',
+                                'exchange_mixed_t16', 'exchange_mixed_t2',
+                                'exchange_mixed_t4', 'exchange_mixed_t8'],
          'exchange names')
     need(B.EXCHANGE['exchange_fixed64_t2'] == ('fixed64', 2)
-         and B.EXCHANGE['exchange_mixed_t4'] == ('mixed', 4), 'exchange cells')
+         and B.EXCHANGE['exchange_mixed_t4'] == ('mixed', 4)
+         and B.EXCHANGE['exchange_fixed64_t8'] == ('fixed64', 8)
+         and B.EXCHANGE['exchange_fixed64_t16'] == ('fixed64', 16)
+         and B.EXCHANGE['exchange_mixed_t8'] == ('mixed', 8)
+         and B.EXCHANGE['exchange_mixed_t16'] == ('mixed', 16),
+         'exchange cells')
     for name in B.EXCHANGE:
         need(B.check_scenarios(name) == [name], 'exchange opt-in ' + name)
     need(B.check_scenarios(','.join(B.EXCHANGE)) == list(B.EXCHANGE),
-         'all four in ALLOWED order')
+         'all eight in ALLOWED order')
     refused(B.check_scenarios, 'wild,exchange_mixed_t2', text='must not be mixed')
     refused(B.check_scenarios, 'large_handoff,exchange_mixed_t2',
             text='must not be mixed')
+    refused(B.check_scenarios, 'exchange_fixed64_t8,wild', text='must not be mixed')
     refused(B.check_scenarios, 'exchange_fixed64_t2 exchange_fixed64_t2',
             text='each once')
     need(not B.is_exchange(B.SCENARIOS) and not B.is_exchange([])
@@ -285,6 +295,14 @@ def exchange_inputs():
     need(argv[8:] == ['--arm', 'mi', '--seed', '5', '--mode', 'time',
                       '--cell-id', B.mt_cell_id('exchange_mixed_t4')],
          'argv tail')
+    # task #671: the 16-thread cell carries its own shape, thread count and
+    # P647 cell id on the same argv conventions.
+    argv = B.mt_argv('exchange_fixed64_t16', 'sefer', 31, 'oracle')
+    need(argv[:8] == ['--case', 'xmalloc', '--variant', 'remote', '--shape',
+                      'fixed64', '--threads', '16'], 'argv head t16')
+    need(argv[8:] == ['--arm', 'sefer', '--seed', '31', '--mode', 'oracle',
+                      '--cell-id', B.mt_cell_id('exchange_fixed64_t16')],
+         'argv tail t16')
     need(B.JUDGE_ARM_MT['mi'] == 'mi' and B.JUDGE_ARM_MT['base'] == 'sefer',
          'exchange judge arms')
 
@@ -534,7 +552,7 @@ def exchange_run(td):
     out = td / 'ex_rund'
     out.mkdir()
     seeds = [1, 3]
-    scen = ['exchange_fixed64_t2', 'exchange_mixed_t4']
+    scen = ['exchange_fixed64_t2', 'exchange_mixed_t16']
     spec = {'note': 'exchange run', 'os': 'linux', 'base_ref': 'main',
             'head_ref': 'change', 'base_sha': 'a' * 40, 'head_sha': 'b' * 40,
             'base_features': 'production', 'head_features': 'production',

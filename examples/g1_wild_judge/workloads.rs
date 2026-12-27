@@ -6,6 +6,7 @@
 
 use super::aligned_scenarios;
 use super::arm_alloc::ArmAlloc;
+use super::frag_mix;
 use super::idle_diag;
 use super::pre_timer::PreTimer;
 use super::run::Run;
@@ -141,6 +142,11 @@ pub(super) fn run_workload<A: ArmAlloc>(
         // itself, so no timer override and no arm_entry change (see
         // small_handoff.rs).
         "small_handoff" => small_handoff::small_handoff::<A>(run, &mut r, scale),
+        // Task #671: opt-in fragmentation load; the FULL window runs through
+        // the mixed-lifetime churn and the final drain inside the scenario
+        // itself, so no timer override and no arm_entry change (see
+        // frag_mix.rs).
+        "frag_mix" => frag_mix::frag_mix::<A>(run, &mut r, scale),
         x => panic!("unknown scenario {x}"),
     }
     idle_wall_ns

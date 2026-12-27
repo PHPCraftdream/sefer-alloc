@@ -131,6 +131,10 @@ mod aligned_scenarios;
 #[path = "small_handoff.rs"]
 mod small_handoff;
 
+/// Task #671: opt-in fragmentation scenario `frag_mix` (see frag_mix.rs).
+#[path = "frag_mix.rs"]
+mod frag_mix;
+
 /// P610 lean arms (`sefer_lean_pool` / `sefer_lean_large`) — configs, oracles,
 /// dispatch (see p610_stack.rs).
 #[path = "p610_stack.rs"]

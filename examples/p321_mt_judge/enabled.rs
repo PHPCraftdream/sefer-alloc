@@ -7,7 +7,7 @@
 //! bookkeeping goes to `System`. CLI (each applicable flag exactly once;
 //! unknown/duplicate/missing/irrelevant flags exit 2): `--case
 //! xmalloc|cache-scratch|cache-thrash --variant remote|local|queue|native-layout|
-//! line-isolated --shape fixed64|mixed (xmalloc only) --threads 1|2|4 --bytes
+//! line-isolated --shape fixed64|mixed (xmalloc only) --threads 1|2|4|8|16 --bytes
 //! 1|8|16 (cache only) --arm sefer|mi|sys --seed 1|3|...|31 --mode time|oracle
 //! --cell-id <64 lowercase hex>`.
 //!
@@ -288,9 +288,12 @@ fn parse_cli() -> Cli {
     };
     let threads: usize = get("--threads")
         .parse()
-        .unwrap_or_else(|_| die("--threads must be 1|2|4"));
-    if !matches!(threads, 1 | 2 | 4) {
-        die("--threads must be 1|2|4");
+        .unwrap_or_else(|_| die("--threads must be 1|2|4|8|16"));
+    // Task #671: 8 and 16 extend the exchange pair slot (p651
+    // exchange_*_t8/t16); the producer/consumer split (T/2, T - T/2) and the
+    // fixed-work xmalloc plan are thread-count general already.
+    if !matches!(threads, 1 | 2 | 4 | 8 | 16) {
+        die("--threads must be 1|2|4|8|16");
     }
     let arm = match get("--arm").as_str() {
         "sefer" => Arm::Sefer,
