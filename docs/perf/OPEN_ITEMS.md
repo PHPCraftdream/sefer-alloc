@@ -3248,6 +3248,17 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
+307. **[A] `production-fast` is slower than `production` on `realloc_x1p25`.** (Filed 2026-12-27, task #659.)
+
+    > **Current state**
+    > - **Status:** OPEN — cause unknown.
+    > - **Current-number-or-verdict:** head/base 1.12 to 1.20 in all ten jobs of
+    >   run `52028961575`; descriptive only, no job passed its per-seed control.
+    > - **Next trigger:** attribute the loss to a feature (series with one extra
+    >   removed at a time), and check why the per-seed control rejects a
+    >   deterministic holdout.
+    > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`.
+
 ## Recently resolved (closure trail — do not re-list as open)
 
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
