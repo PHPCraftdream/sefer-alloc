@@ -1,0 +1,28 @@
+{
+ "note": "t668 class-run-records g1, linux",
+ "os": "linux",
+ "kind": "opt-in",
+ "target": [
+  "grow64",
+  "growmix",
+  "regrow"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 0.99,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V74 80-Core Processor"
+ ]
+}

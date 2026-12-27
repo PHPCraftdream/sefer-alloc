@@ -191,6 +191,26 @@
 //! `large-cache-adaptive`/`numa-aware`, and fail closed with exit code 2
 //! BEFORE the workload (and before any JSON) in every other row.
 //!
+//! Task #668: on EXACTLY the `grow64` scenario with the `sefer_default` arm
+//! and ONLY under `all(feature = "internals", feature = "bench-internals")`,
+//! the record line appends one minimal portable untimed diagnostic field,
+//! `"leaf_promotions"`: the checked delta of the process-lifetime logical
+//! class-leaf promotion counter
+//! `sefer_alloc::registry::segment_route::SmallSidecar::system_totals_for_test().3`
+//! (the same counter `tests/leaf_pool_chunks.rs` observes) between a
+//! baseline taken before the first allocator call and a read-back strictly
+//! after the timer stopped, MINUS the checked delta of the heap-sidecar
+//! allocation counter `sidecar_backing_counts_for_test().2` (FINDING 1:
+//! every heap-fallback sidecar's full-struct zero-fill `System` allocation
+//! also bumps the leaf alloc-call counter, and must be subtracted so the
+//! field counts logical class-leaf promotions alone). Both reads are
+//! quiescent Relaxed loads; all arithmetic is checked; the
+//! value is genuinely sourced from observed operations — no exact count is
+//! assumed (P647's Callgrind 262144 came from a different build pair).
+//! Purely an observation, no exit-2 oracle: expect a positive delta for this
+//! row; the field lands in raw diag.jsonl like every other record key. Clean
+//! builds and every other row keep byte-identical output.
+//!
 //! Bounds at scale 1: at most 1 GiB live (GiB scenarios and `large`/
 //! `large_dense`) or 256 MiB live (`wild`, `phase`: over the cap
 //! every op frees; `vecgrow`: the oldest chain is freed before the next

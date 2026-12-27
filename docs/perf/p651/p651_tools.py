@@ -40,6 +40,9 @@ def _instance(name, path):
 
 P = _instance('p651_p638', HERE.parent / 'p638' / 'p638_tools.py')
 Q = _instance('p651_p645', HERE.parent / 'p645' / 'p645_tools.py')
+# Task #668: the P647 cell identity (canonical JSON map -> sha256), reused so
+# the exchange launches carry the exact P647 `p321_mt_judge` cell ids.
+P323 = _instance('p651_p323', HERE.parent / 'p323' / 'p323_driver.py')
 T, Invalid, Void = P.T, P.Invalid, P.Void
 
 ARMS = ('base', 'base_again', 'head', 'mi')
@@ -57,16 +60,38 @@ PAIRS = (('head', 'base'), ('head', 'mi'), ('base', 'mi'), ('base_again', 'base'
 SCENARIOS = tuple(T.SCENARIOS)
 ALLOWED_SCENARIOS = SCENARIOS + ('large_dense', 'vecgrow', 'realloc_x2_cold',
                                  'realloc_x2_warm', 'realloc_x1p25',
-                                 'large_handoff')  # task #670: opt-in only
+                                 'large_handoff',  # task #670: opt-in only
+                                 # task #668: the four P647 p321_mt_judge
+                                 # xmalloc remote cells, opt-in only; a
+                                 # dispatch is either all G1 or all exchange.
+                                 'exchange_fixed64_t2', 'exchange_fixed64_t4',
+                                 'exchange_mixed_t2', 'exchange_mixed_t4')
+EXCHANGE_CELLS = (('exchange_fixed64_t2', ('fixed64', 2)),
+                  ('exchange_fixed64_t4', ('fixed64', 4)),
+                  ('exchange_mixed_t2', ('mixed', 2)),
+                  ('exchange_mixed_t4', ('mixed', 4)))
+EXCHANGE = dict(EXCHANGE_CELLS)
+MT_PAYLOADS = 262144             # the P647 xmalloc fixed-work plan
+# p321_mt_judge CLI arms (JUDGE_ARM's sefer_default is a g1_wild_judge arm).
+JUDGE_ARM_MT = {'base': 'sefer', 'base_again': 'sefer', 'head': 'sefer',
+                'mi': 'mi'}
+KEEP_MT = ('case', 'cell_id', 'checksum', 'counts', 'mode', 'shape', 'T',
+           'timed_ns', 'trace_hash', 'variant')
+# (build, judge arm) pairs the timed grid actually runs — base, base_again and
+# head are the same sefer judge arm; mi runs on the A build. The exchange
+# oracle evidence covers exactly these, never a timed arm that does not exist.
+MT_ORACLE_ARMS = (('A', 'sefer'), ('B', 'sefer'), ('A', 'mi'))
 KEEP = ('checksum', 'end_rss', 'ns_per_op', 'ops', 'peak_rss', 'scale',
         'scenario', 'seed', 'smaps_errors', 'user_ms', 'kernel_ms', 'faults',
         'anon_huge_peak', 'anon_huge_end')
+JOB_FILES = ('machine.txt', 'spec.json', 'layouts.txt', 'order.txt',
+             'raw.jsonl', 'diag.jsonl')
+# packed beside the G1 job files when present (task #668 exchange evidence)
+EXTRA_JOB_FILES = ('oracle.jsonl',)
 MEDIANS = ('peak_rss', 'end_rss', 'peak_commit', 'faults', 'kernel_ms',
            'user_ms', 'anon_huge_peak', 'anon_huge_end', 'cycles')
 SPEC_SERIES = ('note', 'os', 'base_sha', 'head_sha', 'base_features',
                'head_features', 'scenarios', 'lock_a', 'lock_b', 'rustc')
-JOB_FILES = ('machine.txt', 'spec.json', 'layouts.txt', 'order.txt',
-             'raw.jsonl', 'diag.jsonl')
 
 
 # ------------------------------------------------------------------- inputs
@@ -96,7 +121,53 @@ def check_scenarios(text):
     if bad or len(set(names)) != len(names):
         raise Invalid('scenarios %r: allowed are %s, each once'
                       % (text, ', '.join(ALLOWED_SCENARIOS)))
+    if any(n in EXCHANGE for n in names) \
+            and any(n not in EXCHANGE for n in names):
+        raise Invalid('scenarios %r: exchange scenarios run on p321_mt_judge '
+                      'and must not be mixed with G1 scenarios in one '
+                      'dispatch' % text)
     return [s for s in ALLOWED_SCENARIOS if s in names]
+
+
+def is_exchange(scenarios):
+    """True when every scenario of the dispatch is a p321 exchange cell."""
+    return bool(scenarios) and all(s in EXCHANGE for s in scenarios)
+
+
+def mt_cell_id(scenario):
+    """The exact P647 cell id (p647_tools.cell_id) of the scenario's cell."""
+    shape, threads = EXCHANGE[scenario]
+    return hashlib.sha256(P323.canonical_json(P323.canonical_map(
+        'xmalloc', 'remote', shape, threads, None))).hexdigest()
+
+
+def mt_argv(scenario, judge_arm, seed, mode):
+    """The P647 argv conventions (p647_tools.mt_argv), with this file's seed
+    schedule and the P651 arms (sefer for base/base_again/head, mi for mi)."""
+    shape, threads = EXCHANGE[scenario]
+    return ['--case', 'xmalloc', '--variant', 'remote', '--shape', shape,
+            '--threads', str(threads), '--arm', judge_arm, '--seed', str(seed),
+            '--mode', mode, '--cell-id', mt_cell_id(scenario)]
+
+
+def mt_identity_error(rec, scenario, judge_arm, seed, mode):
+    """None, or why `rec` is not the exact expected exchange cell (task #668
+    round 2): the native P321 record identity (case, variant, shape, T,
+    cell_id, arm, mode, seed) must match the launch, and the trace_hash must
+    be a nonempty non-whitespace string — never None (whose equality used to
+    slip through the work-identity comparison). Shared by collect_dir, the
+    live oracle acceptance in run() and the archived check_oracle_rows."""
+    th = rec.get('trace_hash')
+    if type(th) is not str or not th.strip():
+        return 'trace_hash'
+    shape, threads = EXCHANGE[scenario]
+    if (rec.get('case'), rec.get('variant'), rec.get('shape'),
+            rec.get('T'), rec.get('cell_id'), rec.get('mode'),
+            rec.get('arm'), rec.get('seed')) \
+            != ('xmalloc', 'remote', shape, threads, mt_cell_id(scenario),
+                mode, judge_arm, str(seed)):
+        return 'cell identity'
+    return None
 
 
 def _no_seed_fold_collision(values):
@@ -201,13 +272,23 @@ def plan(env, cwd):
     if not runner:
         raise Invalid('os must be linux or windows')
     check_note(env.get('IN_NOTE', ''))
+    scenarios = check_scenarios(env.get('IN_SCENARIOS', ''))
     seeds = check_seeds(env.get('IN_SEEDS', ''))
+    if is_exchange(scenarios):
+        # p321_mt_judge accepts only the odd seeds 1..=31 (seed_index =
+        # (seed-1)/2, so distinct odd seeds are distinct workloads).
+        bad = [s for s in seeds if s > 31 or s % 2 == 0]
+        if bad:
+            raise Invalid('seeds %r: p321_mt_judge accepts only the odd '
+                          'seeds 1..31' % bad)
     return {'base_sha': base_sha, 'head_sha': head_sha,
             'same': 'true' if base_sha == head_sha else 'false',
             'base_features': check_features(env.get('IN_BASE_FEATURES', '')),
             'head_features': check_features(env.get('IN_HEAD_FEATURES', '')),
-            'scenarios': ' '.join(check_scenarios(env.get('IN_SCENARIOS', ''))),
+            'scenarios': ' '.join(scenarios),
             'seeds': ' '.join(map(str, seeds)),
+            'example': 'p321_mt_judge' if is_exchange(scenarios)
+                       else 'g1_wild_judge',
             'hosts': json.dumps(list(range(1, int(hosts) + 1))),
             'runner': runner}
 
@@ -296,19 +377,66 @@ def launch(command):
     return p.returncode, p.stdout, p.stderr, None
 
 
+def launch_mt(command):
+    """One fresh exchange launch, with memory counters. Linux: GNU time forks
+    from a tiny process, so its %M is the peak RSS of the judge alone (the
+    P647 convention, p647_tools.collect); Windows: the existing P645 runner
+    counters (peak working set, commit, cycles, user/kernel)."""
+    if sys.platform == 'win32':
+        return Q.RUN.launch(command)
+    env = {k: os.environ[k] for k in ('PATH', 'HOME') if k in os.environ}
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td) / 'time.txt'
+        p = subprocess.run(
+            ['/usr/bin/time', '-o', str(tmp), '-f', '%M %U %S'] + list(command),
+            env=env, stdin=subprocess.DEVNULL, capture_output=True)
+        counters = None
+        if p.returncode == 0:
+            try:
+                rss, user, system = tmp.read_text(
+                    encoding='utf-8').split()
+                counters = {'maxrss_kb': int(rss), 'user_s': float(user),
+                            'sys_s': float(system)}
+            except (OSError, ValueError):
+                counters = None
+    return p.returncode, p.stdout, p.stderr, counters
+
+
 def run(bin_dir, out):
     """The whole grid; stops at the first failed launch. Every binary is first
     started once, untimed."""
     bin_dir, out = pathlib.Path(bin_dir), pathlib.Path(out)
     spec = json.loads((out / 'spec.json').read_text(encoding='utf-8'))
+    ex = is_exchange(spec['scenarios'])
     suffix = '.exe' if sys.platform == 'win32' else ''
+    # The timed records of seed 1, kept for the oracle cross-check below
+    # (identity, checksum and trace of the untimed oracle launches).
+    timed_one = {}
     for b in BUILDS:
         for rd in range(1, ROUNDS + 1):
-            status, _o, err, _c = launch([str(bin_dir / (b + str(rd) + suffix)),
-                                          'wild', 'sefer_default', '1', '0.001'])
+            if ex:
+                # Untimed oracle launch: the warm-up of every binary doubles
+                # as the remote-free evidence (P647 oracle convention), on the
+                # sefer arm (the mi arm shares the A build).
+                cmd = [str(bin_dir / (b + str(rd) + suffix))] \
+                    + mt_argv(spec['scenarios'][0], 'sefer', 1, 'oracle')
+            else:
+                cmd = [str(bin_dir / (b + str(rd) + suffix)),
+                       'wild', 'sefer_default', '1', '0.001']
+            status, stdout, err, _c = launch(cmd)
             if status:
                 raise Invalid('warm-up %s%d exit %d: %s'
                               % (b, rd, status, err[-2000:]))
+            if ex:
+                rec = _record(stdout.decode('utf-8'))
+                oracle = rec.get('oracle') or {}
+                counts = rec.get('counts') or {}
+                if oracle.get('foreign_free_observed') != MT_PAYLOADS \
+                        or oracle.get('foreign_free_consistent') is not True \
+                        or counts.get('remote_free') != MT_PAYLOADS:
+                    raise Invalid('warm-up %s%d did not free %d blocks on '
+                                  'another thread (oracle)' % (b, rd, MT_PAYLOADS))
     rows = grid(spec['scenarios'])
     seeds = spec.get('seeds')
     write(out / 'order.txt', ''.join('%s\t%d\t%d\t%s\n' % r for r in rows))
@@ -318,16 +446,80 @@ def run(bin_dir, out):
             seed = seed_schedule(seeds, rd, occ.setdefault(
                 rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
             label = binary_label(arm, rd)
-            status, stdout, err, c = launch(
-                [str(bin_dir / (label + suffix)), scenario, JUDGE_ARM[arm],
-                 str(seed), '1'])
+            if ex:
+                cmd = [str(bin_dir / (label + suffix))] + mt_argv(
+                    scenario, JUDGE_ARM_MT[arm], seed, 'time')
+                status, stdout, err, c = launch_mt(cmd)
+            else:
+                cmd = [str(bin_dir / (label + suffix)), scenario,
+                       JUDGE_ARM[arm], str(seed), '1']
+                status, stdout, err, c = launch(cmd)
             if status:
                 raise Invalid('%s r%d p%d %s seed %s exit %d: %s'
                               % (scenario, rd, pos, arm, seed, status,
                                  err[-2000:]))
+            if ex and seed == (seeds or [1])[0]:
+                timed_one.setdefault((ARM_BUILD[arm], scenario,
+                                      JUDGE_ARM_MT[arm]),
+                                     _record(stdout.decode('utf-8')))
             f.write(json.dumps(dict(
                 c or {}, scenario=scenario, round=rd, position=pos, arm=arm,
                 binary=label, stdout=stdout.decode('utf-8'))) + '\n')
+    if ex:
+        # The untimed oracle evidence (P647 convention, p647_tools.oracle):
+        # one launch per cell for every (build, judge arm) pair the timed
+        # grid actually runs, on the first-seed layout-1 binary, saved to
+        # oracle.jsonl. Time-mode counts are the fixed-work PLAN
+        # (examples/p321_mt_judge/report.rs:186), never observed, so the
+        # observed remote frees are proven only here; the oracle checksum and
+        # trace_hash must equal the timed record of the same build, cell and
+        # judge arm on the oracle seed (identical workload).
+        oracle_seed = (seeds or [1])[0]
+        with open(out / 'oracle.jsonl', 'w', encoding='utf-8',
+                  newline='\n') as f:
+            for b, judge_arm in MT_ORACLE_ARMS:
+                for scenario in spec['scenarios']:
+                    cmd = [str(bin_dir / (b + '1' + suffix))] + mt_argv(
+                        scenario, judge_arm, oracle_seed, 'oracle')
+                    status, stdout, err, _c = launch(cmd)
+                    if status:
+                        raise Invalid('oracle %s %s %s exit %d: %s'
+                                      % (b, scenario, judge_arm, status,
+                                         err[-2000:]))
+                    rec = _record(stdout.decode('utf-8'))
+                    oracle = rec.get('oracle') or {}
+                    counts = rec.get('counts') or {}
+                    if oracle.get('foreign_free_observed') != MT_PAYLOADS \
+                            or oracle.get('foreign_free_consistent') \
+                            is not True \
+                            or counts.get('remote_free') != MT_PAYLOADS:
+                        raise Invalid('oracle %s %s %s did not free %d '
+                                      'blocks on another thread'
+                                      % (b, scenario, judge_arm, MT_PAYLOADS))
+                    err = mt_identity_error(rec, scenario, judge_arm,
+                                            oracle_seed, 'oracle')
+                    if rec.get('seed') != str(oracle_seed) or err:
+                        raise Invalid('oracle %s %s %s is not the exact '
+                                      'expected cell (%s)'
+                                      % (b, scenario, judge_arm,
+                                         err or 'seed'))
+                    ref = timed_one.get((b, scenario, judge_arm))
+                    if ref is None or (rec.get('checksum'),
+                                       rec.get('trace_hash')) != \
+                                       (ref.get('checksum'),
+                                        ref.get('trace_hash')):
+                        raise Invalid('oracle %s %s %s checksum or trace '
+                                      'differs from the timed seed-%d '
+                                      'record' % (b, scenario, judge_arm,
+                                                  oracle_seed))
+                    ident = {k: rec[k] for k in
+                             ('case', 'variant', 'shape', 'T', 'cell_id',
+                              'arm', 'mode', 'seed')}
+                    f.write(json.dumps(dict(
+                        build=b, scenario=scenario, oracle=oracle,
+                        counts=counts, checksum=rec.get('checksum'),
+                        trace_hash=rec.get('trace_hash'), **ident),
+                        separators=(',', ':'), sort_keys=True) + '\n')
     print('p651 run ok: %d launches' % len(rows))
 
 
@@ -346,6 +538,17 @@ def diag(out, build, binary):
     spec = json.loads((out / 'spec.json').read_text(encoding='utf-8'))
     with open(out / 'diag.jsonl', 'a', encoding='utf-8', newline='\n') as f:
         seeds = spec.get('seeds') or [1]
+        if is_exchange(spec['scenarios']):
+            # The exchange judge p321_mt_judge has no g1 activation launch;
+            # the required diag file still carries one row per cell.
+            for s in spec['scenarios']:
+                for seed in seeds:
+                    f.write(json.dumps(
+                        {'build': build, 'scenario': s, 'seed': seed,
+                         'record': None, 'error': 'skipped: an exchange '
+                         'dispatch has no g1 activation launch'},
+                        sort_keys=True) + '\n')
+            return
         for s in spec['scenarios']:
             for seed in seeds:
                 row = {'build': build, 'scenario': s, 'record': None}
@@ -368,27 +571,74 @@ def collect_dir(d):
     """order.txt + launches.jsonl -> raw.jsonl; fail closed."""
     d = pathlib.Path(d)
     spec = json.loads((d / 'spec.json').read_text(encoding='utf-8'))
+    ex = is_exchange(spec['scenarios'])
+    seeds = spec.get('seeds')
     want = grid(spec['scenarios'])
     launches = (d / 'launches.jsonl').read_text(encoding='utf-8').splitlines()
     if len(launches) != len(want):
         raise Invalid('launches.jsonl holds %d rows' % len(launches))
     lines = []
+    occ = {}
     for (scenario, rd, pos, arm), line in zip(want, launches):
         x = T.P608.strict_json(line)
         if (x['scenario'], x['round'], x['position'], x['arm']) \
                 != (scenario, rd, pos, arm):
             raise Invalid('launch out of order at %s r%d p%d' % (scenario, rd, pos))
+        want_seed = seed_schedule(seeds, rd, occ.setdefault(
+            rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
         rec = _record(x['stdout'])
-        if rec.get('scenario') != scenario or rec.get('arm') != JUDGE_ARM[arm]:
-            raise Invalid('record scenario/arm mismatch')
-        out = {k: rec[k] for k in KEEP if k in rec}
-        if isinstance(rec.get('compact_prefix'), dict):
-            out['payload_start'] = rec['compact_prefix'].get('payload_start_bytes')
-        if 'peak_ws' in x:          # Windows: the runner's counters
-            out.update(peak_rss=x['peak_ws'], peak_commit=x['peak_commit'],
-                       cycles=x['cycles'],
-                       user_ms=(x['user_100ns'] + 5000) // 10000,
-                       kernel_ms=(x['kernel_100ns'] + 5000) // 10000)
+        if ex:
+            if rec.get('seed') != str(want_seed):
+                raise Invalid('judge seed %r at %s r%d p%d'
+                              % (rec.get('seed'), scenario, rd, pos))
+            if mt_identity_error(rec, scenario, JUDGE_ARM_MT[arm],
+                                 want_seed, 'time') == 'trace_hash':
+                raise Invalid('missing or empty trace_hash at %s r%d p%d'
+                              % (scenario, rd, pos))
+            shape, threads = EXCHANGE[scenario]
+            if (rec.get('case'), rec.get('variant'), rec.get('shape'),
+                    rec.get('T'), rec.get('mode'), rec.get('cell_id')) \
+                    != ('xmalloc', 'remote', shape, threads, 'time',
+                        mt_cell_id(scenario)) \
+                    or rec.get('arm') != JUDGE_ARM_MT[arm]:
+                raise Invalid('record cell, arm or mode mismatch at '
+                              '%s r%d p%d' % (scenario, rd, pos))
+            counts = rec.get('counts') or {}
+            if counts.get('remote_free') != MT_PAYLOADS:
+                raise Invalid('remote free count at %s r%d p%d'
+                              % (scenario, rd, pos))
+            units, timed = counts.get('work_units'), rec.get('timed_ns')
+            if type(units) is not int or units <= 0 \
+                    or type(timed) not in (int, float) or not timed > 0:
+                raise Invalid('work units or timed_ns at %s r%d p%d'
+                              % (scenario, rd, pos))
+            out = {k: rec[k] for k in KEEP_MT if k in rec}
+            out['scenario'] = scenario
+            out['seed'] = want_seed    # the judge record's seed is a string
+            out['ops'] = units
+            out['ns_per_op'] = timed / units
+            if 'peak_ws' in x:         # Windows: the runner's counters
+                out.update(peak_rss=x['peak_ws'], peak_commit=x['peak_commit'],
+                           cycles=x['cycles'],
+                           user_ms=(x['user_100ns'] + 5000) // 10000,
+                           kernel_ms=(x['kernel_100ns'] + 5000) // 10000)
+            elif x.get('maxrss_kb'):   # Linux: GNU time %M of the judge alone
+                out['peak_rss'] = x['maxrss_kb'] * 1024
+                out['user_ms'] = int(round(x['user_s'] * 1000))
+                out['kernel_ms'] = int(round(x['sys_s'] * 1000))
+            if type(out.get('peak_rss')) is not int or not out['peak_rss'] > 0:
+                raise Invalid('peak_rss at %s r%d p%d' % (scenario, rd, pos))
+        else:
+            if rec.get('scenario') != scenario or rec.get('arm') != JUDGE_ARM[arm]:
+                raise Invalid('record scenario/arm mismatch')
+            out = {k: rec[k] for k in KEEP if k in rec}
+            if isinstance(rec.get('compact_prefix'), dict):
+                out['payload_start'] = rec['compact_prefix'].get('payload_start_bytes')
+            if 'peak_ws' in x:          # Windows: the runner's counters
+                out.update(peak_rss=x['peak_ws'], peak_commit=x['peak_commit'],
+                           cycles=x['cycles'],
+                           user_ms=(x['user_100ns'] + 5000) // 10000,
+                           kernel_ms=(x['kernel_100ns'] + 5000) // 10000)
         out.update(arm=arm, round=rd, position=pos, binary=x['binary'])
         lines.append(json.dumps(out, separators=(',', ':'), sort_keys=True))
     write(d / 'raw.jsonl', '\n'.join(lines) + '\n')
@@ -422,6 +672,7 @@ def load_rows(d, scenarios, seeds=None):
     """The records of one job, checked against the grid and each other."""
     rows = [T.P608.strict_json(l) for l in
             (d / 'raw.jsonl').read_text(encoding='utf-8').splitlines()]
+    ex = is_exchange(scenarios)
     want = grid(scenarios)
     if len(rows) != len(want):
         raise Void('expected %d records, got %d' % (len(want), len(rows)))
@@ -436,16 +687,31 @@ def load_rows(d, scenarios, seeds=None):
             raise Void('%s ran binary %r' % (where, r.get('binary')))
         want_seed = seed_schedule(seeds, rd, occ.setdefault(
             rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
-        if type(r.get('seed')) is not int or r.get('seed') != want_seed \
-                or r.get('checksum') is None or r.get('scale') != 1 \
-                or r.get('smaps_errors') != 0:
+        # The exchange record carries no `scale` or `smaps_errors` (the judge
+        # has no smaps and no scale), so the seed/work checks differ.
+        if (type(r.get('seed')) is not int or r.get('seed') != want_seed
+                or r.get('checksum') is None
+                or (not ex and (r.get('scale') != 1
+                                or r.get('smaps_errors') != 0))):
             raise Invalid('seed, checksum, scale or smaps_errors at ' + where)
-        for key, low in (('ns_per_op', 0), ('peak_rss', 0), ('ops', 0),
-                         ('end_rss', -1)):
+        for key, low in (('ns_per_op', 0), ('peak_rss', 0), ('ops', 0)) \
+                + (() if ex else (('end_rss', -1),)):
             if type(r.get(key)) not in (int, float) or not r[key] > low:
                 raise Invalid('%s is %r at %s' % (key, r.get(key), where))
+        # task #668 round 2: the timed rows are revalidated at archived load
+        # too — collect_dir saw them, but the archive is checked on its own.
+        if ex:
+            shape, threads = EXCHANGE[scenario]
+            th = r.get('trace_hash')
+            if (r.get('case'), r.get('variant'), r.get('shape'), r.get('T'),
+                    r.get('cell_id'), r.get('mode')) \
+                    != ('xmalloc', 'remote', shape, threads,
+                        mt_cell_id(scenario), 'time') \
+                    or type(th) is not str or not th.strip():
+                raise Invalid('timed record cell or trace at ' + where)
         work.setdefault((scenario, want_seed), set()).add(
-            (r['ops'], r.get('checksum')))
+            (r['ops'], r['checksum'], r.get('trace_hash'))
+            if ex else (r['ops'], r.get('checksum')))
     for (s, seed), found in work.items():
         if len(found) != 1:
             raise Void('the arms did different work in %s seed %s '
@@ -522,12 +788,53 @@ def reduce_rows(rows, scenarios, seeds=None):
     return out
 
 
+def check_oracle_rows(d, spec, rows):
+    """The packed exchange oracle evidence (task #668): full build x cell x
+    judge-arm grid, the observed remote frees, and checksum/trace equal to
+    the timed record of the same cell and judge arm on the oracle seed."""
+    want = [(b, s, a) for b, a in MT_ORACLE_ARMS for s in spec['scenarios']]
+    got = [T.P608.strict_json(l) for l in
+           (d / 'oracle.jsonl').read_text(encoding='utf-8').splitlines()]
+    if [(r.get('build'), r.get('scenario'), r.get('arm')) for r in got] != want:
+        raise Invalid('oracle.jsonl is not the build x cell x arm grid')
+    oracle_seed = str((spec.get('seeds') or [1])[0])
+    for r in got:
+        # task #668 round 2: the archived row keeps the native record identity
+        # validated live by run(); revalidate it here — exact expected cell,
+        # oracle mode, the oracle seed, the judge arm and a nonempty trace.
+        err = mt_identity_error(r, r['scenario'], r['arm'], oracle_seed,
+                                'oracle')
+        if err:
+            raise Void('oracle %s %s %s is not the exact expected cell (%s)'
+                       % (r['build'], r['scenario'], r['arm'], err))
+        o = r.get('oracle') or {}
+        if o.get('foreign_free_observed') != MT_PAYLOADS \
+                or o.get('foreign_free_consistent') is not True \
+                or (r.get('counts') or {}).get('remote_free') != MT_PAYLOADS:
+            raise Void('oracle %s %s %s did not free %d blocks on another '
+                       'thread' % (r['build'], r['scenario'], r['arm'],
+                                   MT_PAYLOADS))
+        ref = next((x for x in rows if x['scenario'] == r['scenario']
+                    and JUDGE_ARM_MT[x['arm']] == r['arm']
+                    and x['binary'][0] == r['build']
+                    and str(x.get('seed')) == oracle_seed), None)
+        if ref is None or (r.get('checksum'), r.get('trace_hash')) != \
+                (ref.get('checksum'), ref.get('trace_hash')):
+            raise Void('oracle %s %s %s checksum or trace differs from the '
+                       'timed seed-%s record'
+                       % (r['build'], r['scenario'], r['arm'], oracle_seed))
+
+
 def load_job(d):
     d = pathlib.Path(d)
     for name in JOB_FILES:
         if not (d / name).is_file():
             raise Invalid('missing run file: ' + name)
     spec = json.loads((d / 'spec.json').read_text(encoding='utf-8'))
+    if is_exchange(spec['scenarios']):
+        for name in EXTRA_JOB_FILES:
+            if not (d / name).is_file():
+                raise Invalid('missing run file: ' + name)
     seeds = spec.get('seeds')
     if seeds is None and 'seeds' in spec:
         raise Invalid('spec seeds: null is not a seed list; omit the key')
@@ -535,6 +842,8 @@ def load_job(d):
         seeds = spec_seeds(seeds)
     check_layouts(d, spec['os'] == 'windows')
     rows = load_rows(d, spec['scenarios'], seeds)
+    if is_exchange(spec['scenarios']):
+        check_oracle_rows(d, spec, rows)
     return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios'], seeds),
             'work': {s: {seed: next(((r['ops'], r['checksum'])
                                      for r in rows if r['scenario'] == s

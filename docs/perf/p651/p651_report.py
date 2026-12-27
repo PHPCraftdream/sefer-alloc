@@ -42,7 +42,10 @@ def pack(B, art_root, out_dir):
                             int(m['host']))
         if name in archives:
             raise B.Invalid('%s is already packed' % name)
-        blobs = {f: (d / f).read_bytes() for f in B.JOB_FILES if (d / f).is_file()}
+        # EXTRA_JOB_FILES (task #668 exchange oracle.jsonl) are packed when
+        # the job carries them
+        blobs = {f: (d / f).read_bytes()
+                 for f in B.JOB_FILES + B.EXTRA_JOB_FILES if (d / f).is_file()}
         big = [f for f, v in blobs.items() if len(v) >= pack_tools.MAX_UNCOMPRESSED]
         if big:
             raise B.Invalid('%s is above the packer limit' % big[0])

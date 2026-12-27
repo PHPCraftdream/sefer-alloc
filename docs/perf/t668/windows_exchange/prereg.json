@@ -1,0 +1,29 @@
+{
+ "note": "t668 class-run-records exchange, windows",
+ "os": "windows",
+ "kind": "opt-in",
+ "target": [
+  "exchange_fixed64_t2",
+  "exchange_fixed64_t4",
+  "exchange_mixed_t2",
+  "exchange_mixed_t4"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.03,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V45 96-Core Processor"
+ ]
+}
