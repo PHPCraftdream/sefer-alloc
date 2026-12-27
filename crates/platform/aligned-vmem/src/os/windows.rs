@@ -4,11 +4,11 @@ use core::sync::atomic::Ordering;
 
 #[cfg(feature = "bench-internals")]
 use crate::bench_internals::{
-    WINDOWS_LARGE_PAGE_ALIGNMENT_FAILURES, WINDOWS_LARGE_PAGE_PLAIN_FALLBACK_SUCCESSES,
-    WINDOWS_LARGE_PAGE_RETRY_FAILURES, WINDOWS_RESERVE_COMMIT_SINGLE_CALLS,
-    WINDOWS_RESERVE_COMMIT_TWO_CALL_PAIRS, WINDOWS_VIRTUALFREE_DECOMMIT_ATTEMPTS,
-    WINDOWS_VIRTUALFREE_DECOMMIT_FAILURES, WINDOWS_VIRTUALFREE_RELEASE_ATTEMPTS,
-    WINDOWS_VIRTUALFREE_RELEASE_FAILURES,
+    WINDOWS_ALIGNED_RESERVE_CALLS, WINDOWS_LARGE_PAGE_ALIGNMENT_FAILURES,
+    WINDOWS_LARGE_PAGE_PLAIN_FALLBACK_SUCCESSES, WINDOWS_LARGE_PAGE_RETRY_FAILURES,
+    WINDOWS_RESERVE_COMMIT_SINGLE_CALLS, WINDOWS_RESERVE_COMMIT_TWO_CALL_PAIRS,
+    WINDOWS_VIRTUALFREE_DECOMMIT_ATTEMPTS, WINDOWS_VIRTUALFREE_DECOMMIT_FAILURES,
+    WINDOWS_VIRTUALFREE_RELEASE_ATTEMPTS, WINDOWS_VIRTUALFREE_RELEASE_FAILURES,
 };
 use crate::error::VmemError;
 #[cfg(feature = "fault-injection")]
@@ -210,8 +210,23 @@ fn win_reserve_commit(
         }
     }
 
-    // WJ-1: a fully committed ordinary span with `align > 64 KiB` is reserved
-    // and committed by ONE `VirtualAlloc(MEM_RESERVE | MEM_COMMIT)` at an aligned
+    // A fully committed ordinary span with `align > 64 KiB`: ONE `VirtualAlloc2`
+    // with an alignment requirement, where the system has it (task #698: the probe
+    // below is three calls, ~13 us a 320 KiB span against ~3 us).
+    #[cfg(all(target_pointer_width = "64", not(aligned_vmem_mock)))]
+    if commit_len == size && extra_commit_flags == 0 {
+        if let Some(base) = alloc2::reserve_commit(size, align) {
+            #[cfg(feature = "bench-internals")]
+            {
+                WINDOWS_RESERVE_COMMIT_SINGLE_CALLS.fetch_add(1, Ordering::Relaxed);
+                WINDOWS_ALIGNED_RESERVE_CALLS.fetch_add(1, Ordering::Relaxed);
+            }
+            return Ok((base, base, size, false));
+        }
+    }
+
+    // WJ-1: without `VirtualAlloc2`, a fully committed ordinary span with
+    // `align > 64 KiB` is reserved and committed by ONE `VirtualAlloc(MEM_RESERVE | MEM_COMMIT)` at an aligned
     // address found by an over-reserve probe. Windows releases such a region in
     // ~4 µs, a reserve-then-commit region in ~30–270 µs for 4–36 MiB with few
     // pages touched (examples/g1_vfree_probe.rs). Another thread may take the
@@ -705,32 +720,23 @@ unsafe fn winapi_virtual_release(addr: *mut u8) -> bool {
     ret != 0
 }
 
-/// `VirtualAlloc2(MEM_64K_PAGES)` (`windows-64k-pages`).
-///
-/// Documented (Microsoft Learn, `VirtualAlloc2`): the flag is a hint to map with
-/// 64 KiB pages, pageable and demand-allocated; fragmented physical memory may be
-/// mapped with small pages instead; `Size` and `BaseAddress` must be multiples of
-/// 64 KiB; a NULL `BaseAddress` is allowed, and a non-NULL one requires all-zero
-/// `MEM_ADDRESS_REQUIREMENTS`, so an alignment needs NULL. Nothing is documented
-/// about giving the flag to separate reserve and commit calls, so both happen in
-/// one call. Partial `MEM_DECOMMIT` at 4 KiB is not documented either;
-/// `tests/windows_64k_pages.rs` checks it.
+/// The `VirtualAlloc2` export (Windows 10 1803+), looked up at run time, and the
+/// aligned reserve-and-commit built on it.
 #[cfg(all(
     windows,
     target_pointer_width = "64",
     not(miri),
-    not(aligned_vmem_mock),
-    feature = "windows-64k-pages"
+    not(aligned_vmem_mock)
 ))]
-pub(crate) mod pages_64k {
+mod alloc2 {
     use core::ffi::c_void;
     use core::ptr::NonNull;
-    use core::sync::atomic::{AtomicPtr, Ordering};
+    use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
-    use super::{winapi_virtual_release, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
+    use super::{
+        winapi_virtual_release, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, WIN_ALLOCATION_GRANULARITY,
+    };
 
-    const MEM_64K_PAGES: u32 = 0x2040_0000;
-    const PAGE_64K: usize = 1 << 16;
     const ADDRESS_REQUIREMENTS: u64 = 1;
 
     #[repr(C)]
@@ -761,12 +767,14 @@ pub(crate) mod pages_64k {
         fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
     }
 
-    /// Null: not resolved yet. [`OFF`]: absent or refused.
+    /// Null: not resolved, or the export is absent.
     static VIRTUAL_ALLOC2_ENTRY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
-    const OFF: *mut c_void = core::ptr::without_provenance_mut(1);
+    /// The plain aligned call was refused for a reason other than a shortage.
+    static VIRTUAL_ALLOC2_REFUSED: AtomicBool = AtomicBool::new(false);
+
     /// Refusals that describe a shortage of memory, quota or system resources
     /// (Microsoft "System Error Codes"): 8, 14, 1450..=1455 and 1816.
-    fn is_shortage(code: Option<i32>) -> bool {
+    pub(super) fn is_shortage(code: Option<i32>) -> bool {
         matches!(code, Some(8 | 14 | 1450..=1455 | 1816))
     }
 
@@ -786,7 +794,6 @@ pub(crate) mod pages_64k {
                 GetProcAddress(module, c"VirtualAlloc2".as_ptr().cast())
             }
         };
-        let found = if found.is_null() { OFF } else { found };
         VIRTUAL_ALLOC2_ENTRY.store(found, Ordering::Relaxed);
     }
 
@@ -794,45 +801,18 @@ pub(crate) mod pages_64k {
     #[link_section = ".CRT$XCU"]
     static RESOLVE_AT_CRT_STARTUP: unsafe extern "C" fn() = resolve_at_crt_startup;
 
-    /// The `VirtualAlloc2` address, or [`OFF`]. Cache-only: the lookup runs
-    /// once at CRT startup, never on a reservation or availability path.
-    fn entry() -> *mut c_void {
-        let cached = VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed);
-        if cached.is_null() {
-            OFF
-        } else {
-            cached
-        }
+    /// Cache-only: the lookup runs once at CRT startup, never on a reservation.
+    #[cfg(feature = "windows-64k-pages")]
+    pub(super) fn exists() -> bool {
+        !VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed).is_null()
     }
 
-    /// Whether the path exists here and has not been refused.
-    pub(crate) fn available() -> bool {
-        entry() != OFF
-    }
-
-    /// Reserve and commit `size` bytes at an `align` boundary with 64 KiB pages,
-    /// as one region (`base == reservation`). `None`: the caller takes the plain
-    /// path; a refusal other than for lack of memory also switches this path off
-    /// for the process.
-    /// `align` is a power of two (validated by the caller).
-    pub(crate) fn reserve(size: usize, align: usize) -> Option<NonNull<u8>> {
-        if !size.is_multiple_of(PAGE_64K) || align < PAGE_64K {
-            return None;
-        }
-        let address = entry();
-        if address == OFF {
-            return None;
-        }
-        #[cfg(feature = "fault-injection")]
-        if crate::fault_injection::should_refuse_64k_pages() {
-            VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
-            return None;
-        }
-        #[cfg(feature = "fault-injection")]
-        if let Some(code) = crate::fault_injection::take_64k_refusal_error() {
-            if !is_shortage(i32::try_from(code).ok()) {
-                VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
-            }
+    /// Reserve and commit `size` bytes at an `align` boundary with `extra` added
+    /// to the allocation type. `None`: the export is absent; otherwise the raw
+    /// result, NULL included.
+    pub(super) fn call(size: usize, align: usize, extra: u32) -> Option<*mut c_void> {
+        let address = VIRTUAL_ALLOC2_ENTRY.load(Ordering::Relaxed);
+        if address.is_null() {
             return None;
         }
         // SAFETY: `address` is the non-null export `VirtualAlloc2`, whose
@@ -848,29 +828,117 @@ pub(crate) mod pages_64k {
             pointer: &mut requirements,
         };
         // SAFETY: current process (NULL), kernel-chosen base, one valid extended
-        // parameter that outlives the call; a NULL result is checked.
-        let base = unsafe {
+        // parameter that outlives the call; the caller checks the result.
+        Some(unsafe {
             call(
                 core::ptr::null_mut(),
                 core::ptr::null_mut(),
                 size,
-                MEM_RESERVE | MEM_COMMIT | MEM_64K_PAGES,
+                MEM_RESERVE | MEM_COMMIT | extra,
                 PAGE_READWRITE,
                 &mut parameter,
                 1,
             )
-        };
+        })
+    }
+
+    /// One region (`base == reservation`) of ordinary pages at an `align` boundary
+    /// above the allocation granularity. `None`: the caller takes the probe path;
+    /// a refusal other than for lack of memory also switches this path off.
+    pub(super) fn reserve_commit(size: usize, align: usize) -> Option<NonNull<u8>> {
+        if align <= WIN_ALLOCATION_GRANULARITY || VIRTUAL_ALLOC2_REFUSED.load(Ordering::Relaxed) {
+            return None;
+        }
+        #[cfg(feature = "fault-injection")]
+        if crate::fault_injection::should_refuse_aligned_reserve() {
+            return None;
+        }
+        let base = call(size, align, 0)?;
         match NonNull::new(base.cast::<u8>()) {
             Some(base) if base.as_ptr().addr().is_multiple_of(align) => Some(base),
-            // Short of memory or address space now, or this one request was too
-            // large: says nothing about the next one.
             None if is_shortage(std::io::Error::last_os_error().raw_os_error()) => None,
             other => {
                 if let Some(base) = other {
                     // SAFETY: just allocated and not handed out.
                     unsafe { winapi_virtual_release(base.as_ptr()) };
                 }
-                VIRTUAL_ALLOC2_ENTRY.store(OFF, Ordering::Relaxed);
+                VIRTUAL_ALLOC2_REFUSED.store(true, Ordering::Relaxed);
+                None
+            }
+        }
+    }
+}
+
+/// `VirtualAlloc2(MEM_64K_PAGES)` (`windows-64k-pages`).
+///
+/// Documented (Microsoft Learn, `VirtualAlloc2`): the flag is a hint to map with
+/// 64 KiB pages, pageable and demand-allocated; fragmented physical memory may be
+/// mapped with small pages instead; `Size` and `BaseAddress` must be multiples of
+/// 64 KiB; a NULL `BaseAddress` is allowed, and a non-NULL one requires all-zero
+/// `MEM_ADDRESS_REQUIREMENTS`, so an alignment needs NULL. Nothing is documented
+/// about giving the flag to separate reserve and commit calls, so both happen in
+/// one call. Partial `MEM_DECOMMIT` at 4 KiB is not documented either;
+/// `tests/windows_64k_pages.rs` checks it.
+#[cfg(all(
+    windows,
+    target_pointer_width = "64",
+    not(miri),
+    not(aligned_vmem_mock),
+    feature = "windows-64k-pages"
+))]
+pub(crate) mod pages_64k {
+    use core::ptr::NonNull;
+    use core::sync::atomic::{AtomicBool, Ordering};
+
+    use super::{alloc2, winapi_virtual_release};
+
+    const MEM_64K_PAGES: u32 = 0x2040_0000;
+    const PAGE_64K: usize = 1 << 16;
+
+    /// The 64 KiB call was refused for a reason other than a shortage.
+    static VIRTUAL_ALLOC2_64K_REFUSED: AtomicBool = AtomicBool::new(false);
+
+    /// Whether the path exists here and has not been refused.
+    pub(crate) fn available() -> bool {
+        alloc2::exists() && !VIRTUAL_ALLOC2_64K_REFUSED.load(Ordering::Relaxed)
+    }
+
+    /// Reserve and commit `size` bytes at an `align` boundary with 64 KiB pages,
+    /// as one region (`base == reservation`). `None`: the caller takes the plain
+    /// path; a refusal other than for lack of memory also switches this path off
+    /// for the process.
+    /// `align` is a power of two (validated by the caller).
+    pub(crate) fn reserve(size: usize, align: usize) -> Option<NonNull<u8>> {
+        if !size.is_multiple_of(PAGE_64K) || align < PAGE_64K {
+            return None;
+        }
+        if !available() {
+            return None;
+        }
+        #[cfg(feature = "fault-injection")]
+        if crate::fault_injection::should_refuse_64k_pages() {
+            VIRTUAL_ALLOC2_64K_REFUSED.store(true, Ordering::Relaxed);
+            return None;
+        }
+        #[cfg(feature = "fault-injection")]
+        if let Some(code) = crate::fault_injection::take_64k_refusal_error() {
+            if !alloc2::is_shortage(i32::try_from(code).ok()) {
+                VIRTUAL_ALLOC2_64K_REFUSED.store(true, Ordering::Relaxed);
+            }
+            return None;
+        }
+        let base = alloc2::call(size, align, MEM_64K_PAGES)?;
+        match NonNull::new(base.cast::<u8>()) {
+            Some(base) if base.as_ptr().addr().is_multiple_of(align) => Some(base),
+            // Short of memory or address space now, or this one request was too
+            // large: says nothing about the next one.
+            None if alloc2::is_shortage(std::io::Error::last_os_error().raw_os_error()) => None,
+            other => {
+                if let Some(base) = other {
+                    // SAFETY: just allocated and not handed out.
+                    unsafe { winapi_virtual_release(base.as_ptr()) };
+                }
+                VIRTUAL_ALLOC2_64K_REFUSED.store(true, Ordering::Relaxed);
                 None
             }
         }

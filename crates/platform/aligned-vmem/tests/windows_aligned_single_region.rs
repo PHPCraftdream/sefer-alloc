@@ -50,5 +50,12 @@ fn aligned_eager_reserve_is_one_exact_region() {
             "every span took the one-region path"
         );
         assert_eq!(aligned_vmem::windows_reserve_commit_two_call_pairs(), 0);
+        // Task #698: one `VirtualAlloc2` call each, not the three-call probe.
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(
+            aligned_vmem::windows_reserve_commit_aligned_calls(),
+            sizes.len() as u64,
+            "every span took the aligned call"
+        );
     }
 }

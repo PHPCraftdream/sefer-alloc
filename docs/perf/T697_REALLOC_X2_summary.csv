@@ -1,0 +1,21 @@
+series,scenario,ratio,value,low,high,series_verdict
+realloc_x2_vs_mimalloc,realloc_x2_cold,head/base pooled,1.1850,1.1498,1.2212,NO-GO
+realloc_x2_vs_mimalloc,realloc_x2_cold,head/mi pooled,1.1153,0.8549,1.4550,NO-GO
+realloc_x2_vs_mimalloc,realloc_x2_warm,head/base pooled,1.1864,1.1565,1.2171,NO-GO
+realloc_x2_vs_mimalloc,realloc_x2_warm,head/mi pooled,2.5444,1.9901,3.2530,NO-GO
+small-lane-batch,realloc_x2_cold,head/base pooled,1.0357,0.9961,1.0770,NO-GO
+small-lane-batch,realloc_x2_cold,head/mi pooled,0.7650,0.5141,1.1385,NO-GO
+small-lane-batch,realloc_x2_warm,head/base pooled,1.0250,1.0027,1.0477,NO-GO
+small-lane-batch,realloc_x2_warm,head/mi pooled,1.6923,1.0340,2.7695,NO-GO
+peak-retention,realloc_x2_cold,head/base pooled,1.0326,1.0052,1.0609,UNDECIDED
+peak-retention,realloc_x2_cold,head/mi pooled,0.8902,0.6103,1.2985,UNDECIDED
+peak-retention,realloc_x2_warm,head/base pooled,1.0218,1.0024,1.0416,UNDECIDED
+peak-retention,realloc_x2_warm,head/mi pooled,1.7244,1.1781,2.5241,UNDECIDED
+dense-large-huge,realloc_x2_cold,head/base pooled,1.0713,1.0588,1.0839,NO-GO
+dense-large-huge,realloc_x2_cold,head/mi pooled,0.9673,0.6925,1.3513,NO-GO
+dense-large-huge,realloc_x2_warm,head/base pooled,1.0507,1.0366,1.0651,NO-GO
+dense-large-huge,realloc_x2_warm,head/mi pooled,2.0437,1.3638,3.0628,NO-GO
+class-run-records,realloc_x2_cold,head/base pooled,1.0408,1.0173,1.0650,NO-GO
+class-run-records,realloc_x2_cold,head/mi pooled,0.8863,0.5760,1.3640,NO-GO
+class-run-records,realloc_x2_warm,head/base pooled,1.0391,1.0199,1.0586,NO-GO
+class-run-records,realloc_x2_warm,head/mi pooled,1.8838,1.3280,2.6723,NO-GO

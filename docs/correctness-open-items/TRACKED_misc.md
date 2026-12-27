@@ -192,3 +192,14 @@ split the same day.)
     > - **Next trigger:** reduction of the listed debt (moving the `registry` inline wrappers, the `medium_promotion_reachable!` invocation, the `config::policy` inline module, the `Clone`/`Copy` impls, and the `directory_counters` module out of their `mod.rs` files); once only declarations remain, an owner-level decision on adding an automatic declaration-only check may be revisited.
     > - **Evidence:** the inventory above was produced by a one-shot scan (script text recorded in the task report only, not in the repo); no cargo/ghost-lint run was made for this card. Reproduction: list every `mod.rs` under `src` and `crates` (excluding `target`/`.git`), and flag lines that are not comments, blank, attributes, `use`, `mod`/`pub mod`/`pub use`/`pub(crate) use`/`pub(crate) mod`/`pub(self) ...`.
 
+307. **[T] Code-structure findings from the 2026-12-25 audit follow-up that are deferred, not fixed (O-25, O-27, O-28, O-29, task #662).** (Filed 2026-12-27; no correctness defect is claimed by any of them.)
+
+    > **Current state**
+    > - **Status:** OPEN — deferred. O-11 and O-26 of the same group are fixed (upstream PR 701).
+    > - **Current:**
+    >   - **O-25 (names):** `LargeCacheConfig` also configures the pool, the depot and huge pages; `PeakRetentionBudget` lives in `large_thp_runtime`; huge-page items use three prefixes. Renaming changes the public API and buys no behaviour.
+    >   - **O-27 (rejected):** `RegisteredRoot` / `OwnedSidecar` types instead of a bare `*mut u8`. A prototype added a type that no consumer required, so it protected nothing. It is worth doing only together with signatures that accept the type.
+    >   - **O-28:** references through the `support/alloc_core.rs` compatibility module, and `HeapCore` assembled in several constructors. The struct literals are exhaustive, so a field missed in one constructor does not compile.
+    >   - **O-29:** features that always ship together in `production` remain separate `cfg` axes. Merging them removes the separate axes that the one-feature measurement series use.
+    > - **Next trigger:** O-25 — before the 0.3.0 release is cut (the last window for a rename without a breaking change to a published API); O-27 — a change that adds a consumer of the typed root; O-28 — the next change that moves `AllocCore` visibility; O-29 — when no measurement needs a single-feature axis.
+    > - **Evidence:** task #662 audit follow-up; the findings' source report is not part of the tree.

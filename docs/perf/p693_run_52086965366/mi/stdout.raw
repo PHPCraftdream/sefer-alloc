@@ -1,0 +1,5 @@
+p693,mi,0,1,1024,0
+faults,vec,2,0
+faults,alloc,1,0
+faults,free,0,0
+faults,drop,0,0

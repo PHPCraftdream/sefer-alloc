@@ -159,6 +159,21 @@ impl AllocCore {
             .load(core::sync::atomic::Ordering::Relaxed)
     }
 
+    /// P693: primordial segments the huge-page advice was attempted for
+    /// (attempt semantics; 0 unless `LargeCacheConfig::primordial_huge_page(true)`
+    /// won the process-wide publication before the primordial reservation).
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware")
+    ))]
+    #[must_use]
+    pub fn dbg_thp_hinted_primordial_segments() -> u64 {
+        crate::alloc_core::alloc_core::bootstrap::THP_HINTED_PRIMORDIAL
+            .load(core::sync::atomic::Ordering::Relaxed)
+    }
+
     /// TH-1 follow-up: the huge-page threshold in force (published or default; `0` = never).
     #[doc(hidden)]
     #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]

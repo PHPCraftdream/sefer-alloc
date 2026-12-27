@@ -37,7 +37,7 @@ test('P664 measurement build runs the peak-retention-OFF policy singleton', () =
   assert.ok(singleton, 'measurement GLOBAL must be the with_config singleton');
   assert.ok(churn.includes('sefer_alloc::SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep)'));
   // The ordinary SeferAlloc arm is absent from the mimalloc and measurement builds.
-  assert.ok(churn.includes('#[cfg(not(any(rp2_mimalloc, all(p664_measurement, feature = "production"))))]'));
+  assert.match(churn, /#\[cfg\(not\(any\(\s*rp2_mimalloc,\s*p693b_primordial_thp,\s*all\(p664_measurement, feature = "production"\)\s*\)\)\)\]/);
 });
 
 test('Cargo.toml check-cfg declares cfg(p664_measurement)', () => {

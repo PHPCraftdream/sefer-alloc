@@ -404,7 +404,7 @@ impl HeapCore {
                         self.alloc_large_move_leg_rescued(new_size, old_layout.align())
                     }
                 } else {
-                    self.alloc_with_class(new_layout, class)
+                    self.alloc_for_move_leg(new_layout, class)
                 };
                 if new_ptr.is_null() {
                     // R6-CR-3: a Large SHRINK whose move leg failed to allocate must not

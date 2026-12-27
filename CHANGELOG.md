@@ -20,6 +20,20 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### One call for an aligned reservation on 64-bit Windows, task #698 (2026-12-27)
+
+- [change] A Large or segment reservation aligned above 64 KiB is one `VirtualAlloc2` call instead of three calls; the old path stays where the call is missing. Measured on hosted Windows: a fresh 256 KiB block at 64 KiB alignment takes 6.1-6.9 us instead of 16.5-19.1 in `production-fast` and 6.8-7.6 instead of 8.3-10.2 in `production` (`docs/perf/P698_ALIGNED_64K_WINDOWS.md`). Still about twice mimalloc.
+
+### Opt-in huge page for the first small segment of a heap, task #693 (2026-12-27)
+
+- [api] `LargeCacheConfig::primordial_huge_page(true)` advises the primordial segment `MADV_HUGEPAGE` on Linux, off by default. A fresh heap slot serves a short-lived thread from that segment, which was never advised: one attribution run counted 427 minor faults against 1 for mimalloc (`docs/perf/P693_SHORT_THREAD_RESULTS.md`). Cost: under 4 MiB of extra resident memory per fresh slot. Measured for one short thread (`docs/perf/P693B_RESULTS.md`): 0.27-0.59 of the time of `production`, 2.3 MiB more resident; no claim against mimalloc.
+
+- [api] `SeferAlloc::primordial_thp_published()` (with the `AllocCore` twin) reads back the process-wide first-wins primordial-THP flag, so a measurement harness can prove the opt-in resolved as labelled. An attempt oracle: it says nothing about kernel acceptance. A plain atomic load.
+
+### One-block refill for a moving realloc under `small-lane-batch`, tasks #692 #697 (2026-12-27)
+
+- [fix] A growing `realloc` into a size class with an empty magazine now refills one block instead of the class depth, up to 64 blocks that the chain never popped. Builds without `small-lane-batch` are unaffected. Measured: `production-fast` against `production` on `realloc_x1p25` is 1.09 pooled (was 1.12 to 1.20 on other machines), still above the 1.05 bound (`docs/perf/T692_REALLOC_X1P25_RESULTS.md`).
+
 ### out-of-lock fresh slab reserves on Linux, task #664 (2026-12-27)
 
 - [change] Fresh slab reserves in the leaf facade now run outside the pool lock on Linux; no measured speedup.

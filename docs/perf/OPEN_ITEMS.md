@@ -141,9 +141,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 172. **[L] `class-run-records` — class record per carved run instead of per block: in `production-fast`.** (Filed 2026-12-23, task #579; `P641_CLASS_RUN_RECORDS_DESIGN.md`.)
 
    > **Current state**
-   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); not in `production`.
+   > - **Status:** OPEN — part of `production-fast` since 2026-12-23 (P647, GO); **not adopted into `production`** (T668, 2026-12-27: NO-GO).
    > - **Current number-or-verdict:** 30 Linux hosts, over `production-fast` without it (AMD): `grow64` 0.9677, `growmix` 0.9737, `regrow` 0.9796, the other G1 scenarios 0.9971 to 1.0015; threaded exchange 1.0028 to 1.0159. Peak RSS of `grow64` 64 MiB lower, `growmix` 18, `regrow` 8; `grow1k` 2 MiB higher.
-   > - **Next trigger:** a request for it in `production` (it needs its own series over `production`), or a program with frees from other threads that slows down.
+   > - **T668 over `production`** (seeded paired series with the owed top-up runs, target `grow64`/`growmix`/`regrow` head/base at most 0.990): NO-GO on EPYC 7763 on Linux and on Windows (`regrow` 0.9914 and 0.9930, `growmix` 0.9925), UNDECIDED on the other class; the exchange series did not reach GO on every class. `docs/perf/t668/*/digest.md`.
+   > - **Next trigger:** a program with frees from other threads that slows down, or a change that moves the `production` growth scenarios; no further series for adoption without one.
    > - **Evidence:** `docs/perf/P647_CLASS_RUN_RECORDS_GATE_RESULTS.md` and its generated table; `tests/class_run_records_*.rs`, `tests/loom_class_run_records.rs`.
 
 152. **[L] G1-GR1 — cheaper discovery miss (lower directory threshold): NULL, below the magnitude rule.** (Filed 2026-11-02, `docs/perf/gr1/`.)
@@ -1120,6 +1121,22 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `unix_reserve` doc comment in `crates/aligned-vmem/src/os/unix.rs` (32-bit fast path gating), `try_reserve_aligned_exact` in `crates/aligned-vmem/src/os/unix.rs` (32-bit exact-size fast path implementation), `unix_reserve` in `crates/aligned-vmem/src/os/unix.rs` (64-bit over-reserve path). Filed from `docs/reviews/2026-08-16-aligned-vmem-fxx-prerelease-audit.md`, Part I finding 4 (P2-4); pool-cost addition from `docs/reviews/2026-08-17-aligned-vmem-fxx-audit.md` F9 (task #1069), which re-raises II-4's residual `align > 2 MiB` half.
 
 ### [L] Low-priority — "honest reject" with a documented revisit trigger
+
+310. **[L] `production-fast` is slower than `production` on two loads.** (Filed 2026-12-27, tasks #670, #697.)
+
+    > **Current state**
+    > - **Status:** OPEN — causes by feature known, not fixed; `production` is not affected.
+    > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
+    > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop.
+    > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`.
+
+311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
+
+    > **Current state**
+    > - **Status:** OPEN — three kernel calls became one; the rest is one call per fresh block against mimalloc's own reserved memory.
+    > - **Current-number-or-verdict:** `aligned_64k`, `production-fast` against mimalloc: 4.35 before, 2.06 after (NO-GO against 1.10). `large-region`, which would avoid the call, was rejected on Windows (card 174).
+    > - **Next trigger:** a way to carve Large blocks from reserved memory on Windows that passes card 174's longest-call rule.
+    > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`, `docs/perf/t698b/vs_mimalloc/digest.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
@@ -3251,12 +3268,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 307. **[A] `production-fast` is slower than `production` on `realloc_x1p25`.** (Filed 2026-12-27, task #659.)
 
     > **Current state**
-    > - **Status:** OPEN — cause unknown.
-    > - **Current-number-or-verdict:** head/base 1.12 to 1.20 in all ten jobs of
-    >   run `52028961575`; descriptive only, no job passed its per-seed control.
-    >   One-extra-removed series (task #692) nominate nothing; `small-lane-batch`
-    >   and `class-run-records` stand out descriptively.
-    > - **Next trigger:** run round two (those features alone and together).
+    > - **Status:** OPEN — the large part is fixed, the rest has no nominated cause.
+    > - **Current-number-or-verdict:** `production-fast` against `production`
+    >   pooled 1.09 after the one-block refill (NO-GO against 1.05; 1.10 and 1.12
+    >   by CPU class), was 1.12 to 1.20. It stays faster than mimalloc (0.66).
+    > - **Next trigger:** a Linux profile of the chain, `production-fast` against
+    >   `production`.
     > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
     >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
 
@@ -3269,37 +3286,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** attribute the thread start and exit cost on Linux.
     > - **Evidence:** `docs/perf/P669_CHURN_RESULTS.md`.
 
-309. **[L] Linux slab reserve runs under the pool lock for about 0.2 ms.** (Filed 2026-12-27, task #664.)
-
-    > **Current state**
-    > - **Status:** OPEN — implementation landed (reserve moved outside the pool
-    >   mutex on both pools), awaiting native CI and a contention-peak perf run;
-    >   no measured speedup is claimed yet.
-    > - **Current-number-or-verdict:** historic medians across run maxima:
-    >   `leaf_reserve` 204 us, `sidecar_reserve` 4.2 us.
-    > - **Implementation now in tree (verification pending):** both pools
-    >   reserve/advise outside the mutex, then recheck under it and adopt only a
-    >   still-needed candidate; at most two unpublished reservations per pool
-    >   (the loser is released outside the lock). Leaf: a third exhausted miss
-    >   waits without holding the mutex and does not fabricate OOM — a real
-    >   refusal still returns null unless capacity appeared meanwhile. Sidecar:
-    >   saturation or a real mmap refusal falls back to a private span (retry
-    >   allowed); a needed discard/advice failure stays sticky, a surplus
-    >   failure is ignored, and an already-sticky failure still wins. No
-    >   background thread and no production TLS; the stack owns the candidate
-    >   and permit through unwind and normal teardown; published mappings live
-    >   for the process. Fork contract unchanged from the README: quiescent
-    >   single-thread fork unaffected, multithread fork plus immediate exec
-    >   supported, child allocator use before exec unsupported, no atfork hooks.
-    >   No existing Loom model exercises these pools (tests include a leaf
-    >   stub; the sidecar backing is selected out via Vmem availability under
-    >   Loom).
-    > - **Next trigger:** run the perf follow-up (lock wait and contention
-    >   peak) and confirm on native CI before closing the card.
-    > - **Evidence:** `docs/perf/P664_ACTIVATION_LATENCY_RESULTS.md`.
-
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 309 (task #664) — Linux slab reserve under the pool lock: CLOSED 2026-12-27:** both pools reserve outside the mutex; `tests/p664_slab_reserve_unlocked.rs` asserts the lock is free in the reserve hook and passed on native Linux (run 52097917627). Waiting time under contention was not measured; no speedup is claimed. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A309 — closed 2026-12-27".
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
 - **Item 179 (task #661) — two huge-page deciders: CLOSED 2026-12-26:** `DenseLargeGate` stays the only automatic path in `production-fast`, `LargeThpMode::Auto` stays an explicit opt-in. The preregistered head-to-head is not run: its rule needs `large_dense` ≤ 0.85, `Auto` has no dense gain (P358) and turns the gate and the regions off. `docs/perf/P661_PREREG.md`.
 - **Item 146 (tasks #590, #634) — `wild` and the other G1 workloads behind mimalloc on Windows: CLOSED 2026-12-25:** `production-fast` is within 1.10 of mimalloc in every measured processor class (EPYC 7763 1.0454 [1.0402; 1.0506]); `production` stays behind in `wild`. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A146 — closed 2026-12-25 (task #590)".

@@ -563,3 +563,145 @@ fn corrupted_group_fields_are_fatal() {
         }
     }
 }
+
+// ── Task #692: a growing `realloc`'s move leg must not answer its one-block
+// need with the deep refill of the destination class. With an EMPTY magazine
+// it refills exactly one block; with resident blocks it pops one as before.
+// The oracle is the MAG state-byte write counter: a refill of `n` blocks
+// writes `n`, a magazine hit writes none. ──────────────────────────
+
+/// The refill depth a magazine miss of `c` parks
+/// (`dbg_refill_n_for_class` is the exact expression `alloc` evaluates).
+fn refill_n(heap: &mut HeapCore, c: usize) -> usize {
+    heap.dbg_refill_n_for_class(c)
+}
+
+/// Red without the fix: the move leg refilled the fresh destination class
+/// (MAG delta == `refill_n`, `refill_n - 1` blocks parked). Green with it:
+/// one block refilled, nothing parked, the moved prefix
+/// intact, and a plain miss of another untouched class still refills deep
+/// (the bundle itself is unchanged).
+#[test]
+fn realloc_move_leg_into_a_fresh_class_carves_one_block() {
+    let _guard = serial();
+    let _ = bootstrap::ensure();
+    let mut lease = lease();
+    let heap = lease.core();
+    heap.dbg_flush_all();
+
+    let old_layout = layout(64);
+    let new_layout = layout(256);
+    let new_c = heap
+        .dbg_class_for(new_layout)
+        .expect("256 B is a magazine class");
+    // Both classes of this grow sit in the bundle's deep tiers.
+    assert_eq!(refill_n(heap, new_c), 64, "256 B refill depth");
+
+    // Warm only the source class; the destination class stays untouched.
+    let p = {
+        let p = heap.alloc(old_layout);
+        assert!(!p.is_null(), "source alloc returned null");
+        p
+    };
+    // SAFETY: `p` is a live block of this heap, `old_layout.size()` bytes.
+    unsafe { p.write_bytes(0xA5, old_layout.size()) };
+    assert_eq!(
+        usize::from(heap.dbg_tcache_count(new_c)),
+        0,
+        "the destination class must be untouched"
+    );
+
+    let mag_before = HeapCore::dbg_s1_mag_byte_writes();
+    // SAFETY: `p` is a live allocation of `old_layout` from this heap.
+    let q = unsafe { heap.realloc(p, old_layout, 256) };
+    assert!(!q.is_null(), "realloc to a fresh class returned null");
+
+    // A deep refill commits `refill_n` MAG state bytes; the move leg's
+    // refill commits one, the block it hands out.
+    assert_eq!(
+        HeapCore::dbg_s1_mag_byte_writes() - mag_before,
+        1,
+        "the move leg must refill one block, not the depth of the class"
+    );
+    assert_eq!(
+        usize::from(heap.dbg_tcache_count(new_c)),
+        0,
+        "the destination magazine must stay empty (nothing parked)"
+    );
+    // SAFETY: `q` is the live grown block; the moved prefix is read once.
+    let prefix = unsafe { core::slice::from_raw_parts(q, old_layout.size()) };
+    assert!(
+        prefix.iter().all(|&b| b == 0xA5),
+        "the realloc lost the moved prefix"
+    );
+
+    // Guard the bundle, not just the bypass: a plain miss of another
+    // untouched class still takes the deep refill.
+    let other_layout = layout(512);
+    let other_c = heap
+        .dbg_class_for(other_layout)
+        .expect("512 B is a magazine class");
+    let mag_before = HeapCore::dbg_s1_mag_byte_writes();
+    let r = heap.alloc(other_layout);
+    assert!(!r.is_null(), "plain alloc returned null");
+    assert_eq!(
+        HeapCore::dbg_s1_mag_byte_writes() - mag_before,
+        refill_n(heap, other_c) as u64,
+        "a plain miss must still take the deep refill"
+    );
+
+    // SAFETY: live blocks of this heap, dropped once each.
+    unsafe {
+        heap.dealloc(q, new_layout);
+        heap.dealloc(r, other_layout);
+    }
+}
+
+/// The boundary of the route: with a WARM destination magazine the move leg
+/// still pops a resident block (no refill, no MAG bytes, the resident count
+/// drops by one). This holds with and without the fix; it pins that the
+/// one-block refill fires only for the empty shape.
+#[test]
+fn realloc_move_leg_pops_a_warm_destination_magazine() {
+    let _guard = serial();
+    let _ = bootstrap::ensure();
+    let mut lease = lease();
+    let heap = lease.core();
+    heap.dbg_flush_all();
+
+    let old_layout = layout(64);
+    let new_layout = layout(256);
+    let new_c = heap
+        .dbg_class_for(new_layout)
+        .expect("256 B is a magazine class");
+
+    // Warm the destination class: one alloc refills it and pops one block.
+    let warm = heap.alloc(new_layout);
+    assert!(!warm.is_null(), "warm-up alloc returned null");
+    let resident = usize::from(heap.dbg_tcache_count(new_c));
+    assert!(resident > 0, "the warm-up refill left nothing resident");
+
+    let p = heap.alloc(old_layout);
+    assert!(!p.is_null(), "source alloc returned null");
+
+    let mag_before = HeapCore::dbg_s1_mag_byte_writes();
+    // SAFETY: `p` is a live allocation of `old_layout` from this heap.
+    let q = unsafe { heap.realloc(p, old_layout, 256) };
+    assert!(!q.is_null(), "realloc to a warm class returned null");
+    assert_eq!(
+        HeapCore::dbg_s1_mag_byte_writes() - mag_before,
+        0,
+        "a magazine hit must not refill"
+    );
+    assert_eq!(
+        usize::from(heap.dbg_tcache_count(new_c)),
+        resident - 1,
+        "the move leg must pop a resident block of the warm destination"
+    );
+
+    // SAFETY: live blocks of this heap, dropped once each.
+    unsafe {
+        heap.dealloc(q, new_layout);
+        heap.dealloc(warm, new_layout);
+    }
+}

@@ -112,6 +112,24 @@ pub(crate) fn primordial() -> Option<Primordial> {
     };
     #[cfg(not(all(feature = "primordial-lazy-commit", not(feature = "numa-aware"))))]
     let segment = Segment::reserve(super::super::os::SEGMENT)?;
+    // P693 (task #693; opt-in via `LargeCacheConfig::primordial_huge_page`,
+    // default OFF — `production` is unchanged): the SAME TH-1 advice the
+    // ordinary small segments get (`Reservation::advise_huge_pages`, Linux
+    // `madvise(MADV_HUGEPAGE)` over the whole usable span; a no-op on other
+    // targets), issued right after the reservation and BEFORE
+    // the first header write below, so a fresh heap slot's primordial — the
+    // only small segment a short thread usually touches — is THP-eligible
+    // from the very first touch instead of faulting 4 KiB at a time (P693:
+    // 427 minor faults in the alloc phase against mimalloc's 1). Advisory:
+    // the kernel may still keep 4 KiB pages. `numa-aware` stays excluded,
+    // matching TH-1's small-segment arm; without `alloc-decommit` there is
+    // no config path to publish the flag, so the default (off) applies.
+    #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+    if primordial_huge_page() {
+        segment.advise_huge_pages();
+        #[cfg(feature = "bench-internals")]
+        THP_HINTED_PRIMORDIAL.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
     let base = segment.as_ptr();
     let reservation = segment.reservation();
     let reservation_len = segment.reservation_len();
@@ -450,3 +468,89 @@ pub(crate) fn primordial() -> Option<Primordial> {
 fn base_plus(base: *mut u8, off: usize) -> *mut u8 {
     super::super::node::Node::offset(base, off)
 }
+
+/// P693 (task #693): process-wide opt-in flag (default OFF) advising the
+/// PRIMORDIAL small segment at bootstrap, exactly like TH-1 advises the
+/// ordinary small segments. The primordial is not an ordinary reservation,
+/// so TH-1's process-wide reservation counter never reaches it; this flag
+/// closes that gap for a measured short-thread deployment. Published by the
+/// first config BEFORE the first primordial reservation, so the first
+/// materialisation honours it (`AllocCore::new_with_config_and_owner`).
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+static PRIMORDIAL_THP: core::sync::atomic::AtomicU8 =
+    core::sync::atomic::AtomicU8::new(PRIMORDIAL_THP_UNSET);
+
+/// Nothing published yet: distinct from "off", so a first config that leaves
+/// the knob off still wins.
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+const PRIMORDIAL_THP_UNSET: u8 = u8::MAX;
+
+/// Publish the primordial THP flag; the first call wins and a later
+/// different value is ignored. Returns `false` for an ignored value
+/// (the caller counts a process-config conflict, like
+/// `publish_huge_page_after`).
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+pub(crate) fn publish_primordial_huge_page(on: bool) -> bool {
+    match PRIMORDIAL_THP.compare_exchange(
+        PRIMORDIAL_THP_UNSET,
+        u8::from(on),
+        core::sync::atomic::Ordering::Relaxed,
+        core::sync::atomic::Ordering::Relaxed,
+    ) {
+        Ok(_) => true,
+        Err(current) => current == u8::from(on),
+    }
+}
+
+/// The flag in force (default `false`): read at bootstrap before the first
+/// header write of a fresh primordial segment.
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+#[inline]
+pub(crate) fn primordial_huge_page() -> bool {
+    PRIMORDIAL_THP.load(core::sync::atomic::Ordering::Relaxed) == 1
+}
+
+/// P693 measurement readback: the process-wide primordial THP flag in
+/// force, read from the allocator. `true` only once a config with
+/// `LargeCacheConfig::primordial_huge_page(true)` won (or agreed with)
+/// the first-wins publication and at least one heap has been
+/// materialised (the first config publishes BEFORE its primordial
+/// reservation, so the first materialisation is enough). This reads the
+/// SAME static the bootstrap advice reads (`primordial_huge_page`), so
+/// a `true` here means the advice path the P693B harness times is in
+/// force. ATTEMPT oracle: the kernel may still refuse the hint; it says
+/// nothing about THP acceptance or residency. A plain Relaxed atomic
+/// load: no allocation, no locking, no raw-pointer metadata access.
+#[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+impl super::AllocCore {
+    #[must_use]
+    pub fn primordial_thp_published() -> bool {
+        primordial_huge_page()
+    }
+}
+
+/// Fallback: the flag (and the whole mechanism) do not exist without
+/// `alloc-decommit` or under `numa-aware` — it is never in force, so the
+/// readback stays `false` instead of disappearing from the API.
+#[cfg(any(not(feature = "alloc-decommit"), feature = "numa-aware"))]
+impl super::AllocCore {
+    /// Always `false`: the mechanism is compiled out of this build.
+    #[must_use]
+    pub fn primordial_thp_published() -> bool {
+        false
+    }
+}
+
+/// P693 (bench-internals): primordial segments the huge-page hint was issued
+/// for. Counts ADVICE ATTEMPTS at bootstrap, not kernel acceptance or
+/// residency — the same attempt semantics as `THP_HINTED_SMALL_SEGMENTS`,
+/// kept a separate counter so the TH-1 threshold tests
+/// (`huge_page_after_threshold` et al.) keep their exact
+/// `hinted == reserved - (after - 1)` oracle over ORDINARY segments.
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware")
+))]
+pub(crate) static THP_HINTED_PRIMORDIAL: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);

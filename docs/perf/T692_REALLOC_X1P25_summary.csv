@@ -1,0 +1,9 @@
+series,scenario,ratio,value,low,high,series_verdict
+lane,realloc_x1p25,head/base pooled,1.6638,1.2870,2.1509,UNDECIDED
+lane,realloc_x1p25,head/mi pooled,0.9505,0.5661,1.5959,UNDECIDED
+records,realloc_x1p25,head/base pooled,1.0774,1.0523,1.1031,UNDECIDED
+records,realloc_x1p25,head/mi pooled,0.5496,0.3505,0.8619,UNDECIDED
+both,realloc_x1p25,head/base pooled,1.1447,1.1188,1.1711,UNDECIDED
+both,realloc_x1p25,head/mi pooled,0.6149,0.4061,0.9310,UNDECIDED
+realloc_x1p25_fast_vs_production,realloc_x1p25,head/base pooled,1.0869,1.0693,1.1047,NO-GO
+realloc_x1p25_fast_vs_production,realloc_x1p25,head/mi pooled,0.6642,0.5425,0.8131,NO-GO

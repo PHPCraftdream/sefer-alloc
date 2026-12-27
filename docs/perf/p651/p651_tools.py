@@ -63,15 +63,23 @@ ALLOWED_SCENARIOS = SCENARIOS + ('large_dense', 'vecgrow', 'realloc_x2_cold',
                                  'large_handoff',  # task #670: opt-in only
                                  'aligned_128', 'aligned_64k',  # task #671
                                  'small_handoff',  # task #671: opt-in only
-                                 # task #668: the four P647 p321_mt_judge
-                                 # xmalloc remote cells, opt-in only; a
-                                 # dispatch is either all G1 or all exchange.
+                                 'frag_mix',  # task #671: opt-in only
+                                 # task #668: the P647 p321_mt_judge xmalloc
+                                 # remote cells, opt-in only; a dispatch is
+                                 # either all G1 or all exchange. Task #671
+                                 # adds the 8- and 16-thread cells.
                                  'exchange_fixed64_t2', 'exchange_fixed64_t4',
-                                 'exchange_mixed_t2', 'exchange_mixed_t4')
+                                 'exchange_fixed64_t8', 'exchange_fixed64_t16',
+                                 'exchange_mixed_t2', 'exchange_mixed_t4',
+                                 'exchange_mixed_t8', 'exchange_mixed_t16')
 EXCHANGE_CELLS = (('exchange_fixed64_t2', ('fixed64', 2)),
                   ('exchange_fixed64_t4', ('fixed64', 4)),
+                  ('exchange_fixed64_t8', ('fixed64', 8)),    # task #671
+                  ('exchange_fixed64_t16', ('fixed64', 16)),  # task #671
                   ('exchange_mixed_t2', ('mixed', 2)),
-                  ('exchange_mixed_t4', ('mixed', 4)))
+                  ('exchange_mixed_t4', ('mixed', 4)),
+                  ('exchange_mixed_t8', ('mixed', 8)),        # task #671
+                  ('exchange_mixed_t16', ('mixed', 16)))      # task #671
 EXCHANGE = dict(EXCHANGE_CELLS)
 MT_PAYLOADS = 262144             # the P647 xmalloc fixed-work plan
 # p321_mt_judge CLI arms (JUDGE_ARM's sefer_default is a g1_wild_judge arm).

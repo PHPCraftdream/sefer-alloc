@@ -12,13 +12,17 @@ on:
         description: 'Run #693 single-host valgrind/strace probe instead of the original workflow'
         type: boolean
         default: false
+      p693b:
+        description: 'Run #693B timed primordial-THP series (3 fresh Linux hosts, P669 short cell) instead of the original workflow'
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   SHA: ${{ github.sha }}
 jobs:
   build:
-    if: ${{ !inputs.p693 }}
+    if: ${{ !inputs.p693 && !inputs.p693b }}
     strategy:
       fail-fast: false
       matrix:
@@ -175,7 +179,7 @@ jobs:
   # job, then aggregate BOTH OS feeds through the strict fails-closed judge
   # (scripts/p664_report.mjs, prereg: docs/perf/p664_prereg.md).
   p664-smoke:
-    if: ${{ !inputs.p693 }}
+    if: ${{ !inputs.p693 && !inputs.p693b }}
     strategy:
       fail-fast: false
       matrix:
@@ -323,4 +327,154 @@ jobs:
           path: |
             p693.meta
             p693-out/
+          if-no-files-found: error
+
+  # #693B: dispatch-gated timed series for the opt-in
+  # `LargeCacheConfig::primordial_huge_page` on the P669 `short` cell
+  # (hosted Linux only). Three arms doing identical work — one example
+  # source, three builds: `production` (knob off, the default arm),
+  # `production-thp` (the same `Keep` policy with the knob on via
+  # `--cfg p693b_primordial_thp`) and `mi` (`--cfg rp2_mimalloc`).
+  # Several fresh hosts (3 hosted runners), ONE FRESH PROCESS PER SAMPLE,
+  # arms rotated per repetition, 9 timed repeats numbered 1..9. Every
+  # sample proves its labelled mechanism ran (the mech readback line, read
+  # back from the allocator; the binary already fails itself on a
+  # contradiction) and the sample is rejected otherwise. Preregistration:
+  # docs/perf/P693B_PREREG.md; derivation:
+  # docs/perf/p693b/derive.py.
+  p693b-build:
+    if: ${{ inputs.p693b }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { ref: '${{ env.SHA }}' }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build the three p693b arms
+        run: |
+          set -euo pipefail
+          mkdir bin
+          build() { # name extra_rustflags
+            RUSTFLAGS="$2" cargo build --locked --release \
+              --features production --example p669_churn \
+              --target-dir "target-$1"
+            src="target-$1/release/examples/p669_churn"
+            if [ -f "$src.exe" ]; then cp "$src.exe" "bin/$1.exe"; else cp "$src" "bin/$1"; fi
+          }
+          build production ""
+          build production-thp "--cfg p693b_primordial_thp"
+          build mi "--cfg rp2_mimalloc"
+          chmod +x bin/*
+          (cd bin && sha256sum *)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: p693b-bin, path: bin, if-no-files-found: error }
+  p693b-run:
+    needs: p693b-build
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        host: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env:
+      HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with: { name: p693b-bin, path: bin }
+      - name: run the p693b series
+        run: |
+          set -euo pipefail
+          chmod +x bin/*
+          CSV="Linux-$HOST.csv"
+          MECH="Linux-$HOST.mech.csv"
+          META="Linux-$HOST.meta"
+          CPU=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)
+          # Kernel THP mode: recorded per host for interpretation (the
+          # advice is a hint; a never-mode host refuses it), never judged.
+          THP=$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo unknown)
+          {
+            echo "sha=$SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+            echo "cpu=$CPU"
+            echo "thp_enabled=$THP"
+            for b in production production-thp mi; do
+              echo "$b=$(sha256sum "bin/$b" | cut -d' ' -f1)"
+            done
+          } > "$META"
+          die() { echo "BAD MECH rep=$1 arm=$2: $3" >&2; exit 1; }
+          # One sample = ONE FRESH PROCESS (`p693b 0`), two headerless
+          # lines: the data row (the echoed arm label must match the
+          # requested arm) and the mech row proving the labelled mechanism
+          # ran, read back from the allocator. The sample is rejected —
+          # the job fails — unless the mech line matches the requested arm
+          # exactly.
+          sample() { # rep arm
+            local rep=$1 arm=$2 out data mech v
+            out=$(./bin/"$arm" p693b 0)
+            data=$(printf '%s\n' "$out" | sed -n '1p')
+            mech=$(printf '%s\n' "$out" | sed -n '2p')
+            case "$data" in
+              "p693b,$arm,0,1,1024,"*) ;;
+              *) echo "BAD SAMPLE rep=$rep arm=$arm: $data" >&2; exit 1 ;;
+            esac
+            case "$mech" in
+              "mech,production,sefer,primordial_thp=off")
+                [ "$arm" = "production" ] || die "$rep" "$arm" "$mech" ;;
+              "mech,production-thp,sefer,primordial_thp=on")
+                [ "$arm" = "production-thp" ] || die "$rep" "$arm" "$mech" ;;
+              mech,mi,mimalloc,mi_version=*)
+                [ "$arm" = "mi" ] || die "$rep" "$arm" "$mech"
+                v=${mech##*mi_version=}
+                case "$v" in ''|*[!0-9]*) die "$rep" "$arm" "$mech" ;; esac
+                [ "$v" -gt 0 ] || die "$rep" "$arm" "$mech" ;;
+              *) die "$rep" "$arm" "$mech" ;;
+            esac
+            echo "$rep,${data#p693b,}" >> "$CSV"
+            echo "$rep,$mech" >> "$MECH"
+          }
+          ARMS=(production production-thp mi)
+          for ((rep = 1; rep <= 9; rep++)); do
+            for i in 0 1 2; do
+              sample $rep "${ARMS[((rep + HOST + i) % 3)]}"
+            done
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: 'p693b-h-${{ matrix.host }}'
+          path: |
+            Linux-${{ matrix.host }}.csv
+            Linux-${{ matrix.host }}.mech.csv
+            Linux-${{ matrix.host }}.meta
+          if-no-files-found: error
+  p693b-aggregate:
+    needs: p693b-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: 'p693b-h-*'
+          merge-multiple: true
+          path: logs
+      - name: p693b contract tests
+        run: python tests/p693b_contract.py
+      - name: derive the P693B summary
+        run: |
+          set -euo pipefail
+          python docs/perf/p693b/derive.py --logs logs --csv summary.csv --md digest.md
+          python docs/perf/p693b/derive.py --logs logs --csv summary.csv --md digest.md --check
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: p693b-summary
+          path: |
+            summary.csv
+            digest.md
           if-no-files-found: error
