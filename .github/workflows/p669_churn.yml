@@ -209,6 +209,11 @@ jobs:
         run: |
           cargo test --locked --test p664_sidecar_geometry \
             --features 'production-fast internals bench-internals'
+      - name: slab reserve under-lock regression (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked --test p664_slab_reserve_unlocked \
+            --features 'production-fast internals bench-internals'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

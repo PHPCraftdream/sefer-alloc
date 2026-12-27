@@ -138,3 +138,83 @@ pub fn sidecar_pool_take() -> Option<SidecarPoolGuard> {
         _thread_local: PhantomData,
     })
 }
+
+// ---------------------------------------------------------------------------
+// Task #664 reserve-stage hooks (doc-hidden test-only forwarders; NOT stable
+// API). Each pool owns a crate-visible free `set_reserve_hook_for_test`
+// staged on a thread-local fn pointer and a `pool_is_unlocked_for_test`
+// `try_lock` oracle; the owning modules run the hook OUTSIDE the pool lock:
+// `None` is passed immediately before the real reserve (`false` injects a
+// deterministic refusal), `Some(aligned base)` after a successful real
+// mmap before publication (the `bool` return is ignored). The forwarders
+// keep the owners' own feature gates (both pools: `bench-internals` +
+// `internals`, Linux), so a test compiled
+// without them sees no hook surface at all.
+// ---------------------------------------------------------------------------
+
+/// Stage the leaf pool's reserve hook; `None` clears it.
+#[cfg(all(
+    target_os = "linux",
+    feature = "internals",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub fn set_leaf_reserve_hook_for_test(hook: Option<fn(Option<usize>) -> bool>) {
+    crate::support::leaf_slab_impl::set_reserve_hook_for_test(hook);
+}
+
+/// Leaf-pool negative-control oracle: the pool lock can be taken right now
+/// without blocking. A hook calls this first; a regression that runs the
+/// hook under the lock makes the assert fail promptly instead of hanging.
+#[cfg(all(
+    target_os = "linux",
+    feature = "internals",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub fn leaf_pool_is_unlocked_for_test() -> bool {
+    crate::support::leaf_slab_impl::pool_is_unlocked_for_test()
+}
+
+/// Stage the sidecar-span slab pool's reserve hook; `None` clears it.
+#[cfg(all(
+    target_os = "linux",
+    feature = "internals",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub fn set_sidecar_reserve_hook_for_test(hook: Option<fn(Option<usize>) -> bool>) {
+    crate::segment::segment_route::small_sidecar_backing::set_reserve_hook_for_test(hook);
+}
+
+/// Sidecar-pool negative-control oracle: see [`leaf_pool_is_unlocked_for_test`].
+#[cfg(all(
+    target_os = "linux",
+    feature = "internals",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub fn sidecar_pool_is_unlocked_for_test() -> bool {
+    crate::segment::segment_route::small_sidecar_backing::pool_is_unlocked_for_test()
+}
+
+impl LeafPoolGuard {
+    /// Inert integer view of the served chunk's address (opaque `usize`,
+    /// never a raw pointer in a signature) so a test can prove two takes
+    /// returned distinct storage inside one slab without touching memory.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn storage_address_for_test(&self) -> usize {
+        self.chunk.addr()
+    }
+}
+
+impl SidecarPoolGuard {
+    /// Inert integer view of the served span's address; see
+    /// [`LeafPoolGuard::storage_address_for_test`].
+    #[doc(hidden)]
+    #[must_use]
+    pub fn storage_address_for_test(&self) -> usize {
+        self.raw.addr()
+    }
+}

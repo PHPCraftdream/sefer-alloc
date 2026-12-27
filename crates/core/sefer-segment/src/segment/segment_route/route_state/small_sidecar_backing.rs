@@ -100,6 +100,11 @@ struct SpanPool {
     refused: bool,
     /// The first slab's discard postcondition was checked successfully.
     zero_probe_complete: bool,
+    /// Task #664: cold-path reserve candidates currently holding a permit.
+    /// Cold-only: bumped only on the exhausted-pool miss path (never on a
+    /// free-list hit or a warm carve). A plain counter under this same mutex
+    /// — no new atomic ordering sites.
+    in_flight: usize,
     /// Task #664: successful slab RESERVE activations only (a fresh
     /// `reserve_aligned` carved into), NOT free-list takes. Non-atomic on
     /// purpose: bumped under the pool lock, read under the same lock.
@@ -122,6 +127,7 @@ static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
     span: 0,
     refused: false,
     zero_probe_complete: false,
+    in_flight: 0,
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -131,6 +137,112 @@ static SPANS: Mutex<SpanPool> = Mutex::new(SpanPool {
 });
 
 static SLAB_ADVICE_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// At most this many concurrent cold-path reserve candidates (task #664).
+/// When both permits are taken and the pool has nothing to serve, the take
+/// falls back immediately (no waiting) to the caller's private-span path.
+const MAX_CONCURRENT_RESERVE_CANDIDATES: usize = 2;
+
+/// RAII permit for one cold-path reserve candidate (task #664). Admission is
+/// the plain `SpanPool::in_flight` counter under the existing `SPANS` mutex
+/// (no new atomics); `Drop` re-acquires `SPANS` to release it, so the permit
+/// MUST be dropped only after any live pool guard was released — every
+/// cold-path return drops its guard first (locals drop before the permit,
+/// which lives in the caller's scope).
+struct ReservePermit;
+
+impl ReservePermit {
+    /// Take one of the two concurrent-candidate permits while the pool lock
+    /// is held, or `None` when both are already taken (the caller falls back
+    /// without waiting).
+    fn acquire_locked(pool: &mut SpanPool) -> Option<ReservePermit> {
+        if pool.in_flight >= MAX_CONCURRENT_RESERVE_CANDIDATES {
+            return None;
+        }
+        pool.in_flight += 1;
+        Some(ReservePermit)
+    }
+}
+
+impl Drop for ReservePermit {
+    fn drop(&mut self) {
+        let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        pool.in_flight -= 1;
+    }
+}
+
+/// How a cold candidate's probe/advice qualification ended (task #664).
+enum Qualify {
+    /// The discard postcondition (when probed) and the huge-page advice both
+    /// held for this candidate's slab.
+    Qualified,
+    /// The first-slab zero-discard postcondition failed.
+    ProbeFailed,
+    /// `advise_huge_pages` was refused for this slab.
+    AdviceFailed,
+}
+
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+/// Copy fn-pointer hook installed by the task #664 under-lock test.
+type ReserveHookForTest = fn(Option<usize>) -> bool;
+
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+std::thread_local! {
+    /// Task #664 test hook: `None` is passed immediately before the real
+    /// reserve (a `false` return injects a deterministic reserve refusal and
+    /// skips the real mmap); `Some(aligned base)` is passed after a successful
+    /// real mmap (the `bool` return is ignored). Copy fn pointer, read with
+    /// `try_with` so torn-down threads are harmless.
+    static RESERVE_HOOK_FOR_TEST: core::cell::Cell<Option<ReserveHookForTest>> =
+        const { core::cell::Cell::new(None) };
+}
+
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+fn reserve_hook_for_test() -> Option<fn(Option<usize>) -> bool> {
+    RESERVE_HOOK_FOR_TEST
+        .try_with(|cell| cell.get())
+        .unwrap_or(None)
+}
+
+/// Task #664 test API: install/uninstall the reserve hook (free function,
+/// matching this file's existing `*_for_test` hook style).
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+#[allow(dead_code)]
+pub(crate) fn set_reserve_hook_for_test(hook: Option<fn(Option<usize>) -> bool>) {
+    RESERVE_HOOK_FOR_TEST.with(|cell| cell.set(hook));
+}
+
+/// Task #664 test API: `true` only when NO thread currently holds the pool
+/// lock (`Mutex::try_lock` succeeds — it fails for any holder, on this or
+/// another thread). Reserve hooks assert this to prove the lock is dropped
+/// across the kernel-side reserve/probe/advise without hanging on a
+/// re-entrant (non-`try_lock`) acquisition. Called only from the test suite;
+/// the lib build itself never calls it.
+#[cfg(all(
+    feature = "internals",
+    feature = "bench-internals",
+    target_os = "linux"
+))]
+#[allow(dead_code)]
+pub(crate) fn pool_is_unlocked_for_test() -> bool {
+    SPANS.try_lock().is_ok()
+}
 
 #[cfg(all(feature = "internals", feature = "bench-internals"))]
 std::thread_local! {
@@ -180,6 +292,13 @@ pub(crate) fn arm_slab_zero_probe_failure_for_test(count: usize) {
 static SLAB_ADVISED_RELEASES: AtomicUsize = AtomicUsize::new(0);
 #[cfg_attr(not(feature = "internals"), allow(dead_code))]
 static SLAB_MEMSET_FALLBACK_RELEASES: AtomicUsize = AtomicUsize::new(0);
+
+/// Sticky per-process slab refusal (task #664): MONOTONE true-only — both
+/// flags are set together under the pool lock, never cleared.
+fn set_sticky_refusal_locked(pool: &mut SpanPool) {
+    pool.refused = true;
+    SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
+}
 
 /// Owning backing of one `SmallSidecar`. All-zero bytes are the documented
 /// valid initial state of every other field; this tag is the one field that
@@ -231,6 +350,109 @@ impl SmallSidecarBacking {
         (span != 0 && span <= SLAB_BYTES).then_some(span)
     }
 
+    /// Serve a span from pool state that is already in place: free list
+    /// first, then a warm carve from the live cursor. `None` means the pool
+    /// is exhausted (the cold path must run). Order matches the historical
+    /// hit ordering exactly.
+    fn serve_locked(pool: &mut SpanPool, span: usize) -> Option<(*mut u8, usize)> {
+        if !pool.free.is_null() {
+            let raw = pool.free;
+            // SAFETY: a free span is pool-owned and `span` long; its first word holds the next free
+            // span (written by `give_slab_span` after the zeroing). Clearing it restores the all-zero
+            // state the caller relies on.
+            unsafe {
+                pool.free = raw.cast::<*mut u8>().read();
+                raw.cast::<*mut u8>().write(core::ptr::null_mut());
+            }
+            return Some((raw, span));
+        }
+        if pool.left < span {
+            return None;
+        }
+        let raw = pool.cur;
+        // SAFETY: `left >= span`, so the carve stays inside the slab.
+        pool.cur = unsafe { raw.add(span) };
+        pool.left -= span;
+        Some((raw, span))
+    }
+
+    /// Cold-path candidate reservation (task #664): runs WITHOUT the pool
+    /// lock. `None` is a reserve refusal — real or injected — which is
+    /// deliberately NON-sticky: a temporary mmap failure must not disable the
+    /// pool; the caller retakes the lock to recheck, and the next miss
+    /// retries.
+    fn reserve_candidate_span(_permit: &ReservePermit) -> Option<aligned_vmem::Reservation> {
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            target_os = "linux"
+        ))]
+        if let Some(hook) = reserve_hook_for_test() {
+            // Pre-reserve call with `None`: `false` injects a deterministic
+            // reserve refusal and skips the real mmap.
+            if !hook(None) {
+                return None;
+            }
+        }
+        let slab = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES)?;
+        #[cfg(all(
+            feature = "internals",
+            feature = "bench-internals",
+            target_os = "linux"
+        ))]
+        if let Some(hook) = reserve_hook_for_test() {
+            // Post-mmap call with the aligned base; the `bool` is ignored.
+            let _ = hook(Some(slab.as_ptr().addr()));
+        }
+        Some(slab)
+    }
+
+    /// Probe + huge-page advice for one cold candidate slab (task #664):
+    /// runs WITHOUT the pool lock, on a slab exclusively owned by this
+    /// candidate until it is published or dropped. `needs_probe` is the
+    /// one-time first-slab discard postcondition check; the huge-page advice
+    /// runs for every fresh slab.
+    fn qualify_candidate_span(
+        slab: &aligned_vmem::Reservation,
+        page: usize,
+        needs_probe: bool,
+    ) -> Qualify {
+        if needs_probe {
+            // SAFETY: `slab` is a live mapping; this byte is within its first runtime page, and
+            // the reservation is exclusively owned here before it can be published or carved.
+            unsafe { slab.as_ptr().write_volatile(0xA5) };
+            let probe_advised = matches!(
+                // SAFETY: the live reservation owns the full range `[0, page)`, and no other
+                // owner can access it before `into_parts` publishes the slab.
+                unsafe { aligned_vmem::try_decommit(slab.as_ptr(), 0, page) },
+                Ok(aligned_vmem::DecommitOutcome::Advised)
+            );
+            #[cfg(all(feature = "internals", feature = "bench-internals"))]
+            if fail_slab_zero_probe_for_test() {
+                // SAFETY: the same first-page byte remains exclusively owned and mapped; this
+                // injection restores a nonzero value after the discard call for the readback.
+                unsafe { slab.as_ptr().write_volatile(0xA5) };
+            }
+            // SAFETY: the live reservation remains exclusively owned and the byte is within
+            // the first runtime page; this volatile read observes the discard postcondition.
+            let probe_zero = unsafe { slab.as_ptr().read_volatile() } == 0;
+            if !probe_advised || !probe_zero {
+                return Qualify::ProbeFailed;
+            }
+        }
+        let advised = slab.advise_huge_pages();
+        #[cfg(all(feature = "internals", feature = "bench-internals"))]
+        let advised = {
+            let refused = should_refuse_slab_advice_for_test();
+            advised && !refused
+        };
+        if advised {
+            Qualify::Qualified
+        } else {
+            Qualify::AdviceFailed
+        }
+    }
+
     /// All-zero runtime-page-rounded span from the slab pool, or `None` when the pool does not apply
     /// (threshold, geometry, or OS capability): the caller then takes a private span.
     pub(crate) fn take_slab_span(bytes: usize, vm_backed_live: usize) -> Option<(*mut u8, usize)> {
@@ -252,81 +474,139 @@ impl SmallSidecarBacking {
         if pool.span != span {
             return None;
         }
-        if !pool.free.is_null() {
-            let raw = pool.free;
-            // SAFETY: a free span is pool-owned and `span` long; its first word holds the next free
-            // span (written by `give_slab_span` after the zeroing). Clearing it restores the all-zero
-            // state the caller relies on.
-            unsafe {
-                pool.free = raw.cast::<*mut u8>().read();
-                raw.cast::<*mut u8>().write(core::ptr::null_mut());
-            }
-            return Some((raw, span));
+        // Free list first, then a warm carve; `None` = cold miss. Hit
+        // ordering unchanged by task #664.
+        if let Some(served) = Self::serve_locked(&mut pool, span) {
+            return Some(served);
         }
-        if pool.left < span {
-            if pool.refused {
-                return None;
-            }
-            let slab = aligned_vmem::reserve_aligned(SLAB_BYTES, SLAB_BYTES)?;
-            if !pool.zero_probe_complete {
-                // SAFETY: `slab` is a live mapping; this byte is within its first runtime page, and
-                // the reservation is exclusively owned here before it can be published or carved.
-                unsafe { slab.as_ptr().write_volatile(0xA5) };
-                let probe_advised = matches!(
-                    // SAFETY: the live reservation owns the full range `[0, page)`, and no other
-                    // owner can access it before `into_parts` publishes the slab.
-                    unsafe { aligned_vmem::try_decommit(slab.as_ptr(), 0, page) },
-                    Ok(aligned_vmem::DecommitOutcome::Advised)
-                );
-                #[cfg(all(feature = "internals", feature = "bench-internals"))]
-                if fail_slab_zero_probe_for_test() {
-                    // SAFETY: the same first-page byte remains exclusively owned and mapped; this
-                    // injection restores a nonzero value after the discard call for the readback.
-                    unsafe { slab.as_ptr().write_volatile(0xA5) };
-                }
-                // SAFETY: the live reservation remains exclusively owned and the byte is within
-                // the first runtime page; this volatile read observes the discard postcondition.
-                let probe_zero = unsafe { slab.as_ptr().read_volatile() } == 0;
-                if !probe_advised || !probe_zero {
-                    pool.refused = true;
-                    SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
-                    return None;
-                }
+        // ---- Cold miss (task #664): the pool is exhausted. ----
+        let needs_probe = !pool.zero_probe_complete;
+        let Some(permit) = ReservePermit::acquire_locked(&mut pool) else {
+            // Both permits are already held by concurrent candidates and the
+            // pool has nothing to serve: do not wait; the caller uses its
+            // existing private-span fallback.
+            return None;
+        };
+        // Release the lock for the kernel-side work (reserve, one-time
+        // discard probe, huge-page advice); the cold helper retakes it once
+        // to recheck refusal/cache/free/cursor even when the reserve failed.
+        // This function keeps exactly one textual `SPANS.lock()` (above); all
+        // retakes live in `cold_take`.
+        drop(pool);
+        Self::cold_take(span, page, needs_probe, &permit)
+    }
+
+    /// Cold-path reserve candidate (task #664): runs the kernel-side
+    /// reserve/probe/advise with the pool lock RELEASED (a reserve hook can
+    /// assert `pool_is_unlocked_for_test`), then retakes the lock once to
+    /// recheck refusal/cache/free/cursor — even when the reserve failed — and
+    /// publishes the candidate or drops it (the surplus slab's `munmap` runs
+    /// outside the lock: locals drop before the caller's permit). The sticky
+    /// refusal state is MONOTONE true-only: set here exactly like the
+    /// historical path, never cleared; a locked sticky refusal wins over any
+    /// in-flight eligible candidate, which is discarded.
+    fn cold_take(
+        span: usize,
+        page: usize,
+        needs_probe: bool,
+        _permit: &ReservePermit,
+    ) -> Option<(*mut u8, usize)> {
+        let slab = Self::reserve_candidate_span(_permit);
+        let qualified = slab
+            .as_ref()
+            .map(|candidate| Self::qualify_candidate_span(candidate, page, needs_probe));
+        let mut pool = SPANS.lock().unwrap_or_else(|e| e.into_inner());
+        // Retake recheck #1 — locked sticky refusal wins (monotone, never
+        // cleared, and the atomic flag is only ever stored together with
+        // `pool.refused` under this lock, so the locked flag alone is
+        // authoritative): discard even an eligible in-flight candidate. The
+        // guard is released BEFORE the candidate slab drops, so its `munmap`
+        // runs outside the lock while the permit is still held.
+        if pool.refused {
+            drop(pool);
+            drop(slab);
+            return None;
+        }
+        // `pool.span` was already fixed to `span` under the first lock and
+        // never resets; only a geometry mismatch can refuse here.
+        if pool.span != span {
+            drop(pool);
+            drop(slab);
+            return None;
+        }
+        // Retake recheck #2 — another candidate may have published capacity
+        // (or a span was freed) while the lock was released: reuse it rather
+        // than publishing surplus, even when our own reserve failed.
+        if let Some(served) = Self::serve_locked(&mut pool, span) {
+            drop(pool);
+            drop(slab); // surplus candidate slab: munmap outside the lock, permit still held
+            return Some(served);
+        }
+        let Some(slab) = slab else {
+            // Reserve failure (real or injected) is deliberately NON-sticky:
+            // a temporary mmap refusal must not disable the pool. Another
+            // candidate may still publish later; the next miss retries the
+            // cold path.
+            return None;
+        };
+        match qualified {
+            Some(Qualify::Qualified) => {
+                // Publish the qualified candidate: pool state under the
+                // retaken lock, permit still held. The aligned base is
+                // computed and checked BEFORE the reservation is moved into
+                // the process-lifetime pool.
+                let raw = slab.as_ptr();
+                debug_assert!(raw.addr().is_multiple_of(SLAB_BYTES));
+                // Process-lifetime slab: the reservation is deliberately never released.
+                let _ = slab.into_parts();
+                pool.cur = raw;
+                pool.left = SLAB_BYTES;
                 pool.zero_probe_complete = true;
+                #[cfg(all(
+                    feature = "internals",
+                    feature = "bench-internals",
+                    target_os = "linux"
+                ))]
+                {
+                    pool.reserves += 1;
+                }
+                // SAFETY: `left >= span`, so the carve stays inside the slab.
+                pool.cur = unsafe { raw.add(span) };
+                pool.left -= span;
+                Some((raw, span))
             }
-            let advised = slab.advise_huge_pages();
-            #[cfg(all(feature = "internals", feature = "bench-internals"))]
-            let advised = {
-                let refused = should_refuse_slab_advice_for_test();
-                advised && !refused
-            };
-            if !advised {
-                // No real huge-page advice (other target, backend without real pages, no THP in the
-                // kernel): the pool is off for the process and the slab is dropped here.
-                pool.refused = true;
-                SLAB_ADVICE_REFUSED.store(true, Ordering::Relaxed);
-                return None;
+            Some(Qualify::AdviceFailed) => {
+                // A genuinely needed huge-page advice failure stays sticky
+                // exactly like the historical path — even if another
+                // candidate qualified earlier: advice capability is
+                // process-wide, not per-slab surplus.
+                set_sticky_refusal_locked(&mut pool);
+                None
             }
-            // The aligned base that was advised, not `into_parts().0` (the raw mapping).
-            pool.cur = slab.as_ptr();
-            debug_assert!(pool.cur.addr().is_multiple_of(SLAB_BYTES));
-            // Process-lifetime slab: the reservation is deliberately never released.
-            let _ = slab.into_parts();
-            pool.left = SLAB_BYTES;
-            #[cfg(all(
-                feature = "internals",
-                feature = "bench-internals",
-                target_os = "linux"
-            ))]
-            {
-                pool.reserves += 1;
+            Some(Qualify::ProbeFailed) => {
+                if pool.zero_probe_complete {
+                    // Stale SURPLUS first-probe failure: another candidate
+                    // has already qualified the pool (proving the discard
+                    // postcondition works for this process) and the space it
+                    // published is gone. Poisoning the pool would disable a
+                    // proven-working pool based on surplus failure; decide
+                    // defensively: drop this candidate, keep the pool
+                    // enabled, and let the caller's private-span fallback
+                    // serve; a later miss re-runs the cold path and decides
+                    // again on fresh evidence.
+                    None
+                } else {
+                    // No capacity, no qualified pool, and this candidate
+                    // failed the first-slab discard postcondition: the
+                    // sticky per-process refusal, as before.
+                    set_sticky_refusal_locked(&mut pool);
+                    None
+                }
             }
+            // `qualified` is `None` only when the reserve failed, which
+            // returned above.
+            None => unreachable!("reserve failure already returned above"),
         }
-        let raw = pool.cur;
-        // SAFETY: `left >= span`, so the carve stays inside the slab.
-        pool.cur = unsafe { raw.add(span) };
-        pool.left -= span;
-        Some((raw, span))
     }
 
     /// Return a span taken by `take_slab_span`: its pages go back to the OS (zero-fill on the next

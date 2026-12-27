@@ -69,19 +69,19 @@ struct Allow {
 const ALLOWLIST: &[Allow] = &[
     Allow {
         file: "crates/core/sefer-segment/src/segment/segment_route/route_state/small_sidecar_backing.rs",
-        func: "take_slab_span",
+        func: "reserve_candidate_span",
         requires_failed_counter: false,
-        note: "take_slab_span is NOT a segment reservation (the huge-page-eligible slab that the \
-               SmallSidecar spans of a dense heap are carved from, task #252) — \
+        note: "reserve_candidate_span is NOT a segment reservation (the huge-page-eligible slab \
+               that the SmallSidecar spans of a dense heap are carved from, task #252) — \
                SEGMENTS_RESERVE_FAILED_TOTAL's own doc restricts it to \"a segment-reservation \
                path\"; a refusal returns None and the caller takes a private span, then the \
                System fallback",
     },
     Allow {
         file: "crates/core/sefer-segment/src/support/facade/leaf_slab.rs",
-        func: "refill",
+        func: "reserve_candidate",
         requires_failed_counter: false,
-        note: "leaf_slab's Pool::refill is NOT a segment reservation (the huge-page-eligible slab of the \
+        note: "leaf_slab's Pool::reserve_candidate is NOT a segment reservation (the huge-page-eligible slab of the \
                sidecar class-code leaf chunks) — SEGMENTS_RESERVE_FAILED_TOTAL's own doc \
                restricts it to \"a segment-reservation path\"; a refusal surfaces as a null \
                chunk, i.e. the same spill-OOM as a System refusal",
