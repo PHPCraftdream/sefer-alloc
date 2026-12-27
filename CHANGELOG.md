@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### Opt-in huge page for the first small segment of a heap, task #693 (2026-12-27)
 
-- [api] `LargeCacheConfig::primordial_huge_page(true)` advises the primordial segment `MADV_HUGEPAGE` on Linux, off by default. A fresh heap slot serves a short-lived thread from that segment, which was never advised: one attribution run counted 427 minor faults against 1 for mimalloc (`docs/perf/P693_SHORT_THREAD_RESULTS.md`). Cost: under 4 MiB of extra resident memory per fresh slot. No speedup is measured yet.
+- [api] `LargeCacheConfig::primordial_huge_page(true)` advises the primordial segment `MADV_HUGEPAGE` on Linux, off by default. A fresh heap slot serves a short-lived thread from that segment, which was never advised: one attribution run counted 427 minor faults against 1 for mimalloc (`docs/perf/P693_SHORT_THREAD_RESULTS.md`). Cost: under 4 MiB of extra resident memory per fresh slot. Measured for one short thread (`docs/perf/P693B_RESULTS.md`): 0.27-0.59 of the time of `production`, 2.3 MiB more resident; no claim against mimalloc.
 
 - [api] `SeferAlloc::primordial_thp_published()` (with the `AllocCore` twin) reads back the process-wide first-wins primordial-THP flag, so a measurement harness can prove the opt-in resolved as labelled. An attempt oracle: it says nothing about kernel acceptance. A plain atomic load.
 

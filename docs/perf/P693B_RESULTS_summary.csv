@@ -1,0 +1,31 @@
+system,host,cpu,axis,numerator,denominator,value,flagged
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,wall,production,mi,1.329056,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,wall,production-thp,mi,0.788797,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,wall,production-thp,production,0.593501,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,thread,production,mi,1.574660,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,thread,production-thp,mi,0.043166,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,thread,production-thp,production,0.027413,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,rss_end_kib,production-thp,production,2300,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,rss_end_kib,production,mi,-4216,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,rss_peak_kib,production-thp,production,2300,no
+Linux,Linux-1,Intel(R) Xeon(R) 6975P-C,rss_peak_kib,production,mi,-4216,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,wall,production,mi,0.693057,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,wall,production-thp,mi,0.257187,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,wall,production-thp,production,0.371091,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,thread,production,mi,2.381520,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,thread,production-thp,mi,0.075711,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,thread,production-thp,production,0.031791,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,rss_end_kib,production-thp,production,2292,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,rss_end_kib,production,mi,-4188,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,rss_peak_kib,production-thp,production,2292,no
+Linux,Linux-2,AMD EPYC 9V45 96-Core Processor,rss_peak_kib,production,mi,-4188,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,wall,production,mi,0.894100,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,wall,production-thp,mi,0.243422,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,wall,production-thp,production,0.272253,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,thread,production,mi,4.719064,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,thread,production-thp,mi,0.081985,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,thread,production-thp,production,0.017373,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,rss_end_kib,production-thp,production,2292,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,rss_end_kib,production,mi,-4200,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,rss_peak_kib,production-thp,production,2292,no
+Linux,Linux-3,AMD EPYC 9V74 80-Core Processor,rss_peak_kib,production,mi,-4200,no
