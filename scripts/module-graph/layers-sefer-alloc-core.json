@@ -16,7 +16,8 @@
       "name": "config",
       "crates": [],
       "modules": [
-        "alloc_core.config"
+        "alloc_core.config",
+        "peak_share"
       ]
     },
     {

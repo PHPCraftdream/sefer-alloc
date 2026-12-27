@@ -551,7 +551,10 @@ impl AllocCore {
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             adaptive_pool_target: 1,
             #[cfg(feature = "peak-retention")]
-            pool_grant: 0,
+            pool_grant: crate::peak_share::PeakShare::<
+                u16,
+                { crate::alloc_core::os::SEGMENT },
+            >::ZERO,
             #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
             last_pool_decay_tick: 0,
             #[cfg(all(feature = "alloc-decommit", not(feature = "small-pool-adaptive")))]

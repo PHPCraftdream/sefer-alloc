@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### peak-retention: one shared recent-peak share type, task #662 (2026-12-27)
+
+- [refactor] The recent-peak share rule, written three times (small pool, Large cache, regions), now lives in one shared type over the process `PeakRetentionBudget` ledger; the behavior is unchanged.
+- [test] `tests/peak_retention.rs`: the pool and the Large cache competing for one ledger. A foreign reservation leaves the budget 64 MiB below its limit: the pool charges exactly the remaining two steps, a larger share is denied to it and to the Large cache of another heap, and each release returns exactly what was charged — one step for the Large heap, eight spans of the 4 MiB layout, the ninth refused.
+
 ### `large-region` under address-space limits, task #657 (2026-12-26)
 
 - [test] `tests/large_region_address_limit.rs`: a refused region mapping falls back to per-block mappings, and a 64 MiB region is served under the same limit. The documentation of `region_bytes` says so and names the `mlockall` case. Demand-sized mappings were tried and not adopted.

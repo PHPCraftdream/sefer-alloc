@@ -54,6 +54,9 @@ const _: () = assert!(
     "build all sefer crates with the same `debug-assertions`"
 );
 
+#[cfg(feature = "peak-retention")]
+mod peak_share;
+
 #[cfg(feature = "alloc-core")]
 #[doc(hidden)]
 pub mod alloc_core;

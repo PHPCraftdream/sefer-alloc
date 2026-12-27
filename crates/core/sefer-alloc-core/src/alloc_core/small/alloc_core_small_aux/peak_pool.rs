@@ -3,16 +3,12 @@
 
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(feature = "peak-retention")]
-use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
-#[cfg(feature = "peak-retention")]
 use crate::alloc_core::os::SEGMENT;
 #[cfg(feature = "peak-retention")]
 use crate::alloc_core::segment_table::MAX_SEGMENTS;
 #[cfg(feature = "peak-retention")]
 use crate::alloc_core::small::alloc_core_small_pool::small_pool_clock_nanos;
-/// Segments of one budget step, and of the most one decay step returns.
-#[cfg(feature = "peak-retention")]
-const SHARE_STEP: u16 = (PeakRetentionBudget::STEP / SEGMENT) as u16;
+/// Segments of the most one decay step returns.
 #[cfg(feature = "peak-retention")]
 const RETURN_SEGMENTS: u32 = ((128 << 20) / SEGMENT) as u32;
 /// Segments one call returns (P669); the step takes `RETURN_SLICES` calls.
@@ -75,7 +71,7 @@ impl AllocCore {
     #[inline]
     pub(in crate::alloc_core) fn holds_peak_pool(&self) -> bool {
         #[cfg(feature = "peak-retention")]
-        return self.pool_grant != 0;
+        return !self.pool_grant.is_empty();
         #[cfg(not(feature = "peak-retention"))]
         false
     }
@@ -92,21 +88,18 @@ impl AllocCore {
         }
         let target = u32::from(self.adaptive_pool_target.min(self.adaptive_pool_limit()));
         if self.pooled_count < target
-            && self.pooled_count >= ceiling + u32::from(self.pool_grant)
-            && PeakRetentionBudget::try_take(
-                PeakRetentionBudget::STEP,
-                self.decay_config.peak_retention_bytes(),
-            )
+            && self.pooled_count >= ceiling + u32::from(self.pool_grant.segments())
         {
-            self.pool_grant += SHARE_STEP;
+            self.pool_grant
+                .grow_step(self.decay_config.peak_retention_bytes());
         }
-        target.min(ceiling + u32::from(self.pool_grant))
+        target.min(ceiling + u32::from(self.pool_grant.segments()))
     }
 
     /// One decay step above the ceiling, its first slice. `true` if it
     /// released any segment.
     pub(in crate::alloc_core) fn return_peak_pool_step(&mut self) -> bool {
-        self.pool_grant != 0 && self.return_peak_pool_slice(RETURN_SLICES - 1)
+        !self.pool_grant.is_empty() && self.return_peak_pool_slice(RETURN_SLICES - 1)
     }
 
     /// The next slice of a started step. The timer field holds the number of
@@ -142,17 +135,12 @@ impl AllocCore {
     fn trim_peak_pool_share(&mut self) {
         let ceiling = u32::from(self.adaptive_pool_ceiling);
         let above = self.pooled_count.saturating_sub(ceiling) as u16;
-        let keep = above.next_multiple_of(SHARE_STEP);
-        if self.pool_grant > keep {
-            PeakRetentionBudget::give_back(usize::from(self.pool_grant - keep) * SEGMENT);
-            self.pool_grant = keep;
-        }
+        self.pool_grant.trim(above);
     }
 
     /// Return the whole pool share. Callers release the pool first.
     pub(in crate::alloc_core) fn return_peak_pool_share(&mut self) {
-        PeakRetentionBudget::give_back(usize::from(self.pool_grant) * SEGMENT);
-        self.pool_grant = 0;
+        self.pool_grant.release_all();
     }
 }
 
@@ -170,7 +158,7 @@ impl AllocCore {
         (
             self.peak_retention_on(),
             usize::from(self.adaptive_pool_limit()),
-            usize::from(self.pool_grant) * SEGMENT,
+            self.pool_grant.bytes(),
             self.peak_large_share(),
             self.large_cache_used_bytes - self.large_cache_policed_bytes(),
             self.decay_config.peak_retention_bytes(),

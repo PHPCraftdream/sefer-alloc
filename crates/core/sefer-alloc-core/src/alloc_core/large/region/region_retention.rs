@@ -3,7 +3,6 @@
 
 use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
-use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
 
 /// Region calls between two clock reads.
@@ -119,23 +118,30 @@ impl AllocCore {
             return;
         };
         let idle = set.idle_bytes();
-        let held = if closed { 0 } else { set.peak.min(set.grant) };
+        let held = if closed {
+            0
+        } else {
+            set.peak.min(set.grant.bytes())
+        };
         if set.idle_pages <= set.purge_floor || idle <= base + held {
             return;
         }
         if self.region.config.get().uses_share() && !closed {
             let want = (idle - base).min(set.peak);
-            if want > set.grant {
-                let add = (want - set.grant).next_multiple_of(PeakRetentionBudget::STEP);
-                if PeakRetentionBudget::try_take(add, self.decay_config.peak_retention_bytes()) {
-                    set.grant += add;
-                } else {
-                    set.share_refused += 1;
-                    set.share_blocked = self.region.config.get().mode() == LargeRegionMode::Auto;
-                }
+            if !set
+                .grant
+                .grow_unchecked(want, self.decay_config.peak_retention_bytes())
+            {
+                set.share_refused += 1;
+                set.share_blocked = self.region.config.get().mode() == LargeRegionMode::Auto;
             }
         }
-        let limit = base + if closed { 0 } else { set.peak.min(set.grant) };
+        let limit = base
+            + if closed {
+                0
+            } else {
+                set.peak.min(set.grant.bytes())
+            };
         if idle <= limit {
             return;
         }
@@ -209,14 +215,8 @@ impl AllocCore {
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
-        let keep = set
-            .idle_bytes()
-            .saturating_sub(base)
-            .next_multiple_of(PeakRetentionBudget::STEP);
-        if set.grant > keep {
-            PeakRetentionBudget::give_back(set.grant - keep);
-            set.grant = keep;
-        }
+        let keep_floor = set.idle_bytes().saturating_sub(base);
+        set.grant.trim(keep_floor);
     }
 
     /// One slice of [`region_trim`](Self::region_trim); `true` once all is done.
@@ -301,7 +301,7 @@ impl AllocCore {
         }
         set.used = 0;
         set.mapped = 0;
-        let share = core::mem::take(&mut set.grant);
+        let share = set.grant.take();
         // The set holds its own token: move it out, then unmap the set.
         let token = set.token.take();
         self.region.set = core::ptr::null_mut();
@@ -316,7 +316,7 @@ impl AllocCore {
         // SAFETY: non-null is this core's live sidecar; only read here.
         match unsafe { self.region.set.as_ref() } {
             Some(set) if set.purge_before != 0 => self.region_purge_slice(),
-            Some(set) if set.grant != 0 => self.region_decay_step(),
+            Some(set) if !set.grant.is_empty() => self.region_decay_step(),
             _ => {}
         }
     }
@@ -338,7 +338,7 @@ impl AllocCore {
             runs_freed: set.map_or(0, |s| s.runs_freed),
             live_bytes: set.map_or(0, |s| s.live_bytes),
             idle_bytes: set.map_or(0, LargeRegionSet::idle_bytes),
-            share_bytes: set.map_or(0, |s| s.grant),
+            share_bytes: set.map_or(0, |s| s.grant.bytes()),
             purged_bytes: set.map_or(0, |s| s.purged_bytes),
             purge_refused: set.map_or(0, |s| s.purge_refused),
             map_refused: set.map_or(0, |s| s.map_refused),

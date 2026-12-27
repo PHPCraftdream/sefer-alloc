@@ -699,7 +699,8 @@ pub struct AllocCore {
     /// `peak-retention`: pooled segments above the ceiling that this heap has
     /// charged to the process budget.
     #[cfg(feature = "peak-retention")]
-    pub(in crate::alloc_core) pool_grant: u16,
+    pub(in crate::alloc_core) pool_grant:
+        crate::peak_share::PeakShare<u16, { crate::alloc_core::os::SEGMENT }>,
 
     /// Current adaptive target, also retaining the observed peak; bounded by table capacity.
     #[cfg(all(feature = "alloc-decommit", feature = "small-pool-adaptive"))]
