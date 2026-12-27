@@ -721,7 +721,7 @@ def load_rows(d, scenarios, seeds=None):
     return rows
 
 
-def reduce_rows(rows, scenarios, seeds=None):
+def reduce_rows(rows, scenarios, seeds=None, *, job_control=False):
     """Per scenario: paired ratios with a 95 % t interval, the anchor, per-arm
     medians, slow launches and the memory rule head against base.
 
@@ -731,8 +731,11 @@ def reduce_rows(rows, scenarios, seeds=None):
     geometric mean of the within-round cell ratios of each round (one value
     per round), not over the individual cells. Each seed also gets its own
     interval over its ROUNDS cell ratios, and its own control gate: the
-    base_again/base point within SEED_CONTROL_WINDOW, inclusive; with seeds,
-    `anchor_ok` holds only when every seed's gate passes."""
+    base_again/base point within SEED_CONTROL_WINDOW, inclusive. By default
+    with seeds, `anchor_ok` holds only when every seed's gate passes; with
+    `job_control` (task #694, the seeded-control amendment) the job-level
+    base_again/base point in SEED_CONTROL_WINDOW decides instead, like the
+    no-seed gate."""
     out = {}
     for s in scenarios:
         mine = {a: [r for r in rows if r['scenario'] == s and r['arm'] == a]
@@ -767,7 +770,10 @@ def reduce_rows(rows, scenarios, seeds=None):
             seed_ok = {k: SEED_CONTROL_WINDOW[0] <= v['base_again/base'][0]
                        <= SEED_CONTROL_WINDOW[1]
                        for k, v in per_seed.items()}
-            anchor_ok = all(seed_ok.values())
+            anchor_ok = (SEED_CONTROL_WINDOW[0]
+                         <= ratio['base_again/base'][0]
+                         <= SEED_CONTROL_WINDOW[1]) if job_control \
+                else all(seed_ok.values())
         else:
             seed_ok, anchor_ok = None, \
                 T.CONTROL_WINDOW[0] <= ratio['base_again/base'][0] \
@@ -827,7 +833,7 @@ def check_oracle_rows(d, spec, rows):
                        % (r['build'], r['scenario'], r['arm'], oracle_seed))
 
 
-def load_job(d):
+def load_job(d, *, job_control=False):
     d = pathlib.Path(d)
     for name in JOB_FILES:
         if not (d / name).is_file():
@@ -846,7 +852,8 @@ def load_job(d):
     rows = load_rows(d, spec['scenarios'], seeds)
     if is_exchange(spec['scenarios']):
         check_oracle_rows(d, spec, rows)
-    return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios'], seeds),
+    return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios'], seeds,
+                                                job_control=job_control),
             'work': {s: {seed: next(((r['ops'], r['checksum'])
                                      for r in rows if r['scenario'] == s
                                      and r.get('seed', 1) == seed), None)

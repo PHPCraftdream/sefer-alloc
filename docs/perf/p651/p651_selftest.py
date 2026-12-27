@@ -717,6 +717,80 @@ def exchange_workflow():
          'diag build stays g1_wild_judge')
 
 
+def seeded_control(td):
+    """Task #694 (docs/perf/T694_SEEDED_CONTROL_AMENDMENT.md): with
+    `seeded_control: 'job-geomean'` the control is the job base_again/base
+    geometric mean over all seeds and rounds in the same window — the
+    per-seed points are printed and decide nothing — and one top-up run with
+    the same inputs is counted when a preregistered CPU class had fewer than
+    three completed jobs in the first run."""
+    S = _load('p651_st_series',
+              HERE.parents[2] / 'tests' / 'p651_series.py')
+    pre = {'seeds': [1, 2], 'cpu_classes': ['Test CPU'],
+           'seeded_control': 'job-geomean'}
+    # a seed-2 anchor of 1.02 fails that seed's point but sqrt(1.02 * 1) is
+    # inside the window, so the amended job-level control holds and the
+    # target gain 0.9 is judged: GO
+    res = S.spackage(B, R, td, 'seeded_go',
+                   [dict(host=h, anchor={2: 1.02}) for h in (1, 2, 3)],
+                   prereg=dict(pre))
+    w, pkg = S.word(R, B, res)
+    j = pkg['jobs'][0]['direct']['wild']
+    need(w == 'GO' and not pkg['voids'] and j['anchor_ok']
+         and not j['seed_anchor_ok']['2'] and j['seed_anchor_ok']['1'],
+         'seeded GO: job geomean decides, seed points do not')
+    text = R.render(B, pkg)
+    need('Amended control (task #694)' in text
+         and 'top-up: refused' in text, 'render: refused top-up')
+    # a seed-2 anchor of 1.10 leaves the job geomean above the window, the
+    # scenario loses its anchor and the verdict is UNDECIDED
+    res = S.spackage(B, R, td, 'seeded_und',
+                   [dict(host=h, anchor={2: 1.10}) for h in (1, 2, 3)],
+                   prereg=dict(pre))
+    w, pkg = S.word(R, B, res)
+    j = pkg['jobs'][0]['direct']['wild']
+    need(w == 'UNDECIDED' and not j['anchor_ok']
+         and not j['seed_anchor_ok']['2'],
+         'seeded UNDECIDED: job geomean outside the window')
+    need('top-up: refused' in R.render(B, pkg), 'render: refused top-up 2')
+    # two jobs in the first run leave the single preregistered class short of
+    # three, so a second run with the same note is counted and judged with
+    # the first: GO over three jobs
+    res = S.spackage(B, R, td, 'seeded_topup',
+                   [dict(run=1, host=1), dict(run=1, host=2),
+                    dict(run=2, host=1)], prereg=dict(pre))
+    w, pkg = S.word(R, B, res)
+    need(w == 'GO' and not pkg['voids'] and pkg['runs'] == [1, 2]
+         and len(pkg['jobs']) == 3, 'top-up run counted')
+    need(pkg['top_up'] and pkg['top_up']['eligible']
+         and pkg['top_up']['first'] == 1 and pkg['top_up']['second'] == 2,
+         'top-up decision recorded')
+    text = R.render(B, pkg)
+    need('Counted runs: 1, 2.' in text and 'top-up: counted (run 2)' in text,
+         'render: counted top-up')
+    # an existing second run is refused, and changes nothing, when the first
+    # run already has three jobs - also when those three fail the control,
+    # so timing can never buy a second run
+    for name, anchor, want in (('refused_go', 1.0, 'GO'),
+                               ('refused_und', 1.10, 'UNDECIDED')):
+        first = [dict(run=1, host=h, anchor={2: anchor}) for h in (1, 2, 3)]
+        res = S.spackage(B, R, td, 'seeded_' + name,
+                         first + [dict(run=2, host=1)], prereg=dict(pre))
+        w, pkg = S.word(R, B, res)
+        need(w == want and pkg['runs'] == [1] and len(pkg['jobs']) == 3
+             and not pkg['top_up']['eligible'], name + ': second run ignored')
+        need('top-up refused: every preregistered' in R.render(B, pkg),
+             name + ': refusal printed')
+    # and two jobs that fail the control still get the top-up: count alone
+    res = S.spackage(B, R, td, 'seeded_topup_bad',
+                     [dict(run=1, host=1, anchor={2: 1.10}),
+                      dict(run=1, host=2, anchor={2: 1.10}),
+                      dict(run=2, host=1)], prereg=dict(pre))
+    w, pkg = S.word(R, B, res)
+    need(w == 'UNDECIDED' and pkg['runs'] == [1, 2] and len(pkg['jobs']) == 3
+         and pkg['top_up']['eligible'], 'top-up granted by the count alone')
+
+
 def run():
     with tempfile.TemporaryDirectory() as name:
         td = pathlib.Path(name)
@@ -732,5 +806,6 @@ def run():
         S = _load('p651_st_series',
                   HERE.parents[2] / 'tests' / 'p651_series.py')
         S.run({'B': B, 'R': R, 'need': need, 'refused': refused, 'td': td})
+        seeded_control(td)
     print('p651 selftest: PASS (%d checks)' % CHECKS[0])
     return 0

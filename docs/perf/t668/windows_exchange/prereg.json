@@ -12,6 +12,7 @@
  "target_bound": 1.03,
  "memory": "reported",
  "max_runs": 1,
+ "seeded_control": "job-geomean",
  "seeds": [
   1,
   3,

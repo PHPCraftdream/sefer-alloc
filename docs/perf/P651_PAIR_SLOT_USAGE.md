@@ -30,6 +30,15 @@ evidence, void rules (the ones below).
  "target": ["wild"]}
 ```
 
+For a seeded prereg add `seeds`, `cpu_classes` and, for the amended control
+gate of task #694, `seeded_control: job-geomean`:
+
+```json
+{"note": "p648 outlined cold path, linux", "os": "linux", "kind": "runtime",
+ "target": ["wild"], "seeds": [1, 3, 5, 7, 9, 11, 13, 15], "cpu_classes": ["..."],
+ "seeded_control": "job-geomean"}
+```
+
 | key | meaning | default |
 |---|---|---|
 | `note` | the dispatch note; all runs of the decision use exactly it | required |
@@ -40,9 +49,36 @@ evidence, void rules (the ones below).
 | `target_bound` | upper bound the target must reach; required for `opt-in` | 1.00 |
 | `others_bound` | limit for every other scenario (`runtime`) | 1.015 |
 | `memory` | `guard`: a memory breach is NO-GO; `reported`: listed only | `guard` |
-| `max_runs` | counted dispatches, in order of run id | 2 (legacy); 1 (seeded) |
+| `max_runs` | counted dispatches, in order of run id; a run beyond the limit is refused. LEGACY: default 2 counted runs of the same note. SEEDED (`seeds` set): exactly 1 counted run. Only with `seeded_control: job-geomean` one top-up run with the same note and inputs is counted, when a preregistered CPU class has fewer than 3 valid first-run jobs; the job count per class alone decides it, and the two runs are judged together, once. Otherwise a second run is refused | 2 (legacy); 1 (seeded) |
+| `seeded_control` | seeded preregs only (optional): `job-geomean` selects the amended control gate of task #694 — instead of requiring every seed's base-again/base in [0.985, 1.015], the job's base-again/base geometric mean over all seeds and rounds must be in [0.985, 1.015]; per-seed values are still printed and decide nothing | per-seed gates (every seed must pass) |
 | `seeds` | workload seeds 1..999999, distinct ascending, count divides 8, no two colliding under the judge fold `seed bitwise-or 1` (`Rng(seed \| 1)`, `examples/g1_wild_judge/enabled.rs:277` — e.g. 2 and 3 are the SAME workload and are refused together; noncolliding evens are allowed); with `cpu_classes`, switches to the seeded series rules below; a prereg that omits `seeds` is a LEGACY prereg (the workflow dispatch default is the odd set, but a legacy prereg stays legacy) | none for the prereg (dispatch default 1,3,5,7,9,11,13,15) |
 | `cpu_classes` | exact CPU-class strings judged (normalized `cpu_model`, case preserved); required together with `seeds`, nonempty, distinct | none (legacy) |
+
+The digest prints, for every seeded prereg, the outcome of each run: **counted**
+(the jobs it judges), **refused** (jobs void under the rules above, including a
+top-up run refused because no preregistered class had fewer than 3 valid
+first-run jobs), and **eligible** (the set combined into the verdict; the two
+eligible runs of a granted top-up are combined exactly once). For
+`seeded_control: job-geomean` it also prints the top-up decision. That decision
+uses the number of valid jobs per class and nothing else: no time, control
+value, memory figure or verdict.
+
+### Seeded vs legacy void rules at a glance
+
+- **Seeded:** one run; a job whose seeds differ from the preregistered
+  ones is void, and jobs of seeds other than the first valid job's are void.
+  Second runs are void unless the `max_runs` top-up exception applies (too few
+  valid first-run jobs in a preregistered class, by count alone). Per-scenario
+  anchor exclusion is by the seeded control gate (per-seed, or job geomean with
+  `seeded_control: job-geomean`), not the legacy 0.94..1.06 window.
+- **Legacy:** up to `max_runs` (default 2) counted runs of the same note; jobs
+  beyond `max_runs` are void. Per scenario, a job whose base-again/base point
+  is outside 0.94..1.06 is left out of that scenario only.
+- Shared by both: re-run attempt; note starting `trial`; another note; other
+  system than preregistered; refs, commits, features, scenarios, lock files or
+  compiler differing from the first valid job; arms doing different work; a
+  missing file; two equal link orders; a job that did not finish (uploads
+  partial files and is void). Every counted run without job data is listed.
 
 Two prereg shapes exist (task #659):
 
@@ -70,7 +106,12 @@ differs.
   seed also gets its own interval and its own control gate:
   base_again/base point in [0.985, 1.015] inclusive. With seeds, a
   scenario's anchor holds only when every seed's gate passes (tighter than
-  the legacy job window 0.94..1.06).
+  the legacy job window 0.94..1.06) — unless the prereg sets
+  `seeded_control: job-geomean` (task #694 amendment): then the scenario's
+  control holds when the job's base-again/base geometric mean over all seeds
+  and rounds is in [0.985, 1.015]; per-seed values are printed and decide
+  nothing. Targets, bounds, classes, memory rule and verdict words do not
+  change under this amendment.
 - Verdict per preregistered `cpu_classes` entry, exactly like the legacy
   rule but with memory only reported there: NO-GO on a point above the
   bound, UNDECIDED below 3 anchor-valid jobs or a CI above the bound, else
@@ -112,6 +153,8 @@ Memory breach (P608): median peak of head over base above 1.10 **and** by more
 than 64 MiB, in any valid job. Peak is RSS on Linux, working set on Windows.
 
 ## Void rules (applied by the digest, never by looking at times)
+
+Legacy (see above for how the seeded rules differ):
 
 Re-run attempt; note starting `trial`; another note; run beyond `max_runs`;
 other system than preregistered; refs, commits, features, scenarios, lock files
