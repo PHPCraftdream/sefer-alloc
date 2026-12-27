@@ -12,6 +12,31 @@
 //! is `workers * per-worker blocks`; `work_ns` is the summed timed small
 //! alloc/free time, `wall_ns` the whole spawn-through-join time across waves.
 //!
+//! Opt-in Linux-only diagnostic mode `p693 <stream> [native]` (#693,
+//! callgrind): one scoped OS worker runs the exact `short` workload (1024
+//! blocks) through `#[inline(never)]` `p693_*` phase wrappers, no clocks; one
+//! headerless CSV line `p693,<arm>,<stream>,1,1024,<claims>`.
+//!
+//! `p693 0` (no `native`) is the PURE Callgrind pass: no extra counters and
+//! no snapshots run in a clean build. `p693 0 native` is the SEPARATE native
+//! strace pass: per-phase fault snapshots via `getrusage(RUSAGE_THREAD)`
+//! (existing OS counters, no new allocator counters) wrap the phases in the
+//! WORKER ONLY — allocation/cleanup after the worker returns is not measured.
+//! Under `native`, after the header line, four rows
+//! `faults,<phase>,<minor>,<major>` in phase order
+//! `vec,alloc,free,drop` (deltas between before/after samples of the
+//! corresponding phase). On a diagnostic Sefer build (`internals`
+//! `bench-internals`; not on mi or clean arms) one further row
+//! `paths,<primordial_blocks>,<primordial_bank_hits>,<refills>,<large_keep_passes>,<large_slot_inspections>`:
+//! per-block primordial kind membership plus bank-slot probe hits (bank
+//! membership / probe hit — NOT fast-lane completion) sampled after the
+//! alloc fault sample and BEFORE the free fault baseline (blocks still held);
+//! the slow-path counters (bump REFILL EVENTS — not all tier-1 misses — and
+//! the heap's `ingress_keep` passes, and Large slot inspections of the
+//! bounded drain before a refill) bracket only the alloc+free window, the
+//! last read taken as late as possible inside the worker. Snapshot reads are
+//! pure observers: no allocation, no heap binding, no writes.
+//!
 //! Five process arms, one binary built five ways: `production`,
 //! `production-fast`, `mi` (`RUSTFLAGS="--cfg rp2_mimalloc"`),
 //! `diag-production` and `diag-production-fast` (add
@@ -84,6 +109,10 @@ mod p664;
 ))]
 #[path = "p669_churn/pools.rs"]
 mod pools;
+
+#[cfg(target_os = "linux")]
+#[path = "p669_churn/native.rs"]
+mod native;
 
 const LIVE_SHORT: usize = 1024;
 const LIVE_OWNER: usize = 16384;
@@ -241,9 +270,127 @@ fn worker(cell: &str, stream: usize) -> (u64, u64) {
     (work, keeps)
 }
 
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_worker_vec() -> Vec<Block> {
+    Vec::with_capacity(LIVE_SHORT)
+}
+
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_take_block(stream: usize, i: usize) -> Block {
+    take(size(i, stream))
+}
+
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_give_block(b: Block) {
+    give(b)
+}
+
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_drop_vec(v: Vec<Block>) {
+    drop(v)
+}
+
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_alloc_all(stream: usize, v: &mut Vec<Block>) {
+    for i in 0..LIVE_SHORT {
+        v.push(p693_take_block(stream, i));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[inline(never)]
+fn p693_free_all(v: &mut Vec<Block>) {
+    for b in v.drain(..) {
+        p693_give_block(b);
+    }
+}
+
+/// One native phase delta: take the post snapshot and diff it against the
+/// caller's pre snapshot; `(0, 0)` when native is off (never printed then).
+#[cfg(target_os = "linux")]
+fn p693_phase_faults(pre: Option<native::FaultSnap>) -> (u64, u64) {
+    match pre {
+        Some(pre) => {
+            let post = native::snapshot();
+            pre.delta(post)
+        }
+        None => (0, 0),
+    }
+}
+
+/// The native-pass worker: runs the exact `short` phases with per-phase
+/// fault snapshots INSIDE the worker thread (`getrusage(RUSAGE_THREAD)`, an
+/// existing OS counter — no new allocator counter), so allocation/cleanup
+/// after the worker returns is NOT measured. Returns the four
+/// `(minor, major)` deltas in phase order `vec,alloc,free,drop`, plus — on a
+/// diagnostic Sefer build only — the primordial-path tuple
+/// `(primordial_blocks, primordial_bank_hits, refill_events,
+/// ingress_keep_passes)`: block membership/probe hits sampled while the
+/// blocks are still held (after the alloc fault sample, before the free
+/// fault baseline); the slow-path counters bracket only the alloc+free
+/// window, the last read taken as late as possible inside the worker. The
+/// refill figure is a documented bump REFILL EVENT count, not all tier-1
+/// misses; the bank figure is bank membership / probe hit, NOT fast-lane
+/// completion. All snapshot reads are pure observers: no allocation, no heap
+/// binding, no writes.
+/// `(primordial blocks, bank hits, refill events, Keep passes, slot inspections)`.
+#[cfg(target_os = "linux")]
+type PathCounts = (u64, u64, u64, u64, u64);
+
+#[cfg(target_os = "linux")]
+fn p693_worker(stream: usize, native_on: bool) -> ([(u64, u64); 4], Option<PathCounts>) {
+    let snap = || native_on.then(native::snapshot);
+    let paths_on = native::PATHS_AVAILABLE && native_on;
+    let pre_vec = snap();
+    let mut v = p693_worker_vec();
+    let vec = p693_phase_faults(pre_vec);
+    let cpre = paths_on.then(native::counters);
+    let pre_alloc = snap();
+    p693_alloc_all(stream, &mut v);
+    let alloc = p693_phase_faults(pre_alloc);
+    // Primordial membership BEFORE any frees (blocks still held), read-only
+    // and allocation-free; the free fault baseline is taken after it so the
+    // snapshot cannot pollute the free phase's own faults.
+    let primordial = paths_on.then(|| native::primordial_of(&v));
+    let pre_free = snap();
+    p693_free_all(&mut v);
+    let free = p693_phase_faults(pre_free);
+    let cpost = paths_on.then(native::counters);
+    let paths = primordial
+        .zip(cpre.zip(cpost))
+        .map(|((blocks, bank), (pre, post))| {
+            let ((refill_pre, keep_pre, seen_pre), (refill_post, keep_post, seen_post)) =
+                (pre, post);
+            (
+                blocks,
+                bank,
+                refill_post
+                    .checked_sub(refill_pre)
+                    .expect("refill events decreased"),
+                keep_post
+                    .checked_sub(keep_pre)
+                    .expect("keep passes decreased"),
+                seen_post
+                    .checked_sub(seen_pre)
+                    .expect("slot inspections decreased"),
+            )
+        });
+    let pre_drop = native_on.then(native::snapshot);
+    p693_drop_vec(v);
+    let drop = p693_phase_faults(pre_drop);
+    ([vec, alloc, free, drop], paths)
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
-    let cell = args.next().expect("cell: short|churn|control|pending|p664");
+    let cell = args
+        .next()
+        .expect("cell: short|churn|control|pending|p664|p693");
     #[cfg(p664_measurement)]
     {
         assert_eq!(cell, "p664", "p664_measurement accepts only the p664 mode");
@@ -285,6 +432,58 @@ fn main() {
         .expect("stream: 0|1|2")
         .parse()
         .expect("a number");
+    if cell == "p693" {
+        assert!((0..3).contains(&stream), "stream: 0|1|2");
+        if !cfg!(target_os = "linux") {
+            panic!("p693 is Linux-only");
+        }
+        let native_on = match args.next().as_deref() {
+            None => false,
+            Some("native") => true,
+            Some(other) => panic!("unexpected argument: {other} (optional `native`)"),
+        };
+        #[cfg(target_os = "linux")]
+        {
+            assert!(args.next().is_none(), "unexpected argument");
+            let claims_before = claim_counter();
+            let mut workers = 0u64;
+            let mut phases = [(0u64, 0u64); 4];
+            let mut paths = None;
+            std::thread::scope(|s| {
+                let h = s.spawn(move || p693_worker(stream, native_on));
+                let (p, pa) = h.join().expect("worker thread");
+                phases = p;
+                paths = pa;
+                workers += 1;
+            });
+            assert_eq!(workers, 1, "successful worker joins");
+            let claims = claim_counter() - claims_before;
+            if cfg!(all(
+                feature = "bench-internals",
+                feature = "internals",
+                not(rp2_mimalloc)
+            )) {
+                assert_eq!(claims, 1, "registry claims must match the single worker");
+            }
+            println!("p693,{},{stream},1,{LIVE_SHORT},{claims}", arm());
+            if native_on {
+                for (name, (minor, major)) in
+                    ["vec", "alloc", "free", "drop"].into_iter().zip(phases)
+                {
+                    println!("faults,{name},{minor},{major}");
+                }
+                if let Some((primordial_blocks, bank_hits, refills, keeps, seen)) = paths {
+                    println!("paths,{primordial_blocks},{bank_hits},{refills},{keeps},{seen}");
+                }
+            }
+            return;
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = native_on;
+            unreachable!("p693 asserts Linux above");
+        }
+    }
     assert!(["short", "churn", "control", "pending"].contains(&cell.as_str()));
     assert!((0..3).contains(&stream));
     let (waves, per_wave, count) = if cell == "churn" {

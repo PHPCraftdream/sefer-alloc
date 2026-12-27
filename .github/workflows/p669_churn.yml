@@ -5,12 +5,20 @@
 name: p669-churn
 on:
   workflow_dispatch:
+    inputs:
+      # #693: when true, ONLY the new single-host p693 probe job runs below;
+      # all original jobs are gated off so their dependents auto-skip.
+      p693:
+        description: 'Run #693 single-host valgrind/strace probe instead of the original workflow'
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   SHA: ${{ github.sha }}
 jobs:
   build:
+    if: ${{ !inputs.p693 }}
     strategy:
       fail-fast: false
       matrix:
@@ -167,6 +175,7 @@ jobs:
   # job, then aggregate BOTH OS feeds through the strict fails-closed judge
   # (scripts/p664_report.mjs, prereg: docs/perf/p664_prereg.md).
   p664-smoke:
+    if: ${{ !inputs.p693 }}
     strategy:
       fail-fast: false
       matrix:
@@ -243,4 +252,75 @@ jobs:
         with:
           name: p664-summary
           path: p664-summary.csv
+          if-no-files-found: error
+
+  # #693: dispatch-gated single-host Ubuntu probe. Builds the locked
+  # release p669_churn example twice (Sefer and mimalloc via --cfg
+  # rp2_mimalloc) with production internals bench-internals and debuginfo
+  # preserved, then runs docs/perf/p669_churn/p693_probe.py on fixed
+  # stream 0. Installs valgrind/strace on the hosted runner, CI only.
+  p693-probe:
+    if: ${{ inputs.p693 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { ref: '${{ env.SHA }}' }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # Hosted Ubuntu already ships valgrind/strace, but install explicitly
+      # so the probe never depends on runner image drift (CI only; never
+      # executed on dev machines).
+      - name: install valgrind and strace (CI hosted runner only)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind strace
+      - name: build p693 examples (Sefer and mimalloc, debuginfo preserved)
+        run: |
+          set -euo pipefail
+          mkdir bin
+          build() { # name features extra_rustflags
+            CARGO_PROFILE_RELEASE_DEBUG=2 \
+              RUSTFLAGS="$3" \
+              cargo build --locked --release \
+              --features "$2" \
+              --example p669_churn --target-dir "target-$1"
+            src="target-$1/release/examples/p669_churn"
+            cp "$src" "bin/$1"
+          }
+          build sefer production ""
+          build mi production "--cfg rp2_mimalloc"
+          build diag-sefer "production internals bench-internals" ""
+          chmod +x bin/*
+          (cd bin && sha256sum *)
+      - name: record provenance meta
+        run: |
+          set -euo pipefail
+          {
+            echo "sha=$SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+            echo "rustc=$(rustc --version)"
+            echo "cargo=$(cargo --version)"
+            echo "valgrind=$(valgrind --version)"
+            strace --version 2>&1 | sed 's/^/strace=/'
+            echo "sefer=$(sha256sum bin/sefer | cut -d' ' -f1)"
+            echo "mi=$(sha256sum bin/mi | cut -d' ' -f1)"
+            echo "diag-sefer=$(sha256sum bin/diag-sefer | cut -d' ' -f1)"
+          } > p693.meta
+          cat p693.meta
+      - name: run p693 probe on fixed stream 0
+        run: |
+          set -euo pipefail
+          python -B docs/perf/p669_churn/p693_probe.py \
+            --sefer bin/sefer --diag-sefer bin/diag-sefer \
+            --mi bin/mi --out p693-out
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: p693-results
+          path: |
+            p693.meta
+            p693-out/
           if-no-files-found: error
