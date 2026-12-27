@@ -31,7 +31,7 @@
 //!   the first primordial reservation (`AllocCore::new_with_config_and_owner`),
 //!   so the first materialisation honours it.
 //! - No-op outside Linux/Android, under `numa-aware` (small-segment THP
-//!   advice is excluded there, matching TH-1), under miri, and wherever the
+//!   advice is excluded there, matching TH-1), in interpreted builds, and wherever the
 //!   system's transparent-huge-page mode refuses the hint. The advice is
 //!   advisory: pages stay correct 4 KiB pages when the kernel does not
 //!   grant huge pages.
@@ -71,7 +71,7 @@ impl LargeCacheConfig {
     ///   thread first binds it and its primordial pages stay resident for
     ///   the slot's whole life — the primordial is never released or
     ///   decommitted at thread exit).
-    /// * No-op on other non-Linux targets, under `numa-aware`, under miri,
+    /// * No-op on other non-Linux targets, under `numa-aware`, in interpreted builds,
     ///   and where THP is disabled by the system; the primordial's pages stay
     ///   correct 4 KiB pages wherever the kernel refuses.
     ///

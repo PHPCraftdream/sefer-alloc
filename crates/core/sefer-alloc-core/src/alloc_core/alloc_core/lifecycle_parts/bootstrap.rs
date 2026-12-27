@@ -116,7 +116,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
     // default OFF — `production` is unchanged): the SAME TH-1 advice the
     // ordinary small segments get (`Reservation::advise_huge_pages`, Linux
     // `madvise(MADV_HUGEPAGE)` over the whole usable span; a no-op on other
-    // targets and under miri), issued right after the reservation and BEFORE
+    // targets), issued right after the reservation and BEFORE
     // the first header write below, so a fresh heap slot's primordial — the
     // only small segment a short thread usually touches — is THP-eligible
     // from the very first touch instead of faulting 4 KiB at a time (P693:
