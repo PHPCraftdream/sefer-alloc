@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Opt-in bound of one notified segment per Small allocation, task #704 (2026-12-28)
+
+- [api] `perf(opt-in)`: new feature `bounded-ingress-sweep`, in no default, `production` or `production-fast`. The one-notified-segment limit applies only to ordinary Small discovery, shared across sites, hit or miss. Retries after OS refusal, post-reclamation retries (including moving realloc), rescue and teardown are exempt and may drain without this limit. Without `fastbin` the scalar issue path runs the sweep once per allocation; with `fastbin` it runs once per refill; the sweep runs in the ALLOCATING thread's discovery, never in the background maintenance service. The forced OOM rescue scan and the teardown sweep are different, exhaustive primitives and stay unchanged. Measured by the `t703_ingress` ingress-sweep slot, now also run with the feature over both fill-side touch modes (the harness takes a fifth `touched|untouched` positional and reports it in its CSV row; `longest_ns` includes the sweep call); no speed claim is made here. Measured: the longest call at 64 dense segments falls from about 7 ms to about 0.15 ms; the preregistered verdict is FAIL (`docs/perf/T704_RESULTS.md`).
+
 ### Opt-in medium classes for over-aligned requests only, task #698 (2026-12-27)
 
 - [api] `perf(opt-in)`: new feature `aligned-medium-classes`, in no default, `production` or `production-fast`. A request with alignment above 16 may get a medium size class (256 KiB to 1 MiB) in a shared segment; with alignment at most 16 behaviour is as without medium classes. Measured on Windows: `aligned_64k` 1.01 of mimalloc pooled against 2.06 without the feature, `realloc` chains unchanged; the verdict is GO on EPYC 7763 and UNDECIDED on 9V45 (`docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`). Memory was reported, not judged.

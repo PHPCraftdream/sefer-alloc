@@ -4,7 +4,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: ['t703-run-20261227']
+    branches: ['t704-run-20261228']
 jobs:
   build:
     strategy:
@@ -28,9 +28,13 @@ jobs:
           done
           RUSTFLAGS="--cfg t703_mimalloc" cargo build --locked --release --features production --example t703_ingress --target-dir target-t703-mi
           cp "target-t703-mi/release/examples/t703_ingress$E" "bin/t703_ingress-mimalloc$E"
-          cargo build --locked --release --features 'production internals bench-internals' --example t703_ingress --target-dir target-t703-diag
+          cargo build --locked --release --features 'production bounded-ingress-sweep' --example t703_ingress --target-dir target-t703-bounded-clean
+          cp "target-t703-bounded-clean/release/examples/t703_ingress$E" "bin/t703_ingress-bounded-clean$E"
+          cargo build --locked --release --features 'production bounded-ingress-sweep internals bench-internals alloc-stats' --example t703_ingress --target-dir target-t703-bounded
+          cp "target-t703-bounded/release/examples/t703_ingress$E" "bin/t703_ingress-bounded$E"
+          cargo build --locked --release --features 'production internals bench-internals alloc-stats' --example t703_ingress --target-dir target-t703-diag
           cp "target-t703-diag/release/examples/t703_ingress$E" "bin/t703_ingress-diagnostic$E"
-          cargo build --locked --release --features 'production-fast internals bench-internals' --example t703_ingress --target-dir target-t703-diag
+          cargo build --locked --release --features 'production-fast internals bench-internals alloc-stats' --example t703_ingress --target-dir target-t703-diag
           cp "target-t703-diag/release/examples/t703_ingress$E" "bin/t703_ingress-diagnostic-fast$E"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -61,23 +65,23 @@ jobs:
           HOST="${{ matrix.host }}"
           OUT="raw/${OS}-${HOST}.csv"
           mkdir -p raw
-          echo 'os,host,arm,sample,segments,wave,position,size,longest_ns,p99_ns,p999_ns,cycle_ns,processed,found' > "$OUT"
+          echo 'os,host,arm,sample,segments,wave,position,size,touched,longest_ns,p99_ns,p999_ns,cycle_ns,processed,found,longest_index,longest_processed,longest_faults,total_empty_ns,extra_reserved' > "$OUT"
           segments_list="4 16 64"
           waves="dense sparse"
           positions="first last none"
           sizes="64 1024"
           arms=(production production-fast mimalloc)
           run_one() {
-            local arm="$1" sample="$2"
+            local arm="$1" sample="$2" touch="$3"
             local exe="./bin/t703_ingress-$arm$E"
             for seg in $segments_list; do
               for wave in $waves; do
                 for pos in $positions; do
                   for size in $sizes; do
                     local line
-                    line="$("$exe" "$seg" "$wave" "$pos" "$size")"
+                    line="$("$exe" "$seg" "$wave" "$pos" "$size" "$touch")"
                     case "$line" in
-                      "$seg,$wave,$pos,$size,"*) ;;
+                      "$seg,$wave,$pos,$size,$touch,"*) ;;
                       *) echo "bad output prefix from $arm: $line" >&2; exit 1;;
                     esac
                     echo "$OS,$HOST,$arm,$sample,$line" >> "$OUT"
@@ -86,13 +90,24 @@ jobs:
               done
             done
           }
+          # Task #704: BOTH touch modes run for ALL arms (fresh process per
+          # invocation); the observer arms (bounded/diagnostic/
+          # diagnostic-fast) also pool ALL 3 samples.
           for i in 1 2 3; do
             for j in 0 1 2; do
-              run_one "${arms[$(((i+HOST+j-2)%3))]}" "$i"
+              for touch in untouched touched; do
+                run_one "${arms[$(((i+HOST+j-2)%3))]}" "$i" "$touch"
+              done
             done
           done
-          run_one diagnostic 1
-          run_one diagnostic-fast 1
+          for i in 1 2 3; do
+            for touch in untouched touched; do
+              run_one bounded "$i" "$touch"
+              run_one bounded-clean "$i" "$touch"
+              run_one diagnostic "$i" "$touch"
+              run_one diagnostic-fast "$i" "$touch"
+            done
+          done
           echo "--- raw/$OS-$HOST.csv ---"
           cat "$OUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -117,11 +132,11 @@ jobs:
           set -euo pipefail
           mkdir -p raw
           mv raw-download/*.csv raw/
-          python -B scripts/t703_derive.py raw results
+          python -B scripts/t704_derive.py raw results
       - name: verify check mode
         run: |
           set -euo pipefail
-          python -B scripts/t703_derive.py raw results --check
+          python -B scripts/t704_derive.py raw results --check
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: t703-results

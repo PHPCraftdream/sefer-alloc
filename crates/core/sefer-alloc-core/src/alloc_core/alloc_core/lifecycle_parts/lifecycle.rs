@@ -596,6 +596,10 @@ impl AllocCore {
             // see `crate::alloc_core::p660_diag`.
             #[cfg(all(feature = "bench-internals", feature = "internals", feature = "alloc-decommit"))]
             p660: crate::alloc_core::p660_diag::P660Diag::new(),
+            // Task #704: a fresh core starts with a full (unspent) sweep
+            // budget; see the field's doc in `alloc_core_impl.rs`.
+            #[cfg(feature = "bounded-ingress-sweep")]
+            ingress_sweep_spent: false,
         })
     }
 }

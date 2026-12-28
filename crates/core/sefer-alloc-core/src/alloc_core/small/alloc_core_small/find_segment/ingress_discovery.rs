@@ -91,11 +91,37 @@ impl AllocCore {
         false
     }
 
+    /// Task #704 (opt-in `bounded-ingress-sweep`): give THIS allocation a
+    /// fresh sweep budget of one notified segment. Called at every
+    /// ALLOCATION entry — the scalar small path
+    /// (`alloc_small_via_discovery`) and the batch refill
+    /// (`refill_class_bump_impl`, whose loop can reach discovery several
+    /// times) — so no stale ("ghost") spent flag written by an earlier
+    /// allocation can suppress this allocation's sweep, while the discovery
+    /// sites WITHIN the allocation share the one budget (see
+    /// [`Self::process_ingress`]). There is no retry machinery: the one
+    /// ordinary budget is this allocation's own, and the forced OOM rescue
+    /// never reopens it — it is exhaustive and never consults the ingress.
+    #[cfg(feature = "bounded-ingress-sweep")]
+    #[inline]
+    pub(crate) fn reset_ingress_sweep_budget(&mut self) {
+        self.ingress_sweep_spent = false;
+    }
+
     /// SC-6 owner half: take the notified slots one by one, re-arm and fully
     /// drain each, up to the first whose bin for `class_idx` is then not
     /// empty: the hit. The others wait, still notified, for the next miss: one
     /// call drains one useful segment, not every segment other threads freed
     /// into (task #611). `None` means that all of them were drained.
+    ///
+    /// Task #704 (opt-in `bounded-ingress-sweep`): the sweep is further
+    /// bounded to ONE notified segment per Small allocation — a budget shared
+    /// by every discovery site of that allocation, spent even when the drain
+    /// misses (the caller's later sites then answer `None` without touching
+    /// the cell; the untouched notifications wait for the next allocation).
+    /// The OOM rescue path never enters here (its `ingress` is `None`), and
+    /// the teardown sweep is a different, exhaustive primitive: both stay
+    /// unchanged with the feature on.
     ///
     /// P590: `#[inline]` so `take`'s nothing-notified exit (one load and a
     /// branch, inside `take` itself) costs no call frame on every negative
@@ -112,6 +138,14 @@ impl AllocCore {
         class_idx: usize,
         ingress: &'static HeapIngress,
     ) -> Option<*mut u8> {
+        // Task #704: this allocation's budget of one notified segment is
+        // shared across the discovery sites; a spent budget ends the sweep
+        // before the cell is touched at all (nothing is taken, re-armed or
+        // drained here — the notifications keep waiting).
+        #[cfg(feature = "bounded-ingress-sweep")]
+        if self.ingress_sweep_spent {
+            return None;
+        }
         let mut hit = None;
         ingress.take(|i| {
             // The Large drain takes its own notifications.
@@ -128,12 +162,32 @@ impl AllocCore {
             crate::alloc_core::INGRESS_SLOTS_PROCESSED
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             hit = self.drain_notified_slot(i, class_idx);
+            // Task #704: the drained slot spent the allocation's budget —
+            // hit or MISS alike. Under the feature the sweep STOPS here
+            // (Taken::Stop) even on a miss: the unseen slots stay notified,
+            // and the allocation's later discovery sites sweep nothing (the
+            // spent-flag check above answers `None` without touching the
+            // cell). A `Taken::Keep` Large slot above costs nothing: it was
+            // never drained. Without the feature, the sweep keeps going
+            // until the first useful segment: unchanged.
+            #[cfg(feature = "bounded-ingress-sweep")]
+            {
+                self.ingress_sweep_spent = true;
+            }
             if hit.is_some() {
                 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
                 crate::alloc_core::INGRESS_SWEEP_HITS
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 Taken::Stop
             } else {
+                // Task #704: under the feature a missed drain already spent
+                // the allocation's budget, so stop; without it, keep the
+                // task #611 sweep until the first useful segment.
+                #[cfg(feature = "bounded-ingress-sweep")]
+                {
+                    Taken::Stop
+                }
+                #[cfg(not(feature = "bounded-ingress-sweep"))]
                 Taken::Next
             }
         });

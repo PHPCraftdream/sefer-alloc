@@ -1168,16 +1168,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
     > **Current state**
-    > - **Status:** OPEN — cause not attributed.
-    > - **Current-number-or-verdict:** `production`, requested class absent from
-    >   the notified segments: up to about 11 ms on Linux and 47 ms on Windows at
-    >   64 dense segments, against microseconds for mimalloc; the preregistered
-    >   limit of 1 ms is passed. Sparse waves also make the whole cycle several
-    >   times slower. These sizes include first page touches of never-written
-    >   blocks (estimated, not measured).
-    > - **Next trigger:** attribute the time inside one call, then bound the work
-    >   of one call (task #704).
-    > - **Evidence:** `docs/perf/T703_RESULTS.md`.
+    > - **Status:** OPEN — an opt-in shortens the call; its acceptance rule is not met.
+    > - **Current-number-or-verdict:** written blocks, class absent, 64 dense
+    >   segments: `production` about 7 ms, `bounded-ingress-sweep` about 0.15 ms,
+    >   mimalloc microseconds. T704 verdict FAIL: two hosts above 1 ms, growth
+    >   from 4 to 64 segments and total drain time above their limits.
+    > - **Next trigger:** reduce the total drain cost of the bound, under a new
+    >   preregistration.
+    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a

@@ -291,6 +291,11 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
     ) -> Result<Option<*mut u8>, ()> {
+        // Task #704: the scalar small path's per-allocation discovery entry —
+        // open the shared one-segment ingress-sweep budget here, once (the
+        // refill batch path opens its own in `refill_class_bump_impl`).
+        #[cfg(feature = "bounded-ingress-sweep")]
+        self.reset_ingress_sweep_budget();
         if let Some(ptr) = self.pop_from_class_cursor(class_idx)? {
             return Ok(Some(ptr));
         }
