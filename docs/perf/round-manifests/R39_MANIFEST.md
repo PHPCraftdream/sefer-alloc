@@ -4,7 +4,7 @@ Draft: open pull requests of the round are not included yet.
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 9a6d497fc..0c9b082e364487a4e4092248058de0627053394a` (34 commits: `bench` 16, `docs` 11, `fix` 1, `fix(perf)` 1, `perf(opt-in)` 3, `test` 2). The end commit is `origin/main` when this draft was written. The category is the subject prefix. 13 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 9a6d497fc..d1024244ee2b72e301eef8d5428199a3ec0266dd` (38 commits: `bench` 20, `docs` 11, `fix` 1, `fix(perf)` 1, `perf(opt-in)` 3, `test` 2). The category is the subject prefix. 15 merge commits in the range are left out by `--no-merges`.
 
 `9a6d497fc` added the R38 manifest, whose own range ends at `66700e356`; it lists none of the commits below.
 
@@ -44,6 +44,10 @@ The table is derived from exactly `git log --reverse --no-merges --format="%H|%c
 | 32 | `3945946e941d` | 2026-12-28T12:17:03+01:00 | `bench` | bench: balance the arm order of the P651 slot and give each arm its own executable, task #705 |
 | 33 | `dcfa2872d95e` | 2026-12-28T12:33:15+01:00 | `bench` | bench: preregister T707, two opt-ins on the processor class they lack, task #707 |
 | 34 | `91458c09ccef` | 2026-12-28T12:34:02+01:00 | `bench` | bench: report T707, both opt-ins GO on the processor class they lacked, task #707 |
+| 35 | `7b1327e10e99` | 2026-12-28T13:49:08+01:00 | `bench` | bench: rotate the compared arms of the P651 slot over the rounds, task #705 |
+| 36 | `707dd3ecaa87` | 2026-12-28T13:49:08+01:00 | `bench` | bench: preregister T710, T711 and T712 on the corrected pair slot, tasks #705 and #709 |
+| 37 | `2cd7be2f1d60` | 2026-12-28T13:49:08+01:00 | `bench` | bench: preregister T713 and the Linux half of T712 on the role-rotated slot, tasks #705 and #709 |
+| 38 | `6bc7d46db921` | 2026-12-28T15:45:21+01:00 | `bench` | bench: report T710 to T713 on the corrected pair slot, tasks #705 and #709 |
 
 ## Default-feature impact
 
@@ -72,6 +76,10 @@ Also added: leaf features of the same names in the workspace crates (including `
 | `docs/perf/T704_RESULTS.md` | `bounded-ingress-sweep`, written blocks | FAIL: 3 of 4 goals missed (longest call 2 breaches, growth 12, drain time 77 of 288 cells; reservation none). At 64 dense segments the longest call is about 0.15 ms against about 7 ms |
 | `docs/perf/T705_RESULTS.md` | `bounded-ingress-sweep`, equal call counts | FAIL, on the longest call only: 1.002 to 1.060 ms in the cells over the limit (16-byte blocks, dense, never written, third host of each system) |
 | `docs/perf/T707_RESULTS.md` | the two opt-ins on the CPU class each lacked | GO for both. `aligned-medium-classes`, 9V45: `aligned_64k` 0.99 of mimalloc, 0.49 of `production-fast`. `large-realloc-growth-room`, 9V74: `realloc_x2_warm` 0.075 of mimalloc, 0.023 of `production`; `realloc_x1p25` 1.07 |
+| `docs/perf/T710_RESULTS.md` | `realloc_x1p25` on the first corrected pair slot, Linux | void: the null series reads 1.025 between equal builds, the control fails on most hosts |
+| `docs/perf/T711_RESULTS.md` | `dense-large-huge`, 1 MiB hand-off with a store that uses every cache set, Linux | UNDECIDED (9V74 GO, Xeon 6975P-C 2 of 3 jobs). head/base 0.87 to 0.93 on AMD, 1.13 to 1.74 on Intel; head/mimalloc 0.95 to 1.00 by class |
+| `docs/perf/T712_RESULTS.md` | `aligned-medium-classes` in the whole `production-fast` bundle | Linux NO-GO (`aligned_64k` 1.08 on EPYC 7763, 1.25 pooled, peak 17.7 MiB against 4.0). Windows UNDECIDED: `aligned_64k` 0.48, the other thirteen scenarios 0.98 to 1.007 pooled |
+| `docs/perf/T713_RESULTS.md` | `realloc_x1p25` on the role-rotated slot, Linux | null series 0.994, the check passes. `production-fast` 1.014 of `production` pooled, upper bound 1.026: GO on EPYC 7763, UNDECIDED as a whole. `large-realloc-growth-room` 0.989, UNDECIDED |
 | `docs/perf/T671B_RESULTS.md` | `production` against mimalloc, 8 and 16 threads, fragmentation | exchange Linux UNDECIDED (0.77 to 0.84 of mimalloc pooled); exchange Windows NO-GO against 1.10 (`exchange_fixed64` up to 1.19); `frag_mix` GO on both (1.02 Linux, 0.95 Windows) |
 | `docs/perf/P693C_RESULTS.md` | many short threads, primordial huge page hint | no closing claim: `production` 1.18, 0.91 and 1.01 of mimalloc on `short` on three hosts. With the option, wall time 0.28 to 0.53 of `production` on `short` |
 
@@ -81,21 +89,23 @@ Also added: leaf features of the same names in the workspace crates (including `
 |---|---|---|
 | medium classes for over-aligned requests (#698, card 311) | SHIPPED opt-in; GO on both CPU classes, each from its own series (7763: T698D, 9V45: T707). Card 311 stays open: closed by an opt-in only | `T707_RESULTS.md`, `docs/perf/OPEN_ITEMS.md` |
 | growth room for `realloc` (#701, card 314, filed) | SHIPPED opt-in; GO on both CPU classes (7763: T701, 9V74: T707). Card 314 open: closed by an opt-in only | the same |
-| bundle question for both opt-ins (#709) | not measured; neither joins `production-fast` by these verdicts | `T707_RESULTS.md` |
+| `aligned-medium-classes` in `production-fast` (#709) | not included: NO-GO on Linux, UNDECIDED on Windows. A Windows-only form is not built | `T712_RESULTS.md` |
+| `large-realloc-growth-room` in `production-fast` | not measured, not included | card 314 |
+| `production-fast` on `realloc_x1p25` (#705, card 307) | about 1 %, formally UNDECIDED; card moved to low priority | `T713_RESULTS.md` |
 | long owner call after remote frees (#703, #704, card 313, filed) | INFRASTRUCTURE (measurement) and SHIPPED opt-in with verdict FAIL; card 313 open, next step is a bound inside one segment | `T705_RESULTS.md` |
 | 32-block magazine (#702) | NO-GO by model | `T702_MODEL_RESULTS.md` |
-| 1 MiB hand-off (#700, card 310) | UNDECIDED, no allocator change | `T700_STAGGERED_STORE_RESULTS.md` |
+| 1 MiB hand-off (#700, #705, card 310) | UNDECIDED, no allocator change; the slowdown on AMD came from the store pattern of the load | `T700_STAGGERED_STORE_RESULTS.md`, `T711_RESULTS.md` |
 | 8 and 16 threads, fragmentation (#671) | as in the T671B row above | `T671B_RESULTS.md` |
 | P668 memory check (#699) | CORRECTION; recomputed, the published verdict holds | `docs/perf/P668_GOAL.md`, `CHANGELOG.md` |
 | card 660, idle worker memory (#706) | CLOSED, NO-GO for a default trim; the README states the price of `trim_current_thread()` | `docs/perf/OPEN_ITEMS_ARCHIVE.md`, "A660" |
 | card 312, `wild` and `phase` on EPYC 7763 (#705) | CLOSED, accepted cost; the lever is in `production-fast` | the same, "L312" |
 | card 308, short-lived threads (#693) | CLOSED, the 2.3 to 3.1 gap does not reproduce; cause of the old gap not established | the same, "A308"; `P693C_RESULTS.md` |
-| P651 pair slot, arm order (#705) | CORRECTION (first fix, `3945946e9`): transition-balanced order and one executable copy per arm | `docs/perf/P651_PAIR_SLOT_USAGE.md` |
+| P651 pair slot, arm order (#705) | CORRECTION in two steps: `3945946e9` (one executable copy per arm, neighbours balanced) failed its own null series T710; `7b1327e10` (arms trade places over the rounds) passed it in T713 | `docs/perf/P651_PAIR_SLOT_USAGE.md` |
 
 ## Corrections of earlier claims
 
-1. T700 reading (#705): the staggered offset still puts a huge page's lines into 64 cache sets, so "the store pattern is not the cause" on Intel does not follow. The set arithmetic is exact; that it explains the Intel numbers is not measured (`T700_STAGGERED_STORE_RESULTS.md`, "Correction").
-2. P651 slot order: in earlier Linux series `head` ran right after `mi` in 45 of 96 launches per scenario, `base` and `base_again` in 24 each; short Linux `head/base` ratios lean against `head`. No fixed correction is to be applied (`P651_PAIR_SLOT_USAGE.md`). Cards 307, 310 and 314 carry a caution; T707 ran on the old order and says a GO reached under it is not weakened.
+1. T700 reading (#705): the staggered offset still puts a huge page's lines into 64 cache sets, so "the store pattern is not the cause" on Intel does not follow. The set arithmetic is exact; that it explains the Intel numbers is not measured (`T700_STAGGERED_STORE_RESULTS.md`, "Correction"). T711 repeated the load with a store that uses every set: the Intel ratios fell to 1.13 to 1.74.
+2. P651 slot order: in earlier Linux series `head` ran right after `mi` in 45 of 96 launches per scenario, `base` and `base_again` in 24 each; short Linux `head/base` ratios lean against `head`. No fixed correction is to be applied (`P651_PAIR_SLOT_USAGE.md`). Cards 307, 310 and 314 carry a caution; T707 ran on the old order and says a GO reached under it is not weakened. On the corrected order the 7 % cost of `large-realloc-growth-room` on `realloc_x1p25` (T701, T707) is not confirmed, and the 9 % of `production-fast` (T692) reads 1.4 % (T713). The first corrected order landed without a null series and cost the three series of T710.
 3. T698C and T698D preregistrations: they hold every non-target scenario to `head/base` at most 1.015, but the digest tool judges only the target of an opt-in series. By the preregistered text `medium-classes` fails that guard; under `aligned-medium-classes` the only pooled point above it is `aligned_128` (1.031) (`T698_MEDIUM_CLASSES_RESULTS.md`).
 4. P698 report: `production-fast` closes the memory gap only, not the time gap; "process cycles near parity" is not a sound reading; `large-region` would not avoid the call (`docs/perf/P698_ALIGNED_64K_WINDOWS.md`).
 5. T703: its sizes overstate the sweep (`T703_RESULTS.md`, "Limitation found after the run"; T704 measured written blocks).
@@ -106,4 +116,4 @@ Report paths without a directory are under `docs/perf/`.
 
 ## Evidence inventory and byte policy
 
-261 raw-evidence files added under `docs/`, 17450996 bytes in total (`.gz` 206, `.csv` 25, `.json` 16, `.tsv` 10, `.meta` 3, `.txt` 1). Largest file: 191423 bytes. Over the 200 KiB ceiling: none. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only 9a6d497fc..0c9b082e364487a4e4092248058de0627053394a -- docs/` and the sizes from `git ls-tree -r -l 0c9b082e364487a4e4092248058de0627053394a -- docs/`.
+412 raw-evidence files added under `docs/`, 25453172 bytes in total (`.gz` 326, `.json` 35, `.csv` 28, `.tsv` 19, `.meta` 3, `.txt` 1). Largest file: 217391 bytes. Over the 200 KiB ceiling: 20 files, all gzip archives in `docs/perf/t712/windows`, which the policy allows up to 2 MiB. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only 9a6d497fc..d1024244ee2b72e301eef8d5428199a3ec0266dd -- docs/` and the sizes from `git ls-tree -r -l d1024244ee2b72e301eef8d5428199a3ec0266dd -- docs/`.

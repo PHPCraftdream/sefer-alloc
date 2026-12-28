@@ -794,7 +794,8 @@ medium-classes = ["alloc-core", "sefer-policy?/medium-classes", "sefer-segment?/
 # 16; with alignment at most 16 class selection, alloc, free and realloc are as
 # without any medium classes. Does not compile the realloc promotion of
 # `medium-classes`, so `medium-classes` wins when both are on. Opt-in, in no
-# default or bundle. Not yet measured. Requires `alloc-core`.
+# default or bundle: a gain on Windows, a loss on Linux (docs/perf/T712_RESULTS.md).
+# Requires `alloc-core`.
 aligned-medium-classes = ["alloc-core", "sefer-segment?/aligned-medium-classes", "sefer-alloc-core?/aligned-medium-classes", "sefer-registry?/aligned-medium-classes"]
 # R7-A1: per-class segment directory — a lazily-materialised
 # `class_nonempty` bitmap sidecar that replaces the O(S) linear scan in
