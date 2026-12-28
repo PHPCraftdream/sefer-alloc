@@ -64,6 +64,13 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked -j 1 --features "production internals bench-internals" --test huge_page_policy_runtime -- --test-threads=1
       shell: bash
+    # Task #713: retain allocator-level coverage for the Windows-only table and paths.
+    - name: aligned medium classes (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        cargo test --locked --features "production-fast aligned-medium-classes batch-api internals bench-internals" --test aligned_medium_classes
+        cargo test --locked --features "hardened alloc-decommit aligned-medium-classes internals" --test aligned_medium_classes
+      shell: bash
     # Task #698: the aligned reservation call and its probe fallback.
     - name: aligned reservation (aligned-vmem, Windows)
       if: ${{ !cancelled() }}

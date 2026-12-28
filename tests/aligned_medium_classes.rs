@@ -1,5 +1,5 @@
-//! Task #698: `aligned-medium-classes` gives medium classes only to requests
-//! with alignment above 16. Run by CI (`scripts/check-matrix.mjs`).
+//! Task #698: `aligned-medium-classes` adds medium classes for alignments
+//! above 16 on Windows and matches feature-off elsewhere. CI runs this target.
 
 #![cfg(all(
     feature = "aligned-medium-classes",
@@ -29,6 +29,14 @@ fn layout(size: usize, align: usize) -> Layout {
 
 #[test]
 fn small_align_selection_equals_a_build_without_medium_classes() {
+    assert_eq!(
+        SegmentLayout::SIZE_CLASS_TABLE.len(),
+        if cfg!(target_os = "windows") {
+            BASE_CLASSES + 6
+        } else {
+            BASE_CLASSES
+        }
+    );
     let base = &SegmentLayout::SIZE_CLASS_TABLE[..BASE_CLASSES];
     let top = base[BASE_CLASSES - 1];
     assert!(top < 256 * KIB);
@@ -55,6 +63,7 @@ fn small_align_selection_equals_a_build_without_medium_classes() {
     }
 }
 
+#[cfg(target_os = "windows")]
 #[test]
 fn over_aligned_medium_sizes_get_a_medium_class() {
     let table = SegmentLayout::SIZE_CLASS_TABLE;
@@ -99,8 +108,13 @@ fn segments_of_64_blocks(align: usize) -> (usize, usize) {
 #[test]
 fn over_aligned_blocks_share_segments_and_small_align_blocks_stay_large() {
     let (segments, large) = segments_of_64_blocks(64 * KIB);
-    assert_eq!(large, 0);
-    assert!(segments <= 8, "{segments} segments");
+    #[cfg(target_os = "windows")]
+    {
+        assert_eq!(large, 0);
+        assert!(segments <= 8, "{segments} segments");
+    }
+    #[cfg(not(target_os = "windows"))]
+    assert_eq!((segments, large), (64, 64));
 
     let (segments, large) = segments_of_64_blocks(8);
     assert_eq!(large, 64);

@@ -67,7 +67,7 @@ large-reserved-capacity = ["exact-span-large", "sefer-alloc-core?/large-reserved
 large-realloc-growth-room = ["alloc-core", "sefer-alloc-core?/large-realloc-growth-room"]
 lazy-commit-fault-injection = ["alloc-core", "aligned-vmem?/fault-injection", "sefer-alloc-core?/lazy-commit-fault-injection"]
 medium-classes = ["alloc-core", "sefer-alloc-core?/medium-classes"]
-# Leaf of the root `aligned-medium-classes` feature.
+# Leaf of the root `aligned-medium-classes` feature; class effect is Windows-only.
 aligned-medium-classes = ["alloc-core", "sefer-alloc-core?/aligned-medium-classes"]
 misuse-checks = ["sefer-alloc-core?/misuse-checks"]
 numa-aware = ["alloc-core", "sefer-alloc-core?/numa-aware"]
