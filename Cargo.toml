@@ -806,6 +806,15 @@ aligned-medium-classes = ["alloc-core", "sefer-segment?/aligned-medium-classes",
 # kept it opt-in). Feature-OFF builds remain byte-for-byte
 # semantically identical.
 alloc-segment-directory = ["alloc-core", "sefer-segment?/alloc-segment-directory", "sefer-alloc-core?/alloc-segment-directory", "sefer-registry?/alloc-segment-directory"]
+# Task #704: opt-in bounded ingress sweep (default OFF, in NO preset bundle —
+# deliberately not in `production`/`production-fast` until measured). The
+# one-notified-segment limit applies only to ordinary Small discovery,
+# shared across sites, hit or miss. Retries after OS refusal,
+# post-reclamation retries (including moving realloc), rescue and teardown
+# are exempt and may drain without this limit.
+# Requires `alloc-segment-directory`: the sweep and the OOM rescue cfg-gate
+# on the directory (the rescue drains the routed sidecar's pending records).
+bounded-ingress-sweep = ["alloc-global", "alloc-xthread", "alloc-segment-directory", "sefer-alloc-core?/bounded-ingress-sweep"]
 # H1 (task #167): PARANOID deploy hardening — opt-in defence-in-depth against
 # UNSAFE-CALLER misuse that costs cycles on the free hot path and is therefore
 # NOT free enough to enable unconditionally. Default OFF; NOT part of

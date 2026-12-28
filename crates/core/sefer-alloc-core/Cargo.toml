@@ -33,6 +33,13 @@ alloc-global = ["alloc-core", "alloc-xthread", "sefer-policy/alloc-global", "sef
 alloc-segment-directory = ["alloc-core", "sefer-segment/alloc-segment-directory"]
 alloc-stats = ["alloc-core", "sefer-segment/alloc-stats"]
 alloc-xthread = ["alloc-core", "sefer-segment/alloc-xthread"]
+# Task #704: leaf of the root `bounded-ingress-sweep` (default OFF, in
+# no preset bundle). Requires the routed-ingress configuration; the
+# owner-side code additionally gates itself off under `numa-aware` (no
+# ingress there), where the feature is accepted but inert. Requires
+# `alloc-segment-directory`: the sweep and the OOM rescue cfg-gate on the
+# directory (the rescue drains the routed sidecar's pending records).
+bounded-ingress-sweep = ["alloc-global", "alloc-segment-directory"]
 # R10-7/R12-12 parity: the tcache-aware batch-allocation substrate surface
 # (`dec_live_batch_and_maybe_decommit`'s caller path); the root manifest
 # forwards `batch-api` weakly (`sefer-alloc-core?/batch-api`). Root-only

@@ -130,6 +130,11 @@ impl AllocCore {
         //    (via `segment_base_of(ptr)`), never a captured "current"
         //    pointer (defect A fix: `small_cur` may shift mid-batch).
         if !self.prepare_current_carve(class_idx, block_size) {
+            // Task #704: bounded forced rescue for the prepare refusal.
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                return ptr;
+            }
             return core::ptr::null_mut();
         }
         if let Some(ptr) = self.carve_block_with_refill(class_idx, block_size) {
@@ -138,33 +143,30 @@ impl AllocCore {
         // 4. Current segment is full: reserve a new small segment and retry.
         match self.reserve_small_segment() {
             Some(_) => {
-                // Retry once on the fresh segment. Recurse-free: a single
-                // direct retry (not a loop that could grow unboundedly).
+                // Retry once on the fresh segment (a single direct retry).
                 match self.pop_free(self.small_cur, class_idx) {
                     Ok(Some(ptr)) => return ptr,
                     Err(()) => return core::ptr::null_mut(),
                     Ok(None) => {}
                 }
-                // no-panic: a fresh small segment is guaranteed by construction
-                // to have room for at least one block of every small class
-                // (compile-time sanity: `small_meta_end() + PAGE <= SEGMENT`,
-                // and every class block fits in a page). If carve_block returns
-                // None here it indicates metadata corruption; we return null
-                // (graceful OOM) rather than panicking — the GlobalAlloc face
-                // (Phase 11) must never abort.
+                // no-panic: a fresh small segment fits one block of every small
+                // class; a None carve here means corruption — graceful OOM.
+                #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+                {
+                    // Task #704: prepare refusal or corruption — bounded rescue.
+                    self.carve_block_with_refill(class_idx, block_size)
+                        .or_else(|| self.rescue_small_prepare_failure(class_idx))
+                        .unwrap_or(core::ptr::null_mut())
+                }
+                #[cfg(not(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware"))))]
                 self.carve_block_with_refill(class_idx, block_size)
                     .unwrap_or(core::ptr::null_mut())
             }
             None => {
-                // R9-8 (task #230): rescue scan before surfacing OOM. The
-                // directory-trust fast path (R8-2) may have wrongly cleared a
-                // bit for `class_idx`, hiding a real free block and leading us
-                // here to a spurious carve that just OOM'd. Run ONE forced O(S)
-                // scan ignoring the directory-trust: if it finds a segment the
-                // directory missed, self-heal the bit (inside the scan) and
-                // serve that block instead of OOMing. Gated on the directory
-                // feature + a materialised sidecar (otherwise there was no
-                // directory-trust hazard — the normal path already scanned).
+                // R9-8 (task #230): the directory-trust fast path (R8-2) may
+                // have wrongly cleared a bit, hiding a real free block; run ONE
+                // forced O(S) scan ignoring the trust, self-healing bits (dir
+                // feature + materialised sidecar only), instead of OOMing.
                 #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                 if !self.directory_sidecar.is_null() || self.ingress_armed() {
                     #[cfg(feature = "bench-internals")]
@@ -220,22 +222,25 @@ impl AllocCore {
             Err(()) => return (core::ptr::null_mut(), false),
             Ok(None) => {}
         }
-        // 2. Other owned segments' free lists — never virgin (a popped block
-        //    was carved and issued earlier). Same cursor-aware discovery step
-        //    as `alloc_small` (B4 §11).
+        // 2. Other owned segments' free lists — never virgin (popped earlier);
+        //    same cursor-aware discovery step as `alloc_small` (B4 §11).
         match self.alloc_small_via_discovery(class_idx) {
             Err(()) => return (core::ptr::null_mut(), false),
             Ok(Some(ptr)) => return (ptr, false),
             Ok(None) => {}
         }
         // 3. No free block anywhere: carve a FRESH block from the CURRENT
-        //    segment. Read the lifetime-virginity bit before carving — the
-        //    carve itself never mutates the bit (see this fn's doc).
+        //    segment (read the virgin bit first — a carve never mutates it).
         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
         let cur_virgin =
             unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
                 .payload_virgin_of();
         if !self.prepare_current_carve(class_idx, block_size) {
+            // Task #704: bounded forced rescue; a rescued block is never virgin.
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                return (ptr, false);
+            }
             return (core::ptr::null_mut(), false);
         }
         if let Some(ptr) = self.carve_block_with_refill(class_idx, block_size) {
@@ -244,11 +249,9 @@ impl AllocCore {
         // 4. Current segment is full: reserve a new small segment and retry.
         match self.reserve_small_segment() {
             Some(_) => {
-                // A freshly reserved segment's free lists are always empty
-                // (nothing has ever been freed on it) — this pop exists only
-                // to mirror `alloc_small`'s identical retry shape; it never
-                // actually hits in practice, but if it somehow did, a
-                // free-list-served block is never virgin regardless.
+                // A freshly reserved segment's free lists are always empty —
+                // this pop only mirrors `alloc_small`'s retry shape (a hit
+                // would be a free-list block: never virgin).
                 match self.pop_free(self.small_cur, class_idx) {
                     Ok(Some(ptr)) => return (ptr, false),
                     Err(()) => return (core::ptr::null_mut(), false),
@@ -260,12 +263,23 @@ impl AllocCore {
                         .payload_virgin_of();
                 match self.carve_block_with_refill(class_idx, block_size) {
                     Some(ptr) => (ptr, fresh_virgin && cfg!(not(miri))),
+                    // Task #704: bounded rescue; a rescued block is never virgin.
+                    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+                    None => {
+                        if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                            return (ptr, false);
+                        }
+                        (core::ptr::null_mut(), false)
+                    }
+                    #[cfg(not(all(
+                        feature = "bounded-ingress-sweep",
+                        not(feature = "numa-aware")
+                    )))]
                     None => (core::ptr::null_mut(), false),
                 }
             }
             None => {
-                // R9-8 rescue scan (mirrors `alloc_small`'s identical arm):
-                // any block served here comes from a free-list pop — never virgin.
+                // R9-8 rescue scan (mirrors `alloc_small`): never virgin.
                 #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                 if !self.directory_sidecar.is_null() || self.ingress_armed() {
                     #[cfg(feature = "bench-internals")]

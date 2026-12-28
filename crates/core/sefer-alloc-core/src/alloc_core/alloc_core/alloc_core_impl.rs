@@ -832,6 +832,23 @@ pub struct AllocCore {
         feature = "alloc-decommit"
     ))]
     pub(in crate::alloc_core) p660: crate::alloc_core::p660_diag::P660Diag,
+
+    /// Task #704 (opt-in `bounded-ingress-sweep`): whether THIS Small
+    /// allocation's discovery has already spent its ingress-sweep budget of
+    /// ONE notified segment. Set by the first discovery site that drains a
+    /// notified slot — hit or MISS (the budget is shared across the sites,
+    /// not per site) — and reset at every allocation discovery entry
+    /// ([`AllocCore::reset_ingress_sweep_budget`]) so no stale flag leaks
+    /// into a later allocation. There is no retry machinery: the one
+    /// ordinary budget is the allocation's own, and the forced OOM rescue
+    /// never consults the ingress. Owner-private plain `bool` (single-writer,
+    /// no atomics); compiled out entirely without the feature, leaving the
+    /// default exhaustive-until-hit sweep byte-for-byte unchanged.
+    #[cfg(feature = "bounded-ingress-sweep")]
+    // `numa-aware` has no ingress (`process_ingress` is compiled out), so
+    // the field is only ever written (reset) there: accepted and inert.
+    #[cfg_attr(feature = "numa-aware", allow(dead_code))]
+    pub(in crate::alloc_core) ingress_sweep_spent: bool,
 }
 
 /// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds

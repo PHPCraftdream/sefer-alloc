@@ -4,16 +4,22 @@
 //! (`AllocCore::process_ingress`) plus the following timed owner calls —
 //! 4096 allocations total, the first being the sweep call — one cell per
 //! process through `#[global_allocator]`. Arms:
-//! `production`, `production-fast`, `production{,-fast},internals,
-//! bench-internals` (oracle), `production` + `--cfg t703_mimalloc`.
+//! `production`, `production-fast`, `bounded-clean`
+//! (`production bounded-ingress-sweep`) and `production` + `--cfg
+//! t703_mimalloc` (clean; observer fields BLANK);
+//! `production{,-fast},internals, bench-internals, alloc-stats`
+//! (oracle) and `production bounded-ingress-sweep internals
+//! bench-internals alloc-stats` (bounded oracle).
 //!
-//! argv `SEGMENTS WAVE POSITION SIZE`: SEGMENTS ∈ {4,16,64} freed
+//! argv `SEGMENTS WAVE POSITION SIZE TOUCH`: SEGMENTS ∈ {4,16,64} freed
 //! segments; WAVE dense (every block) / sparse (even stride,
 //! `ceil(4096/SEGMENTS)` per segment); POSITION first/last/none = slot
 //! order of the requested-class segment, established by FILL ORDER
 //! (registration order — never by comparing virtual addresses); SIZE ∈
-//! {64,1024}. Decoys hold a different class (256 B), so a drained decoy
-//! slot never matches.
+//! {64,1024}; TOUCH touched/untouched: the OWNER writes one byte into every
+//! freshly allocated wave block at EACH `GLOBAL.alloc` in the fill (the FREER
+//! never touches), or frees them never written. Decoys hold a different class
+//! (256 B), so a drained decoy slot never matches.
 //!
 //! Threads: the owner (fill, validation, timed calls) on a fresh
 //! `thread::scope` thread; `main` is the FREER. All channels are
@@ -44,17 +50,53 @@
 //! Pre-timing validation (no allocator-under-test allocation): actual
 //! wave-pointer membership; exact per-base dense/sparse occupancy
 //! (injective stride); class disjointness; placement by fill order.
-//! Violations fail BEFORE timing. The oracle arm asserts the sweep
-//! observers (`processed` == 1 first / SEGMENTS last+none, `found` == 1
-//! first+last / 0 none; both diagnostic profiles); clean arms print the
-//! fields BLANK. Output: one headerless CSV line `segments,wave,
-//! position,size,longest_ns,p99_ns,p999_ns,cycle_ns,processed,found`;
-//! no `format!` or statistics in timed regions. Measurement only.
+//! Violations fail BEFORE timing. TOUCHED = the OWNER writes one byte
+//! into every freshly allocated fill block at EACH `GLOBAL.alloc` in
+//! the fill (freed pages resident and dirty); UNTOUCHED = allocated
+//! never written. Output: one headerless CSV line `segments,wave,
+//! position,size,touched,longest_ns,p99_ns,p999_ns,cycle_ns,processed,
+//! found,longest_index,longest_processed,longest_faults,total_empty_ns,
+//! extra_reserved` — `longest_ns` INCLUDES the sweep call (sample 0);
+//! `longest_index` is its ZERO-BASED index; `longest_processed` the
+//! processed-counter delta of that call; `longest_faults` the
+//! `t703_probe::page_faults` delta around it (Linux
+//! `ru_minflt+ru_majflt`, Windows `PageFaultCount`; NOT RSS), read
+//! OUTSIDE the timer around EVERY call; `total_empty_ns` sums call
+//! durations until the cumulative `processed` reaches SEGMENTS (the
+//! ACTUAL backlog exhaustion, measured not assumed; the loop extends
+//! past 4096 up to a 4x cap, blank = not exhausted); `extra_reserved`
+//! the `segments_reserved_total` delta from before the timed loop to
+//! the EXHAUSTION point (not the end of the loop). The five
+//! diagnostic fields print BLANK on non-oracle arms (never zero stubs).
+//! The bounded oracle arm pins `processed` == 1 ALWAYS (exactly one
+//! notified segment drained per allocation — asserted as
+//! `p_delta <= 1` on EVERY timed call, tail calls included) and
+//! `found` == 1 in the `first` position ONLY (`found` == 0 in `last`/`none`: the one
+//! drained slot is a decoy there); the other oracle arms keep
+//! `processed` == 1 first / SEGMENTS last+none, `found` == 1
+//! first+last / 0 none. No `format!` or statistics in
+//! timed regions. Measurement only.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::process::ExitCode;
 use std::sync::mpsc::sync_channel;
 use std::time::Instant;
+
+// T704 per-call page-fault probe (OUTSIDE the timed window; see the
+// module's own doc): Linux getrusage minor+major faults, Windows
+// K32GetProcessMemoryInfo PageFaultCount; deltas around one call.
+#[path = "t703_probe/mod.rs"]
+mod t703_probe;
+
+// T704 fill/grouping/selection helpers (see the file's own doc).
+#[path = "t703_probe/sweep_fill.rs"]
+mod sweep_fill;
+
+// The two fill entry points `run` calls (each cfg-gated with its arm).
+#[cfg(t703_mimalloc)]
+use sweep_fill::fill_wave_mimalloc;
+#[cfg(not(t703_mimalloc))]
+use sweep_fill::sefer_fill_and_validate;
 
 #[cfg(not(t703_mimalloc))]
 #[global_allocator]
@@ -86,6 +128,20 @@ const WORKLOAD_ALIGN: usize = 16;
 const P999_MILLI: u64 = 999;
 /// P99 in per-mille units (990 = 99.0%).
 const P99_MILLI: u64 = 990;
+/// Task #704: whether THIS binary is the bounded-ingress-sweep arm
+/// (`bounded-ingress-sweep` built in) — its first-call oracle pins
+/// `processed` == 1 ALWAYS (the bounded sweep drains exactly one notified
+/// segment per allocation whenever the cell is notified) and `found` == 1
+/// in the `first` position ONLY (`found` == 0 in `last`/`none`: the one
+/// drained slot is a decoy there); its backlog drains at most one notified
+/// segment per timed call, asserted as `p_delta <= 1` on EVERY timed
+/// call, tail calls included.
+const BOUNDED: bool = cfg!(feature = "bounded-ingress-sweep");
+/// Task #704: the timed loop extends past [`TIMED_CALLS`] up to this
+/// cap until the notified backlog is ACTUALLY exhausted (cumulative
+/// `processed` == SEGMENTS); the exhaustion cap is a hard stop, and a
+/// backlog not exhausted by it reports `total_empty_ns` MISSING (blank).
+const LOOP_CAP: usize = 4 * TIMED_CALLS;
 /// Max distinct bases tracked globally (asserted, not grown).
 #[cfg(not(t703_mimalloc))]
 const MAX_BASES: usize = 128;
@@ -139,6 +195,28 @@ impl Position {
             Position::First => "first",
             Position::Last => "last",
             Position::None => "none",
+        }
+    }
+}
+
+/// Fifth positional: the OWNER writes one byte into every wave block at each fill `GLOBAL.alloc`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Touch {
+    Touched,
+    Untouched,
+}
+impl Touch {
+    fn parse(s: &str) -> Option<Touch> {
+        match s {
+            "touched" => Some(Touch::Touched),
+            "untouched" => Some(Touch::Untouched),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Touch::Touched => "touched",
+            Touch::Untouched => "untouched",
         }
     }
 }
@@ -213,6 +291,23 @@ struct WaveHandoff {
     decoy: SystemArray,
 }
 
+/// Owner/freer pipeline result: samples, cycle_ns, first-call observers
+/// (processed, found), then task #704's longest-call tracking
+/// (longest_index, longest_processed, longest_faults; the faults probe
+/// is None on unsupported targets) and the two exhaustion fields
+/// (total_empty_ns, extra_reserved; None = missing).
+type RunOut = (
+    SystemArray,
+    u64,
+    usize,
+    bool,
+    usize,
+    u64,
+    Option<u64>,
+    Option<u64>,
+    Option<u64>,
+);
+
 /// Observer snapshot; `None` without observers.
 #[cfg(not(t703_mimalloc))]
 fn sweep_counters() -> Option<(u64, u64)> {
@@ -231,10 +326,16 @@ fn sweep_counters() -> Option<(u64, u64)> {
     None
 }
 
-/// Actual aligned segment base (`segment_base_of_ptr`, sefer-platform).
+/// Process-wide OS segment-reservation snapshot
+/// (`AllocCore::segments_reserved_total`); `None` on the mimalloc arm.
 #[cfg(not(t703_mimalloc))]
-fn segment_base(addr: usize) -> usize {
-    addr & !(SEGMENT_BYTES - 1)
+fn reserved_total() -> Option<u64> {
+    Some(sefer_alloc_core::alloc_core::AllocCore::segments_reserved_total())
+}
+
+#[cfg(t703_mimalloc)]
+fn reserved_total() -> Option<u64> {
+    None
 }
 
 /// Wave pointer count bound for the freed groups.
@@ -250,297 +351,6 @@ fn wave_capacity(size: usize, groups: usize, sparse_per: usize, wave: Wave) -> u
 #[cfg(not(t703_mimalloc))]
 fn fill_capacity(size: usize, groups: usize) -> usize {
     (groups + 3) * (SEGMENT_BYTES / size + 2) + 4 * REFILL_N
-}
-
-/// Per-base accumulator for one class fill (stack-resident, bounded).
-#[cfg(not(t703_mimalloc))]
-struct BaseAcc {
-    base: [usize; MAX_BASES],
-    first_off: [usize; MAX_BASES],
-    count: [usize; MAX_BASES],
-    len: usize,
-}
-
-#[cfg(not(t703_mimalloc))]
-impl BaseAcc {
-    fn new() -> BaseAcc {
-        BaseAcc {
-            base: [0; MAX_BASES],
-            first_off: [0; MAX_BASES],
-            count: [0; MAX_BASES],
-            len: 0,
-        }
-    }
-
-    /// Record one block in issued order (ascending within a base).
-    fn record(&mut self, p: usize, size: usize) {
-        let b = segment_base(p);
-        let off = p - b;
-        let i = match (0..self.len).find(|&i| self.base[i] == b) {
-            Some(i) => i,
-            None => {
-                assert!(self.len < MAX_BASES, "BaseAcc: base table exhausted");
-                self.base[self.len] = b;
-                self.first_off[self.len] = off;
-                self.count[self.len] = 0;
-                self.len += 1;
-                self.len - 1
-            }
-        };
-        // Contiguity: exactly one stride past the previous block.
-        assert!(
-            self.count[i] == 0 || self.first_off[i] + self.count[i] * size == off,
-            "BaseAcc: non-contiguous block in base {b:#x}"
-        );
-        self.count[i] += 1;
-    }
-}
-
-/// ONE complete `REFILL_N` batch recorded AS ISSUED: pops ASCEND within
-/// each carve run (MAG `reverse_slots`), so issued order IS carve order
-/// per base; revisits are coalesced by the accumulator.
-#[cfg(not(t703_mimalloc))]
-fn take_batch(layout: &Layout, records: &mut SystemArray, acc: &mut BaseAcc, size: usize) {
-    let mut batch = [0usize; REFILL_N];
-    for slot in batch.iter_mut() {
-        // SAFETY: nonzero layout; blocks stay live or are freed once.
-        let p = unsafe { GLOBAL.alloc(*layout) } as usize;
-        assert!(p != 0, "take_batch: allocation failed");
-        *slot = p;
-    }
-    for &p in batch.iter() {
-        acc.record(p, size);
-        records.push(p);
-    }
-}
-
-/// Sync to a refill boundary: single allocations kept live UNRECORDED
-/// until `AllocCore::segments_reserved_total()` increments (that alloc
-/// triggered a refill), then `REFILL_N - 1` more drain the fresh batch —
-/// whole batches align from here on. The unrecorded prefix is why each
-/// class's first base is partial (skipped). Bounded; fails, not spins.
-#[cfg(not(t703_mimalloc))]
-fn sync_refill(layout: &Layout) -> Result<(), String> {
-    let bound = (SEGMENT_BYTES / layout.size()).saturating_add(4 * REFILL_N);
-    for _ in 0..bound {
-        let before = sefer_alloc_core::alloc_core::AllocCore::segments_reserved_total();
-        // SAFETY: nonzero layout; the block stays live at the owner
-        // forever (never freed, never notified).
-        let p = unsafe { GLOBAL.alloc(*layout) } as usize;
-        assert!(p != 0, "sync_refill: allocation failed");
-        if sefer_alloc_core::alloc_core::AllocCore::segments_reserved_total() != before {
-            for _ in 1..REFILL_N {
-                // SAFETY: as above; drains the fresh refill batch.
-                let q = unsafe { GLOBAL.alloc(*layout) } as usize;
-                assert!(q != 0, "sync_refill: refill drain failed");
-            }
-            return Ok(());
-        }
-    }
-    Err("sync_refill: no segment reservation increment within bound".to_string())
-}
-
-/// Whole `REFILL_N` batches for ONE class after `sync_refill`. Stops
-/// after a WHOLE batch once `acc.len >= want_full + 2` bases (first +
-/// wanted + overshoot; fullness re-verified at selection).
-#[cfg(not(t703_mimalloc))]
-fn fill_class(size: usize, want_full: usize, records: &mut SystemArray) -> Result<(), String> {
-    let layout = Layout::from_size_align(size, WORKLOAD_ALIGN).expect("fill_class: layout");
-    sync_refill(&layout)?;
-    let mut acc = BaseAcc::new();
-    let max_batches = ((want_full + 4) * (SEGMENT_BYTES / size)).div_ceil(REFILL_N) + 16;
-    for _ in 0..max_batches {
-        take_batch(&layout, records, &mut acc, size);
-        if acc.len >= want_full + 2 {
-            return Ok(());
-        }
-    }
-    Err(format!(
-        "fill_class: no convergence to {want_full}+2 bases ({size}B)"
-    ))
-}
-
-/// Global base registry in first-appearance order; addresses never sorted.
-#[cfg(not(t703_mimalloc))]
-struct Registry {
-    base: [usize; MAX_BASES],
-    req_c: [usize; MAX_BASES],
-    decoy_c: [usize; MAX_BASES],
-    len: usize,
-}
-
-#[cfg(not(t703_mimalloc))]
-impl Registry {
-    fn new() -> Registry {
-        Registry {
-            base: [0; MAX_BASES],
-            req_c: [0; MAX_BASES],
-            decoy_c: [0; MAX_BASES],
-            len: 0,
-        }
-    }
-
-    fn add(&mut self, class_req: bool, records: &SystemArray) -> Result<(), String> {
-        for i in 0..records.filled {
-            let b = segment_base(records.get(i));
-            let j = match (0..self.len).find(|&j| self.base[j] == b) {
-                Some(j) => j,
-                None => {
-                    if self.len >= MAX_BASES {
-                        return Err("registry: base table exhausted".to_string());
-                    }
-                    self.base[self.len] = b;
-                    self.req_c[self.len] = 0;
-                    self.decoy_c[self.len] = 0;
-                    self.len += 1;
-                    self.len - 1
-                }
-            };
-            if class_req {
-                self.req_c[j] += 1;
-            } else {
-                self.decoy_c[j] += 1;
-            }
-        }
-        Ok(())
-    }
-
-    /// Exact occupancy: contiguous stride-`size` blocks, tail < `size`.
-    fn base_full(&self, j: usize, class_req: bool, records: &SystemArray, size: usize) -> bool {
-        let count = if class_req {
-            self.req_c[j]
-        } else {
-            self.decoy_c[j]
-        };
-        if count == 0 || records.filled == 0 {
-            return false;
-        }
-        let b = self.base[j];
-        // Sync prefix ⇒ each class's FIRST base is partial: never select.
-        if b == segment_base(records.get(0)) {
-            return false;
-        }
-        let mut seen = 0usize;
-        let mut next_off: Option<usize> = None;
-        for i in 0..records.filled {
-            let p = records.get(i);
-            if segment_base(p) == b {
-                let off = p - b;
-                match next_off {
-                    None => next_off = Some(off + size),
-                    Some(want) if want == off => next_off = Some(off + size),
-                    _ => return false,
-                }
-                seen += 1;
-            }
-        }
-        seen == count
-            && next_off.is_some_and(|end| end <= SEGMENT_BYTES && SEGMENT_BYTES - end < size)
-    }
-}
-
-/// Append one freed base's wave pointers: MEMBERSHIP (every pointer's
-/// base equals the selected base) + EXACT occupancy (dense = full
-/// contiguous run; sparse = injective even stride).
-#[cfg(not(t703_mimalloc))]
-fn push_base_wave(
-    wave_kind: Wave,
-    base: usize,
-    records: &SystemArray,
-    size: usize,
-    count: usize,
-    sparse_per: usize,
-    dst: &mut SystemArray,
-) -> Result<usize, String> {
-    match wave_kind {
-        Wave::Dense => {
-            let mut pushed = 0usize;
-            for i in 0..records.filled {
-                let p = records.get(i);
-                if segment_base(p) == base {
-                    dst.push(p);
-                    pushed += 1;
-                }
-            }
-            if pushed != count {
-                return Err(format!(
-                    "membership: dense base {base:#x} pushed {pushed}, registry {count}"
-                ));
-            }
-            Ok(pushed)
-        }
-        Wave::Sparse => {
-            assert!(
-                count >= sparse_per,
-                "push_base_wave: base {base:#x} holds {count} blocks below \
-                 sparse stride {sparse_per}"
-            );
-            let mut seen = 0usize;
-            let mut next = 0usize;
-            let mut pushed = 0usize;
-            let mut last_slot = None;
-            for i in 0..records.filled {
-                let p = records.get(i);
-                if segment_base(p) != base {
-                    continue;
-                }
-                let j = seen;
-                seen += 1;
-                if j == count * next / sparse_per {
-                    let slot = (p - base) / size;
-                    if last_slot.is_some_and(|prev| prev >= slot) {
-                        return Err(format!(
-                            "occupancy: sparse stride not injective at base {base:#x}"
-                        ));
-                    }
-                    last_slot = Some(slot);
-                    dst.push(p);
-                    pushed += 1;
-                    next += 1;
-                }
-            }
-            if pushed != sparse_per {
-                return Err(format!(
-                    "occupancy: sparse base {base:#x} pushed {pushed}, want {sparse_per}"
-                ));
-            }
-            Ok(pushed)
-        }
-    }
-}
-
-/// mimalloc fallback (RP2 convention); comparative baseline only.
-#[cfg(t703_mimalloc)]
-fn fill_wave_mimalloc(
-    size: usize,
-    fill_groups: usize,
-    free_tail_groups: usize,
-    sparse_per: usize,
-    wave: Wave,
-    dst: &mut SystemArray,
-) {
-    let layout = Layout::from_size_align(size, WORKLOAD_ALIGN).expect("fill_wave: layout");
-    let per_segment = SEGMENT_BYTES * 9 / 10 / size;
-    let first_freed = fill_groups - free_tail_groups;
-    let stride = (per_segment / sparse_per.max(1)).max(1);
-    assert!(
-        per_segment >= sparse_per,
-        "fill_wave: assumed segment below sparse stride"
-    );
-    for g in 0..fill_groups {
-        let freed = g >= first_freed;
-        let mut picked = 0usize;
-        for i in 0..per_segment {
-            // SAFETY: nonzero layout; wave blocks freed once by `main`,
-            // the rest stay live forever.
-            let p = unsafe { GLOBAL.alloc(layout) } as usize;
-            assert!(p != 0, "fill_wave: allocation failed");
-            if freed && (wave == Wave::Dense || (i % stride == 0 && picked < sparse_per)) {
-                dst.push(p);
-                picked += 1;
-            }
-        }
-    }
 }
 
 fn nearest_rank(sorted: &[usize], milli: u64) -> usize {
@@ -559,6 +369,7 @@ struct Plan {
     wave: Wave,
     position: Position,
     size: usize,
+    touch: Touch,
 }
 
 impl Plan {
@@ -574,185 +385,10 @@ impl Plan {
     }
 }
 
-/// Sefer setup: whole-batch fills, global grouping, selection +
-/// validation BEFORE the wave (stack/System bookkeeping only).
-#[cfg(not(t703_mimalloc))]
-fn sefer_fill_and_validate(
-    plan: &Plan,
-    sparse_per: usize,
-    req_records: &mut SystemArray,
-    decoy_records: &mut SystemArray,
-    req_wave: &mut SystemArray,
-    decoy_wave: &mut SystemArray,
-) -> Result<(), String> {
-    // Fill ORDER fixes slot placement; `none` primes without freeing.
-    let req_groups = 1usize;
-    let decoy_groups = match plan.position {
-        Position::None => plan.segments,
-        _ => plan.segments - 1,
-    };
-
-    if plan.position == Position::First {
-        fill_class(plan.size, req_groups, req_records)?;
-        fill_class(DECOY_SIZE, decoy_groups, decoy_records)?;
-    } else {
-        fill_class(DECOY_SIZE, decoy_groups, decoy_records)?;
-        fill_class(plan.size, req_groups, req_records)?;
-    }
-
-    let mut reg = Registry::new();
-    if plan.position == Position::First {
-        reg.add(true, req_records)?;
-        reg.add(false, decoy_records)?;
-    } else {
-        reg.add(false, decoy_records)?;
-        reg.add(true, req_records)?;
-    }
-    if reg.len < 2 {
-        return Err("validation: fewer than two distinct bases".to_string());
-    }
-
-    // Skip the FIRST base; per-class QUOTAS in registration order:
-    // exactly 1 FULL pure requested base (`none`: zero), exactly
-    // `decoy_groups` FULL pure decoy bases.
-    let want_req = usize::from(plan.position != Position::None);
-    let mut sel: [usize; MAX_BASES] = [0; MAX_BASES];
-    let mut sel_len = 0usize;
-    let mut req_sel: Option<usize> = None;
-    let mut decoy_sel_len = 0usize;
-    for j in 1..reg.len {
-        let pure_req = reg.req_c[j] > 0 && reg.decoy_c[j] == 0;
-        let pure_decoy = reg.decoy_c[j] > 0 && reg.req_c[j] == 0;
-        let take = (pure_req
-            && want_req == 1
-            && req_sel.is_none()
-            && reg.base_full(j, true, req_records, plan.size))
-            || (pure_decoy
-                && decoy_sel_len < decoy_groups
-                && reg.base_full(j, false, decoy_records, DECOY_SIZE));
-        if take {
-            if pure_req {
-                req_sel = Some(j);
-            } else {
-                decoy_sel_len += 1;
-            }
-            sel[sel_len] = j;
-            sel_len += 1;
-            if sel_len == plan.segments {
-                break;
-            }
-        }
-    }
-    if sel_len != plan.segments {
-        let rq = usize::from(req_sel.is_some());
-        return Err(format!(
-            "validation: {sel_len} of {} selected (req {rq}, decoy {decoy_sel_len})",
-            plan.segments
-        ));
-    }
-    if let Some(rj) = req_sel {
-        // PLACEMENT BY FILL ORDER (registration index), never address;
-        // class disjointness (registry bases are distinct, belt-and-
-        // braces check).
-        for &j in &sel[..sel_len] {
-            let misplaced = match plan.position {
-                Position::First => j < rj,
-                Position::Last => j > rj,
-                Position::None => false,
-            };
-            if misplaced {
-                return Err(format!(
-                    "validation: decoy reg index {j} violates {:?} placement (req {rj})",
-                    plan.position
-                ));
-            }
-            if j != rj && reg.base[j] == reg.base[rj] {
-                return Err(format!(
-                    "validation: base {:#x} selected for BOTH classes",
-                    reg.base[rj]
-                ));
-            }
-        }
-    } else {
-        // `none`: the primed class must have a FULL live base.
-        let mut primed = false;
-        for j in 1..reg.len {
-            if reg.req_c[j] > 0
-                && reg.decoy_c[j] == 0
-                && reg.base_full(j, true, req_records, plan.size)
-            {
-                primed = true;
-                break;
-            }
-        }
-        if !primed {
-            return Err("validation: none but requested class not primed".to_string());
-        }
-    }
-
-    let mut req_pushed = 0usize;
-    if let Some(rj) = req_sel {
-        req_pushed = push_base_wave(
-            plan.wave,
-            reg.base[rj],
-            req_records,
-            plan.size,
-            reg.req_c[rj],
-            sparse_per,
-            req_wave,
-        )?;
-    }
-    let mut decoy_pushed = 0usize;
-    for &j in &sel[..sel_len] {
-        if Some(j) == req_sel {
-            continue;
-        }
-        decoy_pushed += push_base_wave(
-            plan.wave,
-            reg.base[j],
-            decoy_records,
-            DECOY_SIZE,
-            reg.decoy_c[j],
-            sparse_per,
-            decoy_wave,
-        )?;
-    }
-
-    let req_want = match req_sel {
-        None => 0,
-        Some(rj) => match plan.wave {
-            Wave::Dense => reg.req_c[rj],
-            Wave::Sparse => sparse_per,
-        },
-    };
-    let decoy_want = match plan.wave {
-        Wave::Dense => {
-            let mut s = 0usize;
-            for &j in &sel[..sel_len] {
-                if Some(j) != req_sel {
-                    s += reg.decoy_c[j];
-                }
-            }
-            s
-        }
-        Wave::Sparse => decoy_groups * sparse_per,
-    };
-    if req_pushed != req_want || decoy_pushed != decoy_want {
-        return Err(format!(
-            "validation: freed counts req={req_pushed} (want {req_want}) \
-             decoy={decoy_pushed} (want {decoy_want})"
-        ));
-    }
-    if req_wave.filled + decoy_wave.filled == 0 {
-        return Err("validation: empty wave".to_string());
-    }
-    Ok(())
-}
-
 /// Fresh isolated owner: fill, validate, hand the wave to `main`, wait
 /// for the release, time the calls. Senders drop on every exit path, so
 /// `main`'s receives disconnect instead of hanging.
-fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
+fn run(plan: &Plan) -> Result<RunOut, String> {
     let req_layout =
         Layout::from_size_align(plan.size, WORKLOAD_ALIGN).expect("run: invalid requested layout");
     let decoy_layout =
@@ -779,7 +415,9 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
     let (release_tx, release_rx) = sync_channel(1);
 
     // SAFETY (free_wave): each block is a live owner allocation whose
-    // ownership moved through the channel; freed exactly once.
+    // ownership moved through the channel; freed exactly once. The
+    // FREER never touches: TOUCHED writes happened at fill time, at
+    // each `GLOBAL.alloc` in the owner (task #704).
     fn free_wave(wave: SystemArray, layout: Layout) {
         for i in 0..wave.filled {
             let p = wave.get(i) as *mut u8;
@@ -799,9 +437,9 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
         Ok(())
     };
 
-    std::thread::scope(|scope| -> Result<(SystemArray, u64, usize, bool), String> {
+    std::thread::scope(|scope| -> Result<RunOut, String> {
         // Owner: fresh thread; first allocator traffic is the fill.
-        let owner = move || -> Result<(SystemArray, u64, usize, bool), String> {
+        let owner = move || -> Result<RunOut, String> {
             let (mut req_wave, mut decoy_wave, mut samples) = (req_wave, decoy_wave, samples);
             #[cfg(not(t703_mimalloc))]
             let (mut req_records, mut decoy_records) = (req_records, decoy_records);
@@ -818,7 +456,15 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
             {
                 // RP2 grouping fallback; no observers (fields print blank).
                 if plan.position == Position::First {
-                    fill_wave_mimalloc(plan.size, 1, 1, sparse_per, plan.wave, &mut req_wave);
+                    fill_wave_mimalloc(
+                        plan.size,
+                        1,
+                        1,
+                        sparse_per,
+                        plan.wave,
+                        plan.touch,
+                        &mut req_wave,
+                    );
                 }
                 fill_wave_mimalloc(
                     DECOY_SIZE,
@@ -826,6 +472,7 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
                     decoy_groups,
                     sparse_per,
                     plan.wave,
+                    plan.touch,
                     &mut decoy_wave,
                 );
                 if plan.position != Position::First {
@@ -835,6 +482,7 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
                         usize::from(plan.position != Position::None),
                         sparse_per,
                         plan.wave,
+                        plan.touch,
                         &mut req_wave,
                     );
                 }
@@ -863,50 +511,137 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
             }
 
             let pre = sweep_counters();
+            let reserved_before = if ORACLE { reserved_total() } else { None };
+            let mut reserved_at_exhaustion: Option<u64> = None;
             let (mut violation, mut stored_processed, mut stored_found) = (None, 0usize, false);
-            for call in 0..TIMED_CALLS {
+            // Task #704: diagnostics counters and the page-fault probe
+            // are read OUTSIDE the timed window around EVERY call. The
+            // loop extends past TIMED_CALLS (up to LOOP_CAP) until the
+            // notified backlog is actually exhausted (cumulative
+            // processed == SEGMENTS); longest/p99 stay over the FIRST
+            // TIMED_CALLS samples only.
+            let (mut longest_ns, mut longest_index) = (0usize, 0usize);
+            let mut longest_processed = 0u64;
+            let mut longest_faults: Option<u64> = None;
+            let mut cum_processed = 0u64;
+            let mut total_empty_ns = 0u64;
+            let mut exhausted = false;
+            let mut last = pre;
+            let mut call = 0usize;
+            while call < LOOP_CAP {
+                // Fault probe BEFORE the timer (see t703_probe's doc);
+                // None on unsupported targets (longest_faults BLANK).
+                let f0 = t703_probe::page_faults();
                 let t0 = Instant::now();
                 // SAFETY: nonzero layout; the block stays live for the
                 // process lifetime (nothing is freed after the wave).
                 let timed = unsafe { GLOBAL.alloc(req_layout) } as usize;
                 let elapsed = usize::try_from(t0.elapsed().as_nanos()).expect("ns fits usize");
+                // Fault probe AFTER the timer; the delta is per call.
+                let f1 = t703_probe::page_faults();
                 assert!(timed != 0, "run: timed allocation failed");
                 // SAFETY: inside the live returned block.
                 unsafe { (timed as *mut u8).write_volatile(1u8) };
-                samples.push(elapsed);
-                if call == 0 {
-                    let (processed, found) = match (pre, sweep_counters()) {
-                        (Some((pa, ph)), Some((pb, hh))) => (
-                            usize::try_from(pb.saturating_sub(pa)).expect("delta fits usize"),
-                            hh > ph,
-                        ),
-                        _ => (0, false),
-                    };
-                    if ORACLE
-                        && (processed != plan.expected_processed()
-                            || found != plan.expected_found())
-                    {
-                        violation = Some(format!(
-                            "first timed call: sweep observers (processed={processed}, \
-                             found={found}) do not match the scenario (expected processed={}, \
-                             found={}); the wave failed to notify the owner, local capacity \
-                             bypassed the sweep, or the background maintenance worker consumed \
-                             a publication before the timed call",
-                            plan.expected_processed(),
-                            plan.expected_found()
-                        ));
+                let cur = sweep_counters();
+                let (p_delta, h_delta) = match (last, cur) {
+                    (Some((pa, ph)), Some((pb, hh))) => {
+                        (pb.saturating_sub(pa), hh.saturating_sub(ph))
                     }
-                    stored_processed = processed;
-                    stored_found = found;
+                    _ => (0, 0),
+                };
+                last = cur;
+                // Task #704: the bounded sweep drains at most ONE notified
+                // segment per allocation. Asserted on EVERY call — tail
+                // calls past TIMED_CALLS included: a larger delta means
+                // the bounded sweep exceeded its per-call budget and the
+                // arm's oracle is void.
+                assert!(
+                    !BOUNDED || !ORACLE || p_delta <= 1,
+                    "bounded arm: processed delta {} > 1 on timed call {}",
+                    p_delta,
+                    call
+                );
+                if call < TIMED_CALLS {
+                    samples.push(elapsed);
+                    if elapsed > longest_ns {
+                        longest_ns = elapsed;
+                        longest_index = call;
+                        longest_processed = p_delta;
+                        longest_faults = match (f0, f1) {
+                            (Some(a), Some(b)) => Some(b.saturating_sub(a)),
+                            _ => None,
+                        };
+                    }
+                }
+                cum_processed += p_delta;
+                if !exhausted {
+                    total_empty_ns += elapsed as u64;
+                    exhausted = cum_processed >= plan.segments as u64;
+                    // Reservations are measured AT EXHAUSTION, not at the
+                    // end of the loop: the delta covers exactly the calls
+                    // that drained the notified backlog.
+                    if exhausted {
+                        reserved_at_exhaustion = reserved_total();
+                    }
+                }
+                if call == 0 {
+                    stored_processed = usize::try_from(p_delta).expect("delta fits usize");
+                    stored_found = h_delta > 0;
+                    if ORACLE {
+                        let ok = if BOUNDED {
+                            // First-only budget: exactly ONE notified slot
+                            // is drained on the sweep call in every
+                            // position; only `first` makes it a HIT.
+                            stored_processed == 1
+                                && stored_found == (plan.position == Position::First)
+                        } else {
+                            stored_processed == plan.expected_processed()
+                                && stored_found == plan.expected_found()
+                        };
+                        if !ok {
+                            violation = Some(format!(
+                                "first timed call: sweep observers (processed={}, \
+                                 found={}) do not match the scenario; the wave failed to \
+                                 notify the owner, local capacity bypassed the sweep, or \
+                                 the background maintenance worker consumed a publication \
+                                 before the timed call",
+                                stored_processed,
+                                u8::from(stored_found)
+                            ));
+                        }
+                    }
+                }
+                call += 1;
+                if call >= TIMED_CALLS && (exhausted || !ORACLE) {
+                    break;
                 }
             }
+            let extra_reserved = match (reserved_before, reserved_at_exhaustion) {
+                (Some(b), Some(a)) => Some(a.saturating_sub(b)),
+                _ => None,
+            };
+            let total_empty = if exhausted && ORACLE {
+                Some(total_empty_ns)
+            } else {
+                None
+            };
             let cycle_ns = u64::try_from(cycle_start.elapsed().as_nanos()).expect("cycle fits u64");
             #[cfg(not(t703_mimalloc))]
             drop((req_records, decoy_records));
             drop((wave_tx, release_rx));
             match violation {
                 Some(msg) => Err(msg),
-                None => Ok((samples, cycle_ns, stored_processed, stored_found)),
+                None => Ok((
+                    samples,
+                    cycle_ns,
+                    stored_processed,
+                    stored_found,
+                    longest_index,
+                    longest_processed,
+                    longest_faults,
+                    total_empty,
+                    extra_reserved,
+                )),
             }
         };
         let handle = scope.spawn(owner);
@@ -925,13 +660,12 @@ fn run(plan: &Plan) -> Result<(SystemArray, u64, usize, bool), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = "usage: t703_ingress <SEGMENTS 4|16|64> <WAVE dense|sparse> \
-                 <POSITION first|last|none> <SIZE 64|1024>";
+    let usage = "usage: t703_ingress <SEGMENTS 4|16|64> <WAVE dense|sparse> <POSITION first|last|none> <SIZE 64|1024> <TOUCH touched|untouched>";
     let bad = |usage: &str| -> ExitCode {
         eprintln!("{usage}");
         ExitCode::from(2)
     };
-    if args.len() != 4 {
+    if args.len() != 5 {
         return bad(usage);
     }
     let segments = match args[0].parse::<usize>() {
@@ -948,15 +682,40 @@ fn main() -> ExitCode {
         Ok(s) if matches!(s, 64 | 1024) => s,
         _ => return bad(usage),
     };
+    let Some(touch) = Touch::parse(&args[4]) else {
+        return bad(usage);
+    };
     let plan = Plan {
         segments,
         wave,
         position,
         size,
+        touch,
     };
     match run(&plan) {
-        Ok((samples, cycle_ns, processed, found)) => {
-            report(&plan, samples, cycle_ns, processed, found);
+        Ok((
+            samples,
+            cycle_ns,
+            processed,
+            found,
+            longest_index,
+            longest_processed,
+            longest_faults,
+            total_empty_ns,
+            extra_reserved,
+        )) => {
+            report(
+                &plan,
+                samples,
+                cycle_ns,
+                processed,
+                found,
+                longest_index,
+                longest_processed,
+                longest_faults,
+                total_empty_ns,
+                extra_reserved,
+            );
             ExitCode::SUCCESS
         }
         Err(msg) => {
@@ -967,7 +726,19 @@ fn main() -> ExitCode {
 }
 
 /// Emit the headerless CSV row (post-measurement only).
-fn report(plan: &Plan, samples: SystemArray, cycle_ns: u64, processed: usize, found: bool) {
+#[allow(clippy::too_many_arguments)]
+fn report(
+    plan: &Plan,
+    samples: SystemArray,
+    cycle_ns: u64,
+    processed: usize,
+    found: bool,
+    longest_index: usize,
+    longest_processed: u64,
+    longest_faults: Option<u64>,
+    total_empty_ns: Option<u64>,
+    extra_reserved: Option<u64>,
+) {
     let mut v: Vec<usize> = Vec::with_capacity(TIMED_CALLS);
     for i in 0..TIMED_CALLS {
         v.push(samples.get(i));
@@ -976,23 +747,46 @@ fn report(plan: &Plan, samples: SystemArray, cycle_ns: u64, processed: usize, fo
     let longest_ns = *v.last().expect("samples collected");
     let p99_ns = nearest_rank(&v, P99_MILLI);
     let p999_ns = nearest_rank(&v, P999_MILLI);
-    // Observer fields blank on non-diagnostic arms (never zero stubs).
-    let (processed_field, found_field) = if ORACLE {
-        (processed.to_string(), u8::from(found).to_string())
-    } else {
-        (String::new(), String::new())
-    };
+    // Diagnostic fields blank on non-oracle arms (never zero stubs);
+    // longest_faults is probe-based and prints on EVERY arm (numeric on
+    // Linux 64-bit / Windows, BLANK on unsupported targets).
+    let longest_faults_field = longest_faults.map(|v| v.to_string()).unwrap_or_default();
+    let blank = (
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+    );
+    let (processed_field, found_field, longest_processed_field, total_empty_field, extra_field) =
+        if ORACLE {
+            (
+                processed.to_string(),
+                u8::from(found).to_string(),
+                longest_processed.to_string(),
+                total_empty_ns.map(|v| v.to_string()).unwrap_or_default(),
+                extra_reserved.map(|v| v.to_string()).unwrap_or_default(),
+            )
+        } else {
+            blank
+        };
     println!(
-        "{},{},{},{},{},{},{},{},{},{}",
+        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         plan.segments,
         plan.wave.name(),
         plan.position.name(),
         plan.size,
+        plan.touch.name(),
         longest_ns,
         p99_ns,
         p999_ns,
         cycle_ns,
         processed_field,
         found_field,
+        longest_index,
+        longest_processed_field,
+        longest_faults_field,
+        total_empty_field,
+        extra_field,
     );
 }

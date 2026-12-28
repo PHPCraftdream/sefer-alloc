@@ -108,6 +108,12 @@ impl AllocCore {
         #[cfg(feature = "bench-internals")]
         crate::alloc_core::B4_FIND_SEGMENT_CALLS
             .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        // Task #704: NO budget reset here — `find_segment_with_free` can run
+        // several times for one allocation (the refill batch loop, or the
+        // rescue wrapper below). The per-ALLOCATION reset lives at the
+        // allocation entries (`alloc_small_via_discovery`,
+        // `refill_class_bump_impl`); all discovery sites of the allocation
+        // share the one budget.
         #[cfg(all(feature = "bench-internals", feature = "internals"))]
         {
             self.diag_counted_keep = false;
@@ -181,6 +187,11 @@ impl AllocCore {
     /// a directory bug could otherwise cause. Directory feature, no NUMA.
     #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
     pub(crate) fn find_segment_with_free_forced(&mut self, class_idx: usize) -> Option<*mut u8> {
+        // Task #704: the forced rescue does NOT reopen the ingress-sweep
+        // budget. It is exhaustive and never consults the ingress (its
+        // `ingress` is `None`), so the spent flag cannot affect it; the
+        // per-allocation budget stays owned by the allocation entries, and no
+        // spent flag can ghost into a later allocation (every entry resets).
         #[cfg(all(feature = "bench-internals", feature = "internals"))]
         {
             self.diag_counted_keep = true;
@@ -192,6 +203,29 @@ impl AllocCore {
                 rescue: true,
             },
         )
+    }
+
+    /// Task #704 (`bounded-ingress-sweep`): bounded-only recovery of a pending
+    /// Small target whose fresh carve could not be prepared (route/issue-run
+    /// metadata refusal — a resource failure, never a capacity miss). ONE
+    /// forced rescue scan; the ingress-sweep budget is NOT reopened (the
+    /// forced scan never consults the ingress) and there is no retry loop.
+    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+    #[inline]
+    pub(crate) fn rescue_small_prepare_failure(&mut self, class_idx: usize) -> Option<*mut u8> {
+        if !self.directory_sidecar.is_null() || self.ingress_armed() {
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::alloc_core::counters::note_p371_forced_rescue();
+            if let Some(seg) = self.find_segment_with_free_forced(class_idx) {
+                #[cfg(feature = "alloc-stats")]
+                directory_stats::directory_rescue_oom_avoided()
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if let Ok(Some(ptr)) = self.pop_free(seg, class_idx) {
+                    return Some(ptr);
+                }
+            }
+        }
+        None
     }
 
     /// Patch S: first pending-bitmap word that can carry payload bits. Payload

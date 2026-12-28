@@ -55,6 +55,15 @@ impl AllocCore {
         // filled / error / break), while pending misses are discarded.
         #[cfg(feature = "bench-internals")]
         let mut window = P371MagCursorWindow::default();
+        // Task #704: one batch refill serves ONE allocation, and the loop
+        // below can reach `find_segment_with_free` more than once (partial
+        // batch drains). The ingress-sweep budget is per ALLOCATION, so it
+        // is opened here — once, before the loop — and the loop's discovery
+        // sites share it; `find_segment_with_free` itself does not reset.
+        // The forced OOM rescue never reopens the budget: it is exhaustive
+        // and never consults the ingress.
+        #[cfg(feature = "bounded-ingress-sweep")]
+        self.reset_ingress_sweep_budget();
         // B4-M (P1-2): count only magazine refills (batch-API callers pass
         // LIVE and are not counted).
         #[cfg(feature = "bench-internals")]
@@ -212,6 +221,12 @@ impl AllocCore {
                     // Task #388 (P336): an `Err(())` here is a resource failure
                     // (sidecar/issue-run prepare — for a carve, possibly a PARTIAL
                     // prepare that must never be re-run), never a capacity miss.
+                    // Task #704: one bounded forced rescue, then stop.
+                    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+                    {
+                        filled =
+                            self.rescue_carve_prepare_failure(class_idx, out, filled, issue_state);
+                    }
                     return filled;
                 }
             };
@@ -255,6 +270,21 @@ impl AllocCore {
                             // Task #388 (P336): an `Err(())` here is a resource failure
                             // (sidecar/issue-run prepare — for a carve, possibly a PARTIAL
                             // prepare that must never be re-run), never a capacity miss.
+                            // Task #704: one bounded forced rescue — the drain
+                            // serves the pending target from a discovered
+                            // segment's free list, fresh segment included.
+                            #[cfg(all(
+                                feature = "bounded-ingress-sweep",
+                                not(feature = "numa-aware")
+                            ))]
+                            {
+                                filled = self.rescue_carve_prepare_failure(
+                                    class_idx,
+                                    out,
+                                    filled,
+                                    issue_state,
+                                );
+                            }
                             return filled;
                         }
                     };
@@ -326,4 +356,33 @@ impl AllocCore {
     }
 
     // ---- Task #388 (P336): tagged refill wrappers (feature-gated) ----
+
+    /// Task #704 (`bounded-ingress-sweep`): bounded-only recovery for a carve
+    /// metadata preparation failure (`try_carve_batch`'s `Err(())`): ONE
+    /// forced rescue scan (budget NOT reopened, no retry loop); on a hit, one
+    /// freelist drain serves the pending target into `out[filled..]`.
+    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+    fn rescue_carve_prepare_failure(
+        &mut self,
+        class_idx: usize,
+        out: &mut [*mut u8],
+        filled: usize,
+        issue_state: u8,
+    ) -> usize {
+        if !self.directory_sidecar.is_null() || self.ingress_armed() {
+            #[cfg(feature = "bench-internals")]
+            crate::alloc_core::alloc_core::counters::note_p371_forced_rescue();
+            if let Some(seg) = self.find_segment_with_free_forced(class_idx) {
+                #[cfg(feature = "alloc-stats")]
+                directory_stats::directory_rescue_oom_avoided()
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                if let Ok(n) =
+                    self.try_drain_freelist_batch(seg, class_idx, &mut out[filled..], issue_state)
+                {
+                    return filled + n;
+                }
+            }
+        }
+        filled
+    }
 }
