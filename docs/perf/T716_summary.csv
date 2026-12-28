@@ -1,0 +1,23 @@
+series,scenario,ratio,value,low,high,series_verdict
+chain,realloc_x2_cold,head/base pooled,1.1225,1.0974,1.1481,NO-GO
+chain,realloc_x2_cold,head/mi pooled,0.8684,0.6943,1.0862,NO-GO
+chain,realloc_x2_warm,head/base pooled,1.1380,1.1136,1.1629,NO-GO
+chain,realloc_x2_warm,head/mi pooled,1.9341,1.5575,2.4019,NO-GO
+room,grow64,head/base pooled,1.0009,0.9971,1.0047,UNDECIDED
+room,grow64,head/mi pooled,0.9998,0.9675,1.0332,UNDECIDED
+room,grow1k,head/base pooled,1.0000,0.9973,1.0026,UNDECIDED
+room,grow1k,head/mi pooled,0.8902,0.8747,0.9059,UNDECIDED
+room,growmix,head/base pooled,1.0002,0.9980,1.0024,UNDECIDED
+room,growmix,head/mi pooled,0.9589,0.9518,0.9660,UNDECIDED
+room,regrow,head/base pooled,1.0021,0.9989,1.0053,UNDECIDED
+room,regrow,head/mi pooled,0.8645,0.8553,0.8739,UNDECIDED
+room,large,head/base pooled,0.9997,0.9972,1.0022,UNDECIDED
+room,large,head/mi pooled,0.5493,0.5078,0.5943,UNDECIDED
+room,wild,head/base pooled,1.0034,1.0008,1.0061,UNDECIDED
+room,wild,head/mi pooled,0.9563,0.9085,1.0066,UNDECIDED
+room,phase,head/base pooled,1.0037,1.0002,1.0071,UNDECIDED
+room,phase,head/mi pooled,0.9878,0.9735,1.0023,UNDECIDED
+room,realloc_x2_cold,head/base pooled,0.1558,0.1499,0.1618,UNDECIDED
+room,realloc_x2_cold,head/mi pooled,0.1715,0.1087,0.2704,UNDECIDED
+room,realloc_x2_warm,head/base pooled,0.0212,0.0201,0.0222,UNDECIDED
+room,realloc_x2_warm,head/mi pooled,0.0458,0.0329,0.0637,UNDECIDED

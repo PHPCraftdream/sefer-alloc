@@ -7,6 +7,16 @@ Note: t716 production-fast plus large-realloc-growth-room vs production-fast, li
 - head: a0bd03bfbecb7a89ed7d93c8376616a1aba5e87a (a0bd03bfbecb7a89ed7d93c8376616a1aba5e87a), features `production-fast large-realloc-growth-room`
 
 - valid jobs: 10
+- void: run 52391411907 host 1: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 2: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 3: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 4: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 5: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 6: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 7: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 8: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 9: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
+- void: run 52391411907 host 10: top-up refused: every preregistered CPU class completed at least 3 jobs in the first run
 
 A ratio below 1 means the first arm is faster. Per job: 95 % interval over twelve link orders; pooled: over jobs.
 
