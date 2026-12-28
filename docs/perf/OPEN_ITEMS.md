@@ -1126,9 +1126,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
     > **Current state**
     > - **Status:** OPEN — causes by feature known, not fixed; `production` is not affected.
-    > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
-    > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop.
-    > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`.
+    > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. With a store staggered by 64 B per page (#700) the hand-off takes 0.87 to 0.94 of `production` on AMD classes and 1.65 to 4.6 times on Intel classes, level with mimalloc there; formal verdict UNDECIDED; no allocator change. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
+    > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop on an Intel processor.
+    > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
 
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
