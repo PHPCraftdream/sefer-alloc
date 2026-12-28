@@ -40,11 +40,18 @@ fn minimum_large_payload_offset() -> Option<usize> {
         .checked_mul(page)
 }
 
+/// Best effort: refusal does not fail allocation or alter THP accounting.
+#[cfg(not(feature = "large-realloc-growth-room"))]
+fn disable_thp_best_effort(segment: &Segment) {
+    let _ = segment.try_disable_transparent_huge_pages();
+}
+
 /// Best effort. An ORDINARY reservation gets the whole-span form (HEAD
 /// behavior, including the legacy `large-reserved-capacity` whole negative);
 /// an ENLARGED (Linux growth-room, #701) reservation pins ONLY its ordinary
 /// usable prefix `[0, usable_span)` via the range-limited form — never the
 /// enlarged tail. Refusal does not fail allocation or alter THP accounting.
+#[cfg(feature = "large-realloc-growth-room")]
 fn disable_thp_best_effort(segment: &Segment, enlarged: bool, usable_span: usize) {
     if enlarged {
         let _ = segment.try_disable_transparent_huge_pages_range(0, usable_span);
@@ -108,7 +115,10 @@ fn disable_thp_best_effort(segment: &Segment, enlarged: bool, usable_span: usize
 /// therefore exist at the moment the policy is applied, and no payload or
 /// header page faults before it. A failed operation consequently yields an
 /// UNKNOWN token, which is never sampled.
-#[allow(clippy::too_many_arguments)] // #701: the resolved policy rides the shape.
+#[cfg_attr(
+    feature = "large-realloc-growth-room",
+    allow(clippy::too_many_arguments) // #701: the resolved policy rides the shape.
+)]
 pub(crate) fn advise_fresh_large(
     segment: &Segment,
     request_size: usize,
@@ -125,7 +135,7 @@ pub(crate) fn advise_fresh_large(
     //   the constant `ThpTuple::DEFAULT` is used WITHOUT a reload;
     // - `Some(Skip)`: the caller's contended load rides through unchanged;
     // - `None`: the ordinary path — the byte-identical HEAD single load.
-    policy: Option<HugePagePolicyLoad>,
+    #[cfg(feature = "large-realloc-growth-room")] policy: Option<HugePagePolicyLoad>,
     #[cfg(feature = "dense-large-huge")] gate: &mut DenseLargeGate,
 ) -> (usize, u64) {
     // Unsupported platforms exit FIRST, before any `ThpRuntime::current()`
@@ -134,6 +144,15 @@ pub(crate) fn advise_fresh_large(
     if !cfg!(any(target_os = "linux", target_os = "android")) {
         return (0, 0);
     }
+    // Task #343 Stage B v1: exactly ONE policy load per fresh reservation
+    // (see the fn doc for the three outcomes and the side-effect contract).
+    #[cfg(not(feature = "large-realloc-growth-room"))]
+    let (tuple, policy_version) = match ThpPolicyRuntime::fresh_load() {
+        HugePagePolicyLoad::Runtime(tuple, version) => (tuple, version),
+        HugePagePolicyLoad::Unpublished => (ThpRuntime::current(), 0),
+        HugePagePolicyLoad::Skip => return (0, 0),
+    };
+    #[cfg(feature = "large-realloc-growth-room")]
     let (tuple, policy_version) = match policy {
         Some(HugePagePolicyLoad::Runtime(tuple, version)) => (tuple, version),
         // Caller-confirmed unpublished default: the constant, no reload.
@@ -154,11 +173,13 @@ pub(crate) fn advise_fresh_large(
     // range-limited ordinary-prefix negative pins; every ordinary mapping —
     // including legacy `large-reserved-capacity` — keeps the HEAD whole-span
     // method. Inferred, never threaded.
+    #[cfg(feature = "large-realloc-growth-room")]
     let enlarged =
         cfg!(not(feature = "large-reserved-capacity")) && reserved_capacity > usable_span;
     // #701: an ENLARGED reservation is measured against its ORDINARY usable
     // capacity everywhere `reserved_capacity` feeds eligibility; ordinary
     // mappings (including legacy `large-reserved-capacity`) are untouched.
+    #[cfg(feature = "large-realloc-growth-room")]
     let reserved_capacity = if enlarged {
         usable_span
     } else {
@@ -234,10 +255,15 @@ pub(crate) fn advise_fresh_large(
         // an explicit write-once tuple has already made positive advice
         // impossible. Android's default is Off while its tuple may be unset,
         // so do not pin a mapping before a later explicit positive publish.
-        // #701: an ENLARGED reservation pins only its ordinary usable prefix
-        // (never the growth tail); an ordinary mapping keeps the HEAD
-        // whole-span pin — byte-identical advice either way.
-        disable_thp_best_effort(segment, enlarged, usable_span);
+        #[cfg(not(feature = "large-realloc-growth-room"))]
+        disable_thp_best_effort(segment);
+        #[cfg(feature = "large-realloc-growth-room")]
+        {
+            // #701: an ENLARGED reservation pins only its ordinary usable prefix
+            // (never the growth tail); an ordinary mapping keeps the HEAD
+            // whole-span pin — byte-identical advice either way.
+            disable_thp_best_effort(segment, enlarged, usable_span);
+        }
         return (0, 0);
     }
     // Task #410: a moving realloc may carry a separate minimum. Only a
@@ -260,9 +286,14 @@ pub(crate) fn advise_fresh_large(
         // eligible cache-compatible span nor the current map's reserved VA
         // can serve the request; cache reuse and in-place growth therefore
         // cannot inherit a permanent no-THP VMA policy.
-        // #701: the range-limited pin covers only the ordinary prefix of an
-        // ENLARGED mapping; ordinary mappings keep the HEAD whole-span pin.
-        disable_thp_best_effort(segment, enlarged, usable_span);
+        #[cfg(not(feature = "large-realloc-growth-room"))]
+        disable_thp_best_effort(segment);
+        #[cfg(feature = "large-realloc-growth-room")]
+        {
+            // #701: the range-limited pin covers only the ordinary prefix of an
+            // ENLARGED mapping; ordinary mappings keep the HEAD whole-span pin.
+            disable_thp_best_effort(segment, enlarged, usable_span);
+        }
         return (0, 0);
     }
     if !ThpAdvice::eligible(tuple.mode, effective_min_bytes, request_size) {
@@ -273,8 +304,7 @@ pub(crate) fn advise_fresh_large(
         if selected {
             let group_index = LargeThpRequestGroup::of_bytes(request_size as u64).index() as u64;
             let success_token = group_index + 1;
-            let pinned = segment.try_disable_transparent_huge_pages().is_ok();
-            if pinned {
+            if segment.try_disable_transparent_huge_pages().is_ok() {
                 return (
                     0,
                     ThpPolicyRuntime::encode_observation_token(success_token, policy_version),

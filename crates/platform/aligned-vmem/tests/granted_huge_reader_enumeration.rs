@@ -213,12 +213,14 @@ fn expected_for(rel: &str) -> (usize, usize, usize, usize) {
         "src/reservation.rs" => (5, 3, 6, 13),
         "src/reservation_full_parts.rs" => (0, 1, 0, 4),
         "src/api/internal.rs" => (0, 1, 0, 5),
-        // No-THP control: task #701 — `try_disable_transparent_huge_pages`
-        // delegates to `try_disable_transparent_huge_pages_range(0, len)`,
-        // so the file's ONE executable `is_huge()` is the range form's
-        // explicit-huge guard; it rejects the flag before entering the
-        // backend (the whole-span entry point adds no reader of its own).
-        "src/api/advise_huge_pages.rs" => (1, 0, 1, 0),
+        // No-THP control: task #701 — TWO executable `is_huge()` readers in
+        // this file: the whole-span `try_disable_transparent_huge_pages`
+        // keeps its pre-#701 explicit-huge guard EXACTLY (restored verbatim
+        // from 951f17e37, unconditional), and the feature-gated range form
+        // `try_disable_transparent_huge_pages_range`
+        // (`large-realloc-growth-room`) carries its own identical guard;
+        // both reject the flag before entering the backend.
+        "src/api/advise_huge_pages.rs" => (2, 0, 2, 0),
         // Two producers, both `granted_huge: false`: the plain and the 64 KiB page
         // reservation (`MEM_64K_PAGES` is not a large page). No reader.
         "src/api/reserve.rs" => (0, 0, 0, 2),
@@ -282,9 +284,9 @@ fn granted_huge_reader_enumeration_is_pinned() {
         total.bare_is_huge += c.bare_is_huge;
         total.bare_granted_huge += c.bare_granted_huge;
     }
-    assert_eq!(total.is_huge_calls, 6, "{REDERIVE_MSG}");
+    assert_eq!(total.is_huge_calls, 7, "{REDERIVE_MSG}");
     assert_eq!(total.granted_huge_member_reads, 5, "{REDERIVE_MSG}");
-    assert_eq!(total.bare_is_huge, 7, "{REDERIVE_MSG}");
+    assert_eq!(total.bare_is_huge, 8, "{REDERIVE_MSG}");
     assert_eq!(total.bare_granted_huge, 34, "{REDERIVE_MSG}");
 
     let reservation_rs =

@@ -34,6 +34,11 @@ windows-64k-pages = ["aligned-vmem/windows-64k-pages"]
 exact-span-large = []
 # Leaf of the root `windows-large-spans` feature.
 windows-large-spans = []
+# Leaf of the root `large-realloc-growth-room` feature (task #701): forwards
+# to `aligned-vmem`'s leaf, which gates the range-limited no-THP form this
+# crate's `Segment::try_disable_transparent_huge_pages_range` forwarder
+# wraps. Off by default; NOT part of any bundle.
+large-realloc-growth-room = ["aligned-vmem/large-realloc-growth-room"]
 large-reserved-capacity = ["aligned-vmem/lazy-commit"]
 primordial-lazy-commit = ["aligned-vmem/lazy-commit"]
 small-segment-lazy-commit = ["aligned-vmem/lazy-commit"]

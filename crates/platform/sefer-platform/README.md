@@ -39,6 +39,7 @@ numa-aware                empty toggle
 windows-64k-pages         enables aligned-vmem/windows-64k-pages
 windows-large-spans       empty toggle
 exact-span-large          empty toggle
+large-realloc-growth-room enables aligned-vmem/large-realloc-growth-room
 large-reserved-capacity   enables aligned-vmem/lazy-commit
 primordial-lazy-commit    enables aligned-vmem/lazy-commit
 small-segment-lazy-commit enables aligned-vmem/lazy-commit

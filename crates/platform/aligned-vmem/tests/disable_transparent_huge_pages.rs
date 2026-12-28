@@ -268,7 +268,10 @@ fn injected_pre_syscall_failure_then_native_recovery() {
 /// the usable span (an enlarged reservation's growth tail stays THP-eligible).
 /// Layer-1 evidence only, same REQUIRED-evidence rule as the whole-map test
 /// above: an unreadable smaps is a loud failure, never a silent pass.
+/// Gated on the leaf feature `large-realloc-growth-room`, which gates the
+/// range method itself.
 #[cfg(all(
+    feature = "large-realloc-growth-room",
     any(target_os = "linux", target_os = "android"),
     not(miri),
     not(aligned_vmem_mock)
@@ -334,6 +337,7 @@ fn range_nothp_pins_only_the_requested_prefix() {
 
 /// Well-formed zero length is a no-op success; overflow, out-of-range and
 /// misaligned requests are `invalid_argument`, never clamped or widened.
+#[cfg(feature = "large-realloc-growth-room")]
 #[test]
 fn range_nothp_validation_contract() {
     let r = reserve_aligned(4 * MIB, 2 * MIB).expect("reserve");
@@ -362,10 +366,13 @@ fn range_nothp_validation_contract() {
 
 /// No backend on miri, mock, or non-Linux/Android may report the range
 /// premise as established. Typed error, never a fabricated success.
-#[cfg(any(
-    miri,
-    aligned_vmem_mock,
-    not(any(target_os = "linux", target_os = "android"))
+#[cfg(all(
+    feature = "large-realloc-growth-room",
+    any(
+        miri,
+        aligned_vmem_mock,
+        not(any(target_os = "linux", target_os = "android"))
+    )
 ))]
 #[test]
 fn range_nothp_unsupported_backend_is_typed_error() {

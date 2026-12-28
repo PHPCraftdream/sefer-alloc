@@ -60,6 +60,16 @@ huge-pages = []
 # `VirtualAlloc2(MEM_64K_PAGES)`, resolved at run time. Off by default.
 windows-64k-pages = []
 
+# Leaf of the root `large-realloc-growth-room` feature (task #701): the
+# range-limited no-THP form `try_disable_transparent_huge_pages_range`
+# (Linux/Android `MADV_NOHUGEPAGE` over a usable-span prefix), letting an
+# enlarged reservation pin the negative policy on its ordinary prefix
+# without widening it over the growth tail. WITHOUT the feature the
+# whole-span `try_disable_transparent_huge_pages` keeps its pre-#701
+# implementation verbatim and the range method does not compile. Off by
+# default; NOT part of any bundle.
+large-realloc-growth-room = []
+
 # Recording mock + fault injection: replaces the real OS syscalls with a
 # thread-local recording backend (mirrors `numa-shim`'s `mock` feature) plus
 # `mock::fail_next_reserve(n)` / `mock::fail_next_commit(n)` fault injectors.

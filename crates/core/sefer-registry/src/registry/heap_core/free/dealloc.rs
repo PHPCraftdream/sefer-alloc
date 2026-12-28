@@ -251,14 +251,28 @@ impl HeapCore {
         &mut self,
         size: usize,
         align: usize,
-        growth: bool,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
     ) -> *mut u8 {
         // SAFETY: forwarded.
-        let ptr = unsafe { self.core.alloc_large_move_leg(size, align, growth) };
+        let ptr = unsafe {
+            self.core.alloc_large_move_leg(
+                size,
+                align,
+                #[cfg(feature = "large-realloc-growth-room")]
+                growth,
+            )
+        };
         #[cfg(feature = "fastbin")]
         if ptr.is_null() && self.collect_after_refusal(size, align) {
             // SAFETY: forwarded.
-            return unsafe { self.core.alloc_large_move_leg(size, align, growth) };
+            return unsafe {
+                self.core.alloc_large_move_leg(
+                    size,
+                    align,
+                    #[cfg(feature = "large-realloc-growth-room")]
+                    growth,
+                )
+            };
         }
         ptr
     }

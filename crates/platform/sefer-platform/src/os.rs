@@ -602,11 +602,8 @@ impl Segment {
     pub fn try_disable_transparent_huge_pages(&self) -> Result<(), vmem::VmemError> {
         self.0.try_disable_transparent_huge_pages()
     }
-    /// #701/TH-1: range no-THP pin of `[offset, offset + length)` of the usable span; returns the bytes the kernel accepted (the former whole-span forwarder = `[0, len()`; the enlarged reservation pins its ordinary prefix without widening the policy over the growth tail) — full contract in `aligned_vmem`.
-    #[cfg_attr(
-        any(not(feature = "alloc-decommit"), feature = "numa-aware"),
-        allow(dead_code)
-    )]
+    /// #701/TH-1: range no-THP pin of `[offset, offset + length)` of the usable span; returns the bytes the kernel accepted — feature `large-realloc-growth-room`, full contract in `aligned_vmem`.
+    #[cfg(feature = "large-realloc-growth-room")]
     #[cfg(not(feature = "numa-aware"))]
     pub fn try_disable_transparent_huge_pages_range(
         &self,

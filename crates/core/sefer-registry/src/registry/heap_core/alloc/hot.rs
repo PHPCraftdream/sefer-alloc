@@ -710,6 +710,7 @@ impl HeapCore {
                 size,
                 align,
                 crate::alloc_core::ReservationOrigin::Alloc,
+                #[cfg(feature = "large-realloc-growth-room")]
                 false,
             )
         };
@@ -724,6 +725,7 @@ impl HeapCore {
                         size,
                         align,
                         crate::alloc_core::ReservationOrigin::Alloc,
+                        #[cfg(feature = "large-realloc-growth-room")]
                         false,
                     )
                 };

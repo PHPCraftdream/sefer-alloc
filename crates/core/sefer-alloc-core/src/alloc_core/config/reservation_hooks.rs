@@ -209,7 +209,7 @@ impl AllocCore {
 
     /// `#[doc(hidden)]` test getter — not public API. Injected refusals still
     /// pending.
-    #[cfg(feature = "internals")]
+    #[cfg(all(feature = "internals", feature = "large-realloc-growth-room"))]
     #[doc(hidden)]
     #[must_use]
     pub fn dbg_reserve_refusals_pending() -> u32 {
@@ -251,6 +251,7 @@ impl AllocCore {
                 size,
                 align,
                 crate::alloc_core::policy::large_thp_runtime::ReservationOrigin::Alloc,
+                #[cfg(feature = "large-realloc-growth-room")]
                 false,
             )
         }

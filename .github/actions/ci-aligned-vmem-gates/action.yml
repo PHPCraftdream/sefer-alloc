@@ -105,7 +105,7 @@ runs:
     # exit 0 (green-and-dead); the two greps require one named test per
     # FILE. `shell: bash` for -o pipefail (see the mock-release row).
     - run: |
-        cargo test -p aligned-vmem --features "lazy-commit huge-pages fault-injection bench-internals" 2>&1 | tee "$RUNNER_TEMP/vmem-mock-debug.log"
+        cargo test -p aligned-vmem --features "lazy-commit huge-pages fault-injection bench-internals large-realloc-growth-room" 2>&1 | tee "$RUNNER_TEMP/vmem-mock-debug.log"
         grep -F "test records_reserve_and_decommit ... ok" "$RUNNER_TEMP/vmem-mock-debug.log"
         grep -F "test reentrancy_is_silently_dropped_with_outer_record_intact ... ok" "$RUNNER_TEMP/vmem-mock-debug.log"
       shell: bash

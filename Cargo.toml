@@ -383,7 +383,7 @@ windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sef
 # reservation is used. The ordinary prefix receives the same advice as before.
 # No advice is issued on the extra tail or on in-place growth.
 # See docs/perf/T701_PREREG.md.
-large-realloc-growth-room = ["alloc-core", "sefer-alloc-core?/large-realloc-growth-room"]
+large-realloc-growth-room = ["alloc-core", "sefer-alloc-core?/large-realloc-growth-room", "sefer-registry?/large-realloc-growth-room"]
 # 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
 # fresh Large blocks are written densely reserves its Large mappings with
 # 64 KiB pages. No effect elsewhere, with `numa-aware` or with

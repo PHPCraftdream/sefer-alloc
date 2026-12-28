@@ -724,7 +724,7 @@ impl AllocCore {
         &mut self,
         size: usize,
         align: usize,
-        growth: bool,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
     ) -> *mut u8 {
         let size = size.max(crate::alloc_core::size_classes::MIN_BLOCK);
         // SAFETY (`alloc_large` # Safety): upheld by THIS function's caller
@@ -732,7 +732,16 @@ impl AllocCore {
         // so the Linux growth-room widening reserves only for an actual
         // growing move (`new_size > old_size` at the realloc caller); the
         // `ReallocMove` origin (advice/counters) is preserved unchanged.
-        unsafe { self.alloc_large(size, align, ReservationOrigin::ReallocMove, growth) }.0
+        unsafe {
+            self.alloc_large(
+                size,
+                align,
+                ReservationOrigin::ReallocMove,
+                #[cfg(feature = "large-realloc-growth-room")]
+                growth,
+            )
+        }
+        .0
     }
 
     /// Realloc MOVE-leg allocator (task #332 stage A): identical to
@@ -750,7 +759,11 @@ impl AllocCore {
     /// to keep the `mem` directory within its 7-entry limit).
     #[must_use]
     #[inline(always)]
-    pub(super) fn alloc_realloc_move(&mut self, layout: Layout, growth: bool) -> *mut u8 {
+    pub(super) fn alloc_realloc_move(
+        &mut self,
+        layout: Layout,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
+    ) -> *mut u8 {
         let size = layout
             .size()
             .max(crate::alloc_core::size_classes::MIN_BLOCK);
@@ -767,8 +780,14 @@ impl AllocCore {
             // `Layout::from_size_align` succeeds.
             #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
             AllocKind::Large => unsafe {
-                self.alloc_large(size, align, ReservationOrigin::ReallocMove, growth)
-                    .0
+                self.alloc_large(
+                    size,
+                    align,
+                    ReservationOrigin::ReallocMove,
+                    #[cfg(feature = "large-realloc-growth-room")]
+                    growth,
+                )
+                .0
             },
         }
     }
