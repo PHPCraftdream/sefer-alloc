@@ -22,8 +22,8 @@ Windows, three hosts each, 3888 rows per host. Entry point: an installed
 
 The feature stays opt-in and in no bundle: this load is built around remote frees,
 and ordinary scenarios with the feature on are not measured here. With
-`class-run-records` one step still copies the run records of a whole segment on
-every eighth pass; this study does not cover that combination.
+`class-run-records` one step still copies the run records of a whole segment: once,
+on the segment's eighth drain. This study does not cover that combination.
 
 ## Tables
 
