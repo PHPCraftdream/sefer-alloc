@@ -1,0 +1,27 @@
+{
+ "note": "t710 null pair production vs production, short chains, linux",
+ "os": "linux",
+ "kind": "opt-in",
+ "target": [
+  "realloc_x1p25"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.05,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeded_control": "job-geomean",
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V74 80-Core Processor"
+ ]
+}

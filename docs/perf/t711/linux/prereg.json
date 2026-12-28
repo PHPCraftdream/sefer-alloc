@@ -1,0 +1,27 @@
+{
+ "note": "t711 large handoff with a rotating store, production plus dense-large-huge",
+ "os": "linux",
+ "kind": "opt-in",
+ "target": [
+  "large_handoff"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.05,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeded_control": "job-geomean",
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 9V74 80-Core Processor",
+  "Intel(R) Xeon(R) 6975P-C"
+ ]
+}
