@@ -10,9 +10,8 @@
 //! reports the native outcome so advice charges are returned only on success.
 //! Decommit/recommit delegate to the corresponding `aligned-vmem` operations.
 
-// The crate is `#![deny(unsafe_code)]` with `alloc-core` on; this is one of
-// the documented `unsafe` seams. `allow` lifts the crate-level `deny` for
-// this file only for the unsafe release family in `aligned-vmem`.
+// One of the documented `unsafe` seams; `allow` lifts the crate-level
+// `deny(unsafe_code)` for the unsafe release family in `aligned-vmem` only.
 #![allow(unsafe_code)]
 
 use core::ptr::NonNull;
@@ -603,9 +602,17 @@ impl Segment {
     pub fn try_disable_transparent_huge_pages(&self) -> Result<(), vmem::VmemError> {
         self.0.try_disable_transparent_huge_pages()
     }
-
+    /// #701/TH-1: range no-THP pin of `[offset, offset + length)` of the usable span; returns the bytes the kernel accepted — feature `large-realloc-growth-room`, full contract in `aligned_vmem`.
+    #[cfg(feature = "large-realloc-growth-room")]
+    #[cfg(not(feature = "numa-aware"))]
+    pub fn try_disable_transparent_huge_pages_range(
+        &self,
+        offset: usize,
+        length: usize,
+    ) -> Result<usize, vmem::VmemError> {
+        vmem::Reservation::try_disable_transparent_huge_pages_range(&self.0, offset, length)
+    }
     /// Range-limited huge-page hint for `[offset, offset + length)` of the span; returns the bytes the kernel accepted.
-    // Used by the dependent fresh-path THP integration.
     #[cfg_attr(
         any(not(feature = "alloc-decommit"), feature = "numa-aware"),
         allow(dead_code)
@@ -621,17 +628,15 @@ impl Segment {
     }
 }
 
-// Reservation already implements Send, so Segment derives it automatically.
-// Keep that derivation: a manual unsafe impl would conceal a future !Send field.
-// This assertion pins exclusive-ownership transfer without freezing that proof.
+// `Segment` derives `Send` (via `Reservation`) — keep it; the assertion pins
+// exclusive-ownership transfer and a manual `unsafe impl` would hide a future !Send field.
 const _: () = {
     fn assert_send<T: Send>() {}
     let _ = assert_send::<Segment>;
 };
 
-// NOTE: `Segment` is intentionally NOT `Sync` (same as before). Writes into
-// the span happen via raw pointers in the `node` seam under the single-threaded
-// Phase 8 invariant; no synchronisation for concurrent writes.
+// NOTE: `Segment` is intentionally NOT `Sync` (same as before): span writes go
+// through the `node` seam raw pointers under the single-threaded Phase 8 invariant.
 
 /// Release a whole OS reservation. Thin wrapper over
 /// [`aligned_vmem::release`].
@@ -647,12 +652,9 @@ const _: () = {
 /// caller transfers ownership exactly once: no `Segment` handle, alias or
 /// later call may use or release the range afterwards.
 //
-// P1.4: made `unsafe fn` (R25-1 class: a safe `pub fn` freeing memory via a
-// raw pointer must not be public API). The root keeps a `pub(crate)` safe
-// wrapper with the pre-extraction signature.
-// P1.6: `#[inline]` — thin `vmem::release` forwarder + counter; on the
-// decomp_os_roundtrip_8x IAI path this call is paid once per round-trip
-// through the root `pub(crate)` wrapper (plan step P1.6).
+// P1.4: `unsafe fn` (a safe pub fn freeing memory must not be public API);
+// P1.6: `#[inline]` — thin `vmem::release` forwarder + counter, paid once per
+// IAI round-trip through the root `pub(crate)` wrapper.
 #[inline]
 pub unsafe fn release_segment(reservation: *mut u8, reservation_len: usize) {
     if reservation.is_null() {

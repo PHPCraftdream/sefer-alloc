@@ -251,6 +251,26 @@ impl AllocCore {
         }
     }
 
+    /// A live Large span grew IN PLACE by `delta` bytes (the #701
+    /// reserved-capacity grow advanced `span_usable` without a move): credit
+    /// the delta so `live` stays balanced against `large_cache_note_free`'s
+    /// span-sized debit at the eventual dealloc.
+    #[cfg(all(
+        target_os = "linux",
+        feature = "large-realloc-growth-room",
+        not(feature = "numa-aware"),
+        not(feature = "large-reserved-capacity"),
+        feature = "alloc-decommit"
+    ))]
+    #[inline]
+    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, delta: usize) {
+        if let Some(e) = self.adaptive_ext() {
+            let a = &mut e.adapt;
+            a.live = a.live.saturating_add(delta);
+            a.peak = a.peak.max(a.live);
+        }
+    }
+
     /// A span of `usable` bytes left the cache (or was refused) under slot or
     /// budget pressure: remember it.
     #[inline]
@@ -357,6 +377,15 @@ impl AllocCore {
     pub(in crate::alloc_core) fn large_cache_note_miss(&mut self, _usable: usize) {}
     #[inline(always)]
     pub(in crate::alloc_core) fn large_cache_note_free(&mut self, _usable: usize) {}
+    /// No-op twin of the adaptive `large_cache_note_grow` (feature off).
+    #[cfg(all(
+        target_os = "linux",
+        feature = "large-realloc-growth-room",
+        not(feature = "numa-aware"),
+        not(feature = "large-reserved-capacity")
+    ))]
+    #[inline(always)]
+    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, _delta: usize) {}
     #[inline(always)]
     pub(in crate::alloc_core) fn large_cache_note_gone(&mut self, _usable: usize) {}
     #[inline(always)]

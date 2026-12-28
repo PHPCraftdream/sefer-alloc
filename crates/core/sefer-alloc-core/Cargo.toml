@@ -24,6 +24,10 @@ default = []
 alloc-core = ["dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-segment/alloc-core"]
 windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-platform/windows-64k-pages", "sefer-policy/windows-64k-pages"]
 windows-large-spans = ["alloc-core", "sefer-platform/windows-large-spans"]
+# Leaf of the root `large-realloc-growth-room` feature (#701, opt-in,
+# Linux only, NOT bundled). Forwards to `sefer-platform`, which forwards to
+# `aligned-vmem`'s leaf gating the range-limited no-THP form.
+large-realloc-growth-room = ["alloc-core", "sefer-platform/large-realloc-growth-room"]
 alloc-decommit = ["alloc-core", "sefer-policy/alloc-decommit", "sefer-platform/alloc-decommit", "sefer-segment/alloc-decommit"]
 alloc-global = ["alloc-core", "alloc-xthread", "sefer-policy/alloc-global", "sefer-platform/alloc-global", "sefer-segment/alloc-global"]
 alloc-segment-directory = ["alloc-core", "sefer-segment/alloc-segment-directory"]

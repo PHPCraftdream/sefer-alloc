@@ -423,36 +423,32 @@ impl SegmentHeader {
         Node::read_usize(Node::offset(base, off) as *const usize)
     }
 
-    /// R12-4 (feature `large-reserved-capacity`): overwrite the header's
-    /// `span_usable` field (field-specific `usize` store) and invalidate the
-    /// first-life THP observation token. Used by the OPT-G grow path to advance
-    /// the
-    /// COMMITTED frontier after successfully committing
-    /// `[old span_usable, new span_usable)` via
-    /// `crate::alloc_core::os::commit_pages` — `span_usable`'s own meaning (the
-    /// segment's TRUE COMMITTED span) is UNCHANGED by this addition; this is
-    /// simply the first production write site for a field that was
-    /// previously write-once (see [`SegmentHeader::span_usable`]'s doc,
-    /// which this call site's own doc extends rather than contradicts).
-    ///
-    /// Safety discipline: called ONLY by the owning thread's `realloc` path,
-    /// immediately after a successful `commit_pages` call for the exact same
-    /// range — the field sits at a fixed offset disjoint from `bump` /
-    /// `owner_state`, so no cross-field race, and no cross-thread reader ever
-    /// races the OWNER growing its own segment's committed frontier (the
-    /// cross-thread reads of `span_usable_at`/`safe_payload_read_span` only
-    /// ever need a LOWER BOUND on the committed span to stay sound — see
-    /// `AllocCore::safe_payload_read_span`'s doc — and this call only ever
-    /// GROWS the value, never shrinks it, so a stale (pre-grow) read is
-    /// merely conservative, never unsound). It also invalidates the owner's
-    /// first-life THP observation token on every call, even a same-value store.
+    /// Overwrite the header's `span_usable` field (field-specific `usize`
+    /// store) and invalidate the first-life THP observation token. Used by
+    /// the OPT-G grow path to advance the accounted committed frontier —
+    /// this is the field's only production write site (see
+    /// [`SegmentHeader::span_usable`]'s doc). The field sits at a fixed
+    /// offset disjoint from `bump` / `owner_state`, so no cross-field race;
+    /// cross-thread readers of `span_usable_at`/`safe_payload_read_span`
+    /// only need a LOWER BOUND, which monotonic growth preserves (a stale
+    /// pre-grow read is merely conservative, never unsound).
     ///
     /// # Safety
     ///
     /// `base` must be the aligned base of a live segment with an initialized
-    /// header; the caller must hold exclusive owner access (the owning
-    /// thread's `realloc` path, immediately after a successful `commit_pages`
-    /// of exactly the grown range).
+    /// header, and the caller must hold exclusive owner access (the owning
+    /// thread's `realloc` path — the single writer of `span_usable`).
+    ///
+    /// The new value must be nondecreasing (never smaller than the current
+    /// frontier), aligned to the RUNTIME page size (a multiple of the
+    /// current page size — NOT a fixed `SEGMENT` multiple; legacy call
+    /// sites passed page-sized multiples), `<= reserved_capacity`, and the
+    /// ENTIRE grown range `[old span_usable, new span_usable)` must be
+    /// writable via exactly one of the two supported mechanisms: an
+    /// immediately preceding successful `commit_pages` of that exact range,
+    /// or eager Linux growth-room reservation (the whole VA span already
+    /// committed upfront, no `commit_pages` needed). No other call shape is
+    /// permitted.
     #[cfg_attr(not(feature = "large-reserved-capacity"), allow(dead_code))]
     #[inline(always)]
     #[doc(hidden)]

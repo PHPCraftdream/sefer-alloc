@@ -1142,6 +1142,18 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`.
 
+314. **[L] `realloc` doubling chain on Linux: closed by an opt-in only.** (Filed 2026-12-28, task #701; parent card 165.)
+
+    > **Current state**
+    > - **Status:** OPEN — closed by an opt-in only.
+    > - **Current-number-or-verdict:** `realloc_x2_warm` against mimalloc:
+    >   about 2.2 times under `production`, 0.050 with
+    >   `large-realloc-growth-room` (pooled); GO on EPYC 7763, UNDECIDED on 9V74.
+    >   `realloc_x1p25` 7 % slower with the feature, cause not established.
+    > - **Next trigger:** three anchor-valid jobs on EPYC 9V74 under a new
+    >   preregistration, and the cause of the `x1p25` cost.
+    > - **Evidence:** `docs/perf/T701_RESULTS.md`.
+
 312. **[L] `production` takes 1.11 to 1.18 of mimalloc on `wild` and `phase` on EPYC 7763.** (Filed 2026-12-28, task #702.)
 
     > **Current state**

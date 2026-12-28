@@ -232,7 +232,9 @@ export const PURE_OBSERVERS = [
   // P496/task #436: read-only own-heap memo/own_cache/bank probe; numeric addr never dereferenced, no fill/warming/counter/atomic.
   "crates/core/sefer-registry/src/registry/heap_core/diag/diag_probes.rs::dbg_p496_route_probe",
   // P496/task #436: safe wrapper over current_for_trim (no bind) returning three plain booleans; no pointer exposed/stored, no mutation.
-  "src/registry/p496_route_diag.rs::dbg_p496_route_observe"
+  "src/registry/p496_route_diag.rs::dbg_p496_route_observe",
+  // Task #701: one relaxed load of the pending test-injection count.
+  "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_reserve_refusals_pending"
 ];
 
 // Safe mutators: each retained reviewed invariant justification is authoritative.
@@ -452,6 +454,10 @@ export const SAFE_MUTATORS = [
   [
     "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_refuse_next_reserves",
     "sets a plain AtomicU32 test-injection count only; each counted reservation reports an OS refusal, an already-handled production result (task #609)"
+  ],
+  [
+    "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_refuse_after_next_growth_room",
+    "sets a plain AtomicBool test-injection flag only; the next successful growth-room reservation arms one refusal, an already-handled production result (task #701)"
   ],
   [
     "crates/core/sefer-alloc-core/src/alloc_core/config/reservation_hooks.rs::dbg_set_inject_large_register_fail",

@@ -354,6 +354,41 @@ export const OPTIN_ROWS = [
     note: 'Regions stay disabled under `numa-aware`; the installed GlobalAlloc and the Large realloc integrity still hold.',
   },
   {
+    id: 'test-t701-large-realloc-growth-room',
+    kind: 'test',
+    features: 'production internals large-realloc-growth-room bench-internals',
+    env: NEEDS_THP,
+    target: { flag: '--test', name: 't701_large_realloc_growth_room' },
+    note:
+      'Task #701: tests/t701_large_realloc_growth_room.rs — under production the 64 B->2 MiB ' +
+      'doubling chain (moves allowed) then the ONLY in-place leg, 2 MiB->4 MiB, keeps the ' +
+      'pointer with segments_reserved_total frozen while span_usable grows 4 MiB->8 MiB into ' +
+      'the reserved room; marker and shrink checked. Linux-only body.',
+  },
+  {
+    id: 'test-t701-large-realloc-growth-room-hardened',
+    kind: 'test',
+    features: 'production internals hardened large-realloc-growth-room bench-internals',
+    env: NEEDS_THP,
+    target: { flag: '--test', name: 't701_large_realloc_growth_room' },
+    note:
+      'Task #701 hardened companion: runs the same target with `hardened` so the 2->4 MiB ' +
+      'in-place growth-room leg and the shrink stay correct under the rejecting checks too.',
+  },
+  {
+    id: 'test-t701-large-realloc-growth-room-exact-span',
+    kind: 'test',
+    features: 'production internals exact-span-large large-realloc-growth-room bench-internals',
+    env: NEEDS_THP,
+    target: { flag: '--test', name: 't701_large_realloc_growth_room' },
+    note:
+      'Task #701 with `exact-span-large` enabled INDEPENDENTLY: ordinary spans are PAGE-exact, ' +
+      'so every ordinary-geometry expectation is measured at runtime from fresh control ' +
+      'allocations instead of fixed sizes, while growth-room reservations stay SEGMENT-rounded; ' +
+      'cache/adaptive warm reuse, shrink and refusal fallbacks (ordinary geometry, no injection ' +
+      'retry) and the remote free all hold in this regime too.',
+  },
+  {
     id: 'test-advice-capture-native',
     kind: 'test',
     features: 'production alloc-stats internals bench-internals lazy-commit-fault-injection',
@@ -434,5 +469,18 @@ export const OPTIN_ROWS = [
     features: 'production misuse-checks large-reserved-capacity internals bench-internals',
     target: { flag: '--test', name: 'r6_t50_foreign_realloc_committed_span' },
     note: 'A foreign `realloc` with a forged layout is refused before the copy.',
+  },
+  {
+    id: 'test-t701-thp-off-legacy-reserved-capacity',
+    kind: 'test',
+    features: 'production misuse-checks large-reserved-capacity internals bench-internals',
+    env: NEEDS_THP,
+    target: { flag: '--test', name: 'large_reserved_capacity' },
+    note:
+      'Task #701 narrowed THP policy, legacy regime: under `large-reserved-capacity` the ' +
+      'growth-room widening is compiled out, so publishing the nondefault THP `Off` tuple ' +
+      'leaves the legacy reserved-capacity mechanism intact — `reserved_capacity > ' +
+      'span_usable`, a within-capacity growth stays in place with data preserved — and the ' +
+      'Off policy pins `nh` (never `hg`) on the fresh mapping (Linux-only body).',
   },
 ];

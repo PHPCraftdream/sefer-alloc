@@ -16,9 +16,7 @@
 
 use core::alloc::Layout;
 
-// P2.2: the crate-private facade `alloc_core::node::Node` is no longer
-// re-exported to the root; bind the canonical `sefer-segment` node seam
-// (`pub unsafe` `RootNode` forms) directly, under its documented contracts.
+// P2.2: the crate-private facade `alloc_core::node::Node` is no longer re-exported to the root; bind the canonical `sefer-segment` node seam (`pub unsafe` `RootNode` forms) directly, under its documented contracts.
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::policy::large_thp_runtime::ThpRuntime;
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
@@ -30,8 +28,7 @@ use sefer_segment::support::node_impl::RootNode as Node;
 use crate::alloc_core::segment_route::RouteKind;
 use crate::registry::heap_core::HeapCore;
 
-// `MEDIUM_REALLOC_PROMOTION_THRESHOLD` moved to the sibling `dealloc`
-// module with the rest of the former file head; the
+// `MEDIUM_REALLOC_PROMOTION_THRESHOLD` moved to the sibling `dealloc` module with the rest of the former file head; the
 // `medium_promotion_reachable!` macro moved to the crate-wide single source
 // of truth `alloc_core::config::medium_promotion` (R6-T20). The macro is
 // invoked unconditionally below (its `#[cfg]` arms gate the expansions
@@ -41,8 +38,7 @@ use crate::alloc_core::medium_promotion_reachable;
 medium_promotion_reachable! {
     use super::dealloc::MEDIUM_REALLOC_PROMOTION_THRESHOLD;
 }
-// Ph3b: the promotion gate asks the PHYSICAL kind, not the layout's
-// classification — a block that already lives in a Large segment must not be
+// Ph3b: the promotion gate asks the PHYSICAL kind, not the layout's classification — a block that already lives in a Large segment must not be
 // promoted (and is already served by the Large leg). Gated exactly like the
 // threshold const above, since it is used only inside that call site.
 medium_promotion_reachable! {
@@ -148,8 +144,7 @@ impl HeapCore {
         crate::alloc_core::note_realloc_call();
         {
             let own_block = self.core.owned_block_of(ptr);
-            // Task #135 (Part 2): O(1) membership test (`AllocCore::contains_base`
-            // → the OPT-B hash table) replaces the O(segment count) linear scan
+            // Task #135 (Part 2): O(1) membership test (`AllocCore::contains_base` → the OPT-B hash table) replaces the O(segment count) linear scan
             // `segment_bases().any(|b| b == base)`. Same semantics: `true` iff
             // `base` is one of THIS heap's registered, live segments.
             if let Some(owned) = own_block {
@@ -401,7 +396,12 @@ impl HeapCore {
                     // with a power-of-two align.
                     #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
                     unsafe {
-                        self.alloc_large_move_leg_rescued(new_size, old_layout.align())
+                        self.alloc_large_move_leg_rescued(
+                            new_size,
+                            old_layout.align(),
+                            #[cfg(feature = "large-realloc-growth-room")]
+                            (new_size > old_layout.size()),
+                        )
                     }
                 } else {
                     self.alloc_for_move_leg(new_layout, class)
@@ -690,7 +690,12 @@ impl HeapCore {
                 // align.
                 #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
                 unsafe {
-                    self.alloc_large_move_leg_rescued(new_size, old_layout.align())
+                    self.alloc_large_move_leg_rescued(
+                        new_size,
+                        old_layout.align(),
+                        #[cfg(feature = "large-realloc-growth-room")]
+                        (new_size > old_layout.size()),
+                    )
                 }
             } else {
                 self.alloc_with_class(new_layout, class)
@@ -842,8 +847,7 @@ impl HeapCore {
         new_size: usize,
     ) -> Option<*mut u8> {
         let (base, ptr) = (owned.root(), owned.block());
-        // R2-1 parity with the move leg just below: bound the read by the
-        // block's actual committed span, not the caller-supplied
+        // R2-1 parity with the move leg just below: bound the read by the block's actual committed span, not the caller-supplied
         // `old_layout.size()` — a bogus layout must not drive an OOB read.
         // `base` was already proven live by the caller's `contains_base`
         // check, which is also an ownership proof (R2-02).
@@ -899,6 +903,8 @@ impl HeapCore {
                 new_size,
                 old_layout.align(),
                 crate::alloc_core::ReservationOrigin::ReallocMove,
+                #[cfg(feature = "large-realloc-growth-room")]
+                true,
             )
         };
         if new_ptr.is_null() {

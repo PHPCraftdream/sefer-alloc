@@ -1,6 +1,5 @@
 //! Large-path cluster of [`AllocCore`] (mechanical split of `alloc_core.rs`):
-//! an `impl AllocCore { .. }` block with the large/huge alloc + reclaim
-//! methods; a pure code-movement sibling of `alloc_core.rs`, no behavior changed.
+//! `impl AllocCore { .. }` with the large/huge alloc + reclaim methods.
 
 #[cfg(all(
     windows,
@@ -32,14 +31,19 @@ use crate::alloc_core::alloc_core::advise_fresh_large;
 use crate::alloc_core::alloc_core::large_payload_offset;
 use crate::alloc_core::alloc_core::release_large_mapping;
 use crate::alloc_core::alloc_core::AllocCore;
+#[cfg(all(
+    feature = "alloc-decommit",
+    not(feature = "numa-aware"),
+    feature = "large-realloc-growth-room"
+))]
+use crate::alloc_core::policy::large_thp_runtime as thp;
 use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 #[cfg(feature = "internals")]
 use core::sync::atomic::Ordering;
 
-/// `windows-large-spans`: the span for `needed` bytes (header and payload).
-/// `needed`, or twice it for a realloc destination, rounded up to an eighth of
+/// `windows-large-spans`: the span for `needed` bytes (header and payload):
+/// `needed` (or twice it for a realloc destination) rounded up to an eighth of
 /// its power of two (at least 64 KiB), never above the `SEGMENT` rounding.
-/// `None` on overflow.
 #[cfg(all(
     feature = "windows-large-spans",
     any(
@@ -62,54 +66,29 @@ fn windows_large_span(needed: usize, realloc_move: bool) -> Option<usize> {
     )
 }
 
-/// R12-4 (EXPERIMENTAL, feature `large-reserved-capacity`): cap on how large a
-/// Large segment's `reserved_capacity` may grow relative to `SEGMENT` (4 MiB),
-/// regardless of request size. Without a cap, a pathologically large request
-/// (e.g. 512 MiB) would reserve a 1 GiB VA span "for future growth" — cheap on
-/// 64-bit but not free (page-table/TLB footprint, and a bound the OS can
-/// refuse on a constrained VA budget). 64 MiB (16 x SEGMENT) comfortably
-/// covers the realloc-growth-chain scenario this feature targets while keeping
-/// worst-case reservation bounded and predictable.
-///
-/// `not(numa-aware)`: consumed only by `alloc_large_slow`'s `not(numa-aware)`
-/// arm — the `numa-aware` arm always uses eager `numa::reserve_aligned_on_node`
-/// with `reserved_capacity == usable` (same exclusion
-/// `Segment::reserve_capacity_exact` documents). Gating the constant keeps
+/// R12-4 (EXPERIMENTAL, `large-reserved-capacity`): cap on how large a Large
+/// segment's `reserved_capacity` may grow relative to `SEGMENT` (4 MiB) —
+/// without a cap, a huge request would reserve a 1 GiB VA span "for future
+/// growth". 64 MiB (16 x SEGMENT) keeps the reservation bounded while covering
+/// the realloc-growth chain. `not(numa-aware)`: that arm always uses eager
+/// `numa::reserve_aligned_on_node` with `reserved_capacity == usable` (same
+/// exclusion `Segment::reserve_capacity_exact` documents); gating keeps
 /// `--all-features` free of a dead-code warning.
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 const LARGE_RESERVED_CAP_BYTES: usize = 16 * SEGMENT;
 
-/// R12-4/**R14-6** (task #291): geometric growth factor applied to the
-/// page-rounded request size to compute the INITIAL `reserved_capacity`.
-///
-/// R12-4 originally shipped 2x (classic amortised doubling). R13-6's A/B gate
-/// (`docs/perf/R13_6_EXACT_SPAN_RESERVED_CAPACITY_PRODUCTION_GATE.md` §3.3)
-/// measured that a 2x ceiling re-trips on almost every OTHER step of a
-/// doubling-cadence realloc chain (the most common growth pattern; what
-/// `Vec`/`String` do): a segment reserved at `usable * 2` fits exactly one
-/// doubling in place, then the next doubling forces a relocation — a
-/// deterministic iai-measured +102.3% instruction / +52.7% cycles regression
-/// on `benches/perf_gate_iai.rs`'s `realloc_grow` (64 B -> 4 MiB).
-///
-/// R14-6 raises the factor to 4x, chosen by total bytes relocation-copied
-/// across the same 16-step chain (the dominant cost — `Ir` scales with
-/// `memcpy` bytes, since later doublings move MiB-scale prefixes):
-///
-/// | Factor | Relocations / 16 steps | Total bytes copied |
-/// |---|---:|---:|
-/// | 2x (R12-4) | 8 | ~2.67 MiB |
-/// | **4x (R14-6)** | **5** | **~1.14 MiB (-57%)** |
-/// | 8x | 4 | ~2.13 MiB (worse: dominant LAST copy barely shrinks) |
-///
-/// 4x is the sweet spot; see `docs/perf/R14_6_ADAPTIVE_RESERVED_CAPACITY_GATE.md`
-/// for the full before/after iai numbers. A per-chain COMPOUNDING multiplier
-/// models even better in isolation but needs per-segment chain-identity state
-/// (no way to recognise "this fresh segment was born from relocating THIS
-/// SAME logical realloc chain" vs an unrelated fresh `alloc`) — deferred as a
-/// follow-up; a flat constant needs no `SegmentHeader` field and no threading
-/// of a relocation-vs-fresh-alloc hint through the shared `self.alloc(..)`
-/// path OPT-G's slow leg reuses.
-///
+/// R12-4/**R14-6** (task #291): geometric growth factor for the INITIAL
+/// `reserved_capacity`. R12-4 shipped 2x; R13-6's A/B gate measured that a 2x
+/// ceiling re-trips on every OTHER step of a doubling-cadence realloc chain
+/// (what `Vec`/`String` do): reserved at `usable * 2`, exactly one doubling
+/// fits in place, the next forces a relocation. R14-6 raises the factor to 4x
+/// by total bytes relocation-copied across a 16-step chain (`Ir` scales with
+/// `memcpy` bytes): 2x → 8 relocations / ~2.67 MiB; **4x → 5 / ~1.14 MiB
+/// (-57%)**; 8x → 4 / ~2.13 MiB (worse: the dominant LAST copy barely
+/// shrinks). Full iai numbers: `docs/perf/R14_6_ADAPTIVE_RESERVED_CAPACITY_GATE.md`.
+/// A per-chain COMPOUNDING multiplier needs per-segment chain-identity state —
+/// deferred; a flat constant needs no `SegmentHeader` field and no threading
+/// of a relocation-vs-fresh-alloc hint through `self.alloc(..)`'s slow leg.
 /// `not(numa-aware)`: same gating rationale as [`LARGE_RESERVED_CAP_BYTES`].
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 const LARGE_RESERVED_CAP_GROWTH_FACTOR: usize = 4;
@@ -142,20 +121,17 @@ impl AllocCore {
 
     /// Reject before any lifecycle credit or hardened small-layout guard.
     /// Pure predicate since R6-T55: the callers count the rejection (into
-    /// `LOCAL_REJECT_FREES`, not the public foreign/unroutable stat) at their
-    /// own single rejection site.
+    /// `LOCAL_REJECT_FREES`, not the public foreign/unroutable stat).
     ///
     /// # Safety
     ///
-    /// Identical to [`AllocCore::large_payload_mismatch`]'s contract:
-    /// `base` must point to this owner's canonical, live, table-resolved
-    /// Large/segment metadata root; `SegmentHeader::kind_at(base)` and
-    /// `SegmentHeader::read_at(base)` dereference it and therefore require
-    /// the header bytes to be valid for reads for the whole
+    /// Identical to [`AllocCore::large_payload_mismatch`]'s contract: `base`
+    /// must point to this owner's canonical, live, table-resolved
+    /// Large/segment metadata root, valid for reads over the whole
     /// `size_of::<SegmentHeader>()` region and not concurrently mutated for
-    /// the duration of this call. `ptr` is never dereferenced — any value
-    /// (dangling, interior, foreign) is fine. Violating the `base` contract
-    /// is undefined behavior.
+    /// the duration of the call (`kind_at`/`read_at` dereference it). `ptr`
+    /// is never dereferenced — any value is fine. Violating the `base`
+    /// contract is undefined behavior.
     #[cfg_attr(
         not(any(feature = "misuse-checks", debug_assertions)),
         allow(dead_code)
@@ -172,65 +148,49 @@ impl AllocCore {
 
     /// Allocate a large/huge block: reserve a dedicated segment sized to fit,
     /// place the allocation at the first page-aligned offset past the header,
-    /// register the segment, and return the allocation pointer.
+    /// register it, return the allocation pointer.
     ///
     /// **OPT-E (alloc-decommit):** search the Large cache before reserving new
-    /// memory. A hit avoids OS reservation and recommit, but still refreshes
-    /// allocation metadata and registers the reused segment.
-    ///
-    /// **Phase 2 (alloc-decommit):** check lazy decay before serving the request.
-    /// At or below headroom, skip the clock read; otherwise checks are stride-
-    /// throttled, except for a zero interval. An elapsed check may run multiple
-    /// bounded catch-up steps.
+    /// memory; a hit avoids OS reservation and recommit. **Phase 2:** lazy
+    /// decay is checked before serving (stride-throttled, bounded catch-up).
     ///
     /// # Freshness signal (task #221 / R8-8; miri fix R9-1)
-    ///
-    /// Returns `(*mut u8, bool)`; the bool — meaningful only for non-null — is
-    /// `true` iff the allocation lives in a GENUINELY FRESH OS reservation
-    /// whose bytes the OS zero-fills by construction (MEM_COMMIT, anonymous
-    /// `mmap`). Under **miri** it is ALWAYS `false`: aligned-vmem's miri
-    /// aperture falls back to bare `std::alloc::alloc`, which does NOT zero
-    /// (see vmem's `leak_zeroed_pages`), so the caller must zero explicitly.
-    /// `alloc_large_slow` (the only fresh-span producer) yields
-    /// `cfg!(not(miri))`; a `large_cache` HIT (reused segment that may still
-    /// hold the prior occupant's bytes) yields `false` everywhere. Null
-    /// returns carry `true` purely by convention — the bool is unobservable
-    /// for null. This is a conservative, SEGMENT-RESERVATION-level signal with
-    /// no per-block bitmap and no interaction with decommit/MADV_FREE reuse.
+    /// The bool — meaningful only for non-null — is `true` iff the allocation
+    /// lives in a GENUINELY FRESH OS reservation the OS zero-fills by
+    /// construction (MEM_COMMIT, anonymous `mmap`). Under **miri** it is
+    /// ALWAYS `false` (aligned-vmem's miri aperture falls back to bare
+    /// `std::alloc::alloc`, which does NOT zero) — the caller must zero
+    /// explicitly. `alloc_large_slow` (the only fresh-span producer) yields
+    /// `cfg!(not(miri))`; a `large_cache` HIT yields `false`. Null returns
+    /// carry `true` by convention — unobservable for null. A conservative,
+    /// SEGMENT-RESERVATION-level signal: no per-block bitmap, no interaction
+    /// with decommit/MADV_FREE reuse.
     #[allow(unsafe_code)] // P2.1: direct owner-root access.
     ///
     /// # Safety
     ///
     /// P2.2-narrowed to the ACTUAL soundness proof (no body change):
     ///
-    /// - `align` MUST be a non-zero power of two. This clause is the
-    ///   caller-side contract, NOT a claim about the arithmetic below:
-    ///   `align_up` itself handles ANY positive alignment (ceiling
-    ///   division, debug-asserting only non-zero), and
-    ///   `large_payload_offset` applies `max(page_size())` to a smaller
-    ///   `align`. The requirement exists because `align` describes the
-    ///   alignment of a valid `Large` allocation `Layout` — the geometry
-    ///   stored in the segment header and relied on by callers. For a raw
-    ///   `align` that is zero or not a power of two, no behaviour is
-    ///   promised and there is no runtime guard on this hot path.
-    /// - `size` may be ANY `usize` — including values for which
-    ///   `Layout::from_size_align` fails (above `isize::MAX`, or too large
-    ///   for the alignment padding). Every arithmetic step is checked: the
-    ///   header-offset `checked_add` below, the SEGMENT rounding
-    ///   (`checked_mul`, feature OFF) and the page rounding (`checked_mul`,
-    ///   `exact-span-large` ON), so such sizes fail safely (returning
-    ///   `(null, true)`) instead of wrapping — whether via an overflow
-    ///   check or via the OS rejecting an oversized reservation. This is
-    ///   what the `dbg_alloc_large_for_test` R6-CR-4 forwarder (and the
-    ///   r6_t30 `usize::MAX - 4096` case) relies on.
-    /// - Callers routing through a canonical `Layout` (heap_core
-    ///   `alloc`/`realloc`/`alloc_zeroed`, `mem_impl`) trivially satisfy
-    ///   both clauses.
+    /// - `align` MUST be a non-zero power of two — a caller-side contract, NOT
+    ///   a claim about the arithmetic (`align_up` handles ANY positive
+    ///   alignment; `large_payload_offset` applies `max(page_size())` to a
+    ///   smaller `align`). It exists because `align` describes the alignment
+    ///   of a valid `Large` allocation `Layout` — geometry stored in the
+    ///   header and relied on by callers. For zero/non-power-of-two `align`,
+    ///   no behaviour is promised and there is no runtime guard on this path.
+    /// - `size` may be ANY `usize` — even where `Layout::from_size_align`
+    ///   fails. Every arithmetic step is checked (the `checked_add` below,
+    ///   SEGMENT rounding feature-OFF, page rounding `exact-span-large` ON),
+    ///   so such sizes fail safely (returning `(null, true)`) instead of
+    ///   wrapping — what the `dbg_alloc_large_for_test` R6-CR-4 forwarder and
+    ///   the r6_t30 `usize::MAX - 4096` case rely on.
+    /// - Canonical-`Layout` callers (heap_core `alloc`/`realloc`/
+    ///   `alloc_zeroed`, `mem_impl`) trivially satisfy both clauses.
     ///
-    /// The former contract — "`align` a power of two AND the (`size`,
-    /// `align`) pair must be one for which `Layout::from_size_align`
-    /// succeeds" — over-stated the size obligation: representability is NOT
-    /// required for soundness here, only for a non-null result.
+    /// The former contract — "`align` a power of two AND (`size`, `align`)
+    /// representable via `Layout::from_size_align`" — over-stated the size
+    /// obligation: representability is NOT required for soundness here, only
+    /// for a non-null result.
     #[inline]
     #[doc(hidden)] // P2.2: widened from `pub(crate)` so root heap_core callers compile (E0624).
     pub unsafe fn alloc_large(
@@ -238,6 +198,9 @@ impl AllocCore {
         size: usize,
         align: usize,
         origin: ReservationOrigin,
+        #[cfg(feature = "large-realloc-growth-room")]
+        // #701: `true` only for an ACTUAL growing `ReallocMove`.
+        growth: bool,
     ) -> (*mut u8, bool) {
         // Task #332 stage A: `origin` is threaded explicitly (never inferred);
         // R6-CR-3: injected OOM — concede null without touching metadata so a
@@ -280,34 +243,21 @@ impl AllocCore {
         // task #25 (security): `checked_add` for local overflow safety — a
         // wrap here is unreachable under the `Layout` size/align invariant
         // today, but this no longer RELIES on the caller's `Layout` being
-        // well-formed (parity with the realloc path, which already uses
-        // `checked_add`). A wrap → null (a legal alloc-failure signal).
-        //
-        // R6-CR-4: the rounding steps DOWNSTREAM of this `checked_add` (the
-        // SEGMENT rounding in the feature-OFF arm and the page rounding in
-        // the `exact-span-large` arm below) are checked too — an overflow at
-        // ANY step returns null rather than wrapping.
+        // well-formed (parity with the realloc path). A wrap → null (a legal
+        // alloc-failure signal). R6-CR-4: the rounding steps DOWNSTREAM of
+        // this `checked_add` (SEGMENT rounding feature-OFF, page rounding
+        // `exact-span-large` ON) are checked too — an overflow at ANY step
+        // returns null rather than wrapping.
         let needed = match hdr_aligned.checked_add(size) {
             Some(n) => n,
             None => return (core::ptr::null_mut(), true),
         };
         // R12-3 (EXPERIMENTAL, `exact-span-large`): size the physical
-        // reservation to the exact page-rounded request instead of rounding
-        // up to whole SEGMENT-sized (4 MiB) spans — a 260 KiB request costs
-        // ~264 KiB instead of the 4 MiB minimum every Large request pays
-        // today. (The OLD comment claimed `reserve_aligned_on_node` REQUIRES
-        // a SEGMENT multiple for the over-reserve+trim arithmetic; that is
-        // NOT a real backend constraint — both vmem backends trim to an
-        // `align`-aligned `size`-byte span for ARBITRARY size; the SEGMENT
-        // rounding is `os::Segment::reserve`'s own choice. See the feature
-        // doc in `Cargo.toml`.)
-        //
-        // Useful-window sizing and identity are separate: ordinary Large
-        // roots retain SEGMENT alignment; over-segment requests use a
-        // page-aligned biased metadata root, and lookup uses the numeric
-        // payload key, never a masked-pointer metadata root.
-        //
-        // With the feature OFF: round `needed` up to whole SEGMENT spans.
+        // reservation to the exact page-rounded request instead of rounding up
+        // to whole 4 MiB SEGMENT spans (both vmem backends trim for ARBITRARY
+        // size; see the feature doc in `Cargo.toml`). Useful-window sizing and
+        // identity are separate: lookup uses the numeric payload key, never a
+        // masked-pointer metadata root. Feature OFF: round to SEGMENT spans.
         #[cfg(not(any(
             feature = "exact-span-large",
             all(windows, feature = "windows-large-spans")
@@ -323,12 +273,8 @@ impl AllocCore {
             }
         };
         // Task #1074: round to the RUNTIME OS page size, not compile-time
-        // `PAGE` — this value flows into `reserve_capacity_exact` as span
-        // size AND `initial_commit`, and `aligned_vmem::validate_initial_commit`
-        // (task #1037) requires runtime-`page_size()` multiples; a 4 KiB-only
-        // multiple is rejected on 16/64 KiB-page hosts. A whole-`SEGMENT`
-        // multiple is already a page multiple for every supported page size
-        // (≤ 64 KiB ≪ 4 MiB).
+        // `PAGE` — `validate_initial_commit` (task #1037) requires
+        // runtime-`page_size()` multiples; whole-`SEGMENT` multiples qualify.
         #[cfg(feature = "exact-span-large")]
         let usable = {
             // R6-CR-4: checked page rounding (align_up can overflow `q * page`).
@@ -390,19 +336,25 @@ impl AllocCore {
                             slot.reservation(),
                             slot.reservation_len,
                         );
-                        return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
+                        return self.alloc_large_slow(
+                            size,
+                            align,
+                            usable,
+                            hdr_aligned,
+                            origin,
+                            #[cfg(feature = "large-realloc-growth-room")]
+                            growth,
+                        );
                     }
                 };
                 // Update the byte-budget counter: this slot is leaving the cache.
                 self.large_cache_used_bytes =
                     self.large_cache_used_bytes.saturating_sub(slot.usable_size);
                 // P619: when the payload was decommitted at deposit, Windows
-                // must recommit the payload range before any header or payload
-                // write; a refused recommit takes the existing cached-entry-
-                // unusable arm (release the reservation, then allocate fresh).
-                // Other platforms re-fault lazily and make no extra call. The
-                // internals-only inject hook below forces that refusal arm for
-                // the contract test on every platform.
+                // must recommit the payload range before any header/payload
+                // write; a refused recommit takes the cached-entry-unusable
+                // arm. Other platforms re-fault lazily. The internals-only
+                // inject hook below forces that refusal arm for the test.
                 let recommit_ok = {
                     #[cfg(feature = "internals")]
                     let injected =
@@ -453,7 +405,15 @@ impl AllocCore {
                         slot.reservation(),
                         slot.reservation_len,
                     );
-                    return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
+                    return self.alloc_large_slow(
+                        size,
+                        align,
+                        usable,
+                        hdr_aligned,
+                        origin,
+                        #[cfg(feature = "large-realloc-growth-room")]
+                        growth,
+                    );
                 }
                 self.large_cache_note_hit(slot.usable_size);
                 // The cache retains the committed reservation. Before
@@ -463,15 +423,12 @@ impl AllocCore {
                 // and sidecars, not header readers.
                 let bump = hdr_aligned + size;
                 // `span_usable` is carried forward from the CACHED slot's own
-                // `usable_size` — the true physical span of the segment being
-                // reused — NOT recomputed from the new (possibly smaller)
-                // `size`/`align`. Bug #134. R12-4: `reserved_capacity` is
-                // carried forward the same way, from `slot.reserved_capacity`
-                // (the segment's true reserved VA span) — same rationale,
-                // never recomputed.
-                //
-                // Cached geometry is reused verbatim; allocation fields are rewritten.
-                // Debug assertions verify geometry before targeted header writes.
+                // `usable_size` — the true physical span of the reused segment,
+                // NOT recomputed from the new (possibly smaller) `size`/`align`
+                // (bug #134). R12-4: `reserved_capacity` is carried forward the
+                // same way from `slot.reserved_capacity`. Cached geometry is
+                // reused verbatim; allocation fields are rewritten; debug
+                // assertions verify geometry before targeted header writes.
                 #[cfg(debug_assertions)]
                 {
                     // SAFETY: `slot.base.as_ptr()` is a live, table-registered large
@@ -487,7 +444,8 @@ impl AllocCore {
                         "F12: large-cache slot's in-memory reserved_capacity diverged from slot.reserved_capacity"
                     );
                     debug_assert_eq!(
-                        pre.reservation, slot.reservation(),
+                        pre.reservation,
+                        slot.reservation(),
                         "F12: large-cache slot's in-memory reservation diverged from slot.reservation"
                     );
                     debug_assert_eq!(
@@ -543,7 +501,15 @@ impl AllocCore {
                             slot.reservation(),
                             slot.reservation_len,
                         );
-                        return self.alloc_large_slow(size, align, usable, hdr_aligned, origin);
+                        return self.alloc_large_slow(
+                            size,
+                            align,
+                            usable,
+                            hdr_aligned,
+                            origin,
+                            #[cfg(feature = "large-realloc-growth-room")]
+                            growth,
+                        );
                     }
                 };
                 // Count only completed cache hits (registration succeeded).
@@ -574,12 +540,10 @@ impl AllocCore {
                 // Э5 (task #145): load+store instead of `fetch_add` — no `lock xadd`. SOUND for the same
                 // single-writer reason as `HeapCore::tcache_hits`: the counter is per-heap and `alloc_large`
                 // (its only incrementer) runs solely on the owning thread; the cross-thread reader still does a Relaxed load.
-                //
                 // W3: increment the SLOT's counter when this heap is bound
-                // (`large_cache_hits_sink`), else the owned fallback. W3 Part
-                // B: gated behind `alloc-stats` (default OFF) — when off it
-                // compiles out and `stats().large_cache_hits` reads 0. See the
-                // feature doc in Cargo.toml.
+                // (`large_cache_hits_sink`), else the owned fallback; gated
+                // behind `alloc-stats` (default OFF) — when off it compiles out
+                // and `stats().large_cache_hits` reads 0 (see Cargo.toml).
                 #[cfg(feature = "alloc-stats")]
                 {
                     let ctr = self.large_cache_hits_sink.unwrap_or(&self.large_cache_hits);
@@ -595,20 +559,22 @@ impl AllocCore {
             self.large_cache_note_miss(usable);
         }
 
-        self.alloc_large_slow(size, align, usable, hdr_aligned, origin)
+        self.alloc_large_slow(
+            size,
+            align,
+            usable,
+            hdr_aligned,
+            origin,
+            #[cfg(feature = "large-realloc-growth-room")]
+            growth,
+        )
     }
 
     /// The slow (OS round-trip) path for `alloc_large` — called when the
-    /// `large_cache` has no matching entry (lets the cache-hit path `return
-    /// self.alloc_large_slow(...)` cleanly when the table is full).
-    ///
-    /// Every successful path here does a genuinely fresh
-    /// `Segment::reserve`/`numa::reserve_aligned_on_node` reservation, so the
-    /// freshness bool is `cfg!(not(miri))` (see `alloc_large`'s freshness doc:
-    /// every real OS backend zero-fills a fresh reservation, but miri's
-    /// `std::alloc` fallback does NOT — R9-1). Null/OOM returns carry `true`
-    /// by the null-convention noted there (unobservable: the caller only
-    /// consults the bool for non-null).
+    /// `large_cache` has no matching entry. Every successful path here does a
+    /// genuinely fresh `Segment::reserve`/`numa::reserve_aligned_on_node`
+    /// reservation, so the freshness bool is `cfg!(not(miri))` (see
+    /// `alloc_large`'s freshness doc); null/OOM returns carry `true`.
     #[allow(unsafe_code)] // R25-1: item-scoped; owner-constructed fresh-segment unsafe blocks below.
     #[cfg_attr(
         not(all(feature = "alloc-decommit", not(feature = "numa-aware"))),
@@ -621,6 +587,7 @@ impl AllocCore {
         usable: usize,
         hdr_aligned: usize,
         origin: ReservationOrigin,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
     ) -> (*mut u8, bool) {
         // Phase C (numa-aware): steer the large segment to the calling thread's
         // NUMA node, same as for small segments. R11-5: cached accessor.
@@ -634,12 +601,9 @@ impl AllocCore {
             } else {
                 numa::reserve_aligned_on_node(usable, my_node)
             };
-            // Mechanism 2 (task #51): if the OS refused the reservation, the
-            // small-segment hysteresis pool may be holding committed memory the
-            // OS could hand back — drain it and retry ONCE before conceding OOM.
-            // This makes the pool a reclaimable SOFT reserve, not a hard pin: a
-            // large allocation that would otherwise succeed is never starved by
-            // committed-but-idle pooled small segments.
+            // Mechanism 2 (task #51): on OS-refusal drain the hysteresis pool
+            // of committed-but-idle small segments and retry ONCE — the pool
+            // is a reclaimable SOFT reserve, never starves a large allocation.
             #[cfg(feature = "alloc-decommit")]
             let reserved = match reserved {
                 Some(t) => Some(t),
@@ -661,11 +625,11 @@ impl AllocCore {
         #[cfg(not(feature = "numa-aware"))]
         let (base, reservation, reservation_len, reserved_capacity, thp_charge, _thp_observation) = {
             // R12-4: the RESERVED VA span. Feature ON (`usable` already
-            // page-exact from `exact-span-large`): reserve a geometric multiple
-            // of `usable`, capped at `LARGE_RESERVED_CAP_BYTES`, but COMMIT
-            // only `usable` — the rest stays reserved-uncommitted until a
-            // growing `realloc` needs it (`commit_pages`, OPT-G grow path in
-            // `alloc_core.rs`). Feature OFF: reserved == committed.
+            // page-exact): reserve a geometric multiple of `usable`, capped at
+            // `LARGE_RESERVED_CAP_BYTES`, but COMMIT only `usable` — the rest
+            // stays reserved-uncommitted until a growing `realloc` needs it
+            // (`commit_pages`, OPT-G in `alloc_core.rs`). Feature OFF:
+            // reserved == committed.
             #[cfg(feature = "large-reserved-capacity")]
             let reserved_capacity_target = usable
                 .saturating_mul(LARGE_RESERVED_CAP_GROWTH_FACTOR)
@@ -673,28 +637,24 @@ impl AllocCore {
                 .max(usable);
             #[cfg(not(feature = "large-reserved-capacity"))]
             let reserved_capacity_target = usable;
+            #[cfg(all(
+                target_os = "linux",
+                feature = "large-realloc-growth-room",
+                feature = "alloc-decommit",
+                not(feature = "numa-aware"),
+                not(feature = "large-reserved-capacity")
+            ))]
+            #[allow(unused_mut)]
+            let mut reserved_capacity_target = reserved_capacity_target;
 
-            // R12-3: `Segment::reserve` ROUNDS `usable` up to a whole SEGMENT
-            // multiple internally (`os.rs`) — exactly what `exact-span-large`
-            // exists to skip, so this path calls the non-rounding sibling
-            // `reserve_exact` when the feature is on (`usable` is already
-            // runtime-page-exact, task #1074). Feature OFF: `usable` is a
-            // SEGMENT multiple, the rounding is a no-op, nothing observable
-            // changes.
-            //
-            // R12-4: with `large-reserved-capacity` also on, reserve
-            // `reserved_capacity_target` bytes of VA (committing only
-            // `usable`) via `reserve_capacity_exact` — a strict superset of
-            // `reserve_exact` (identical reservation when target == usable,
-            // e.g. at the `LARGE_RESERVED_CAP_BYTES` cap).
+            // R12-3: `Segment::reserve` rounds `usable` to a whole SEGMENT;
+            // R12-4: `large-reserved-capacity` reserves VA, commits `usable`.
             #[cfg(feature = "large-reserved-capacity")]
             let mut seg = if align >= SEGMENT {
                 None
             } else {
                 Segment::reserve_capacity_exact(reserved_capacity_target, usable)
             };
-            // `windows-large-64k-pages`: the page size is fixed by the
-            // reservation, so the gate is asked before it.
             #[cfg(all(
                 windows,
                 target_pointer_width = "64",
@@ -711,10 +671,100 @@ impl AllocCore {
                 feature = "windows-large-64k-pages"
             ))]
             let wide_pages = pages_64k == Pages64k::Yes;
-            // `mut` is needed under `alloc-decommit` (the pool-drain-and-retry
-            // arm below reassigns `seg`). Silence the unused-mut warning when
-            // `alloc-decommit` is off and this binding is never reassigned.
-            #[cfg(not(feature = "large-reserved-capacity"))]
+            // #701: resolve the THP policy ONCE, before the roomy decision — ONE load.
+            #[cfg(all(
+                feature = "alloc-decommit",
+                not(feature = "numa-aware"),
+                feature = "large-realloc-growth-room"
+            ))]
+            let policy_snapshot = if cfg!(all(
+                target_os = "linux",
+                feature = "large-realloc-growth-room",
+                not(feature = "large-reserved-capacity")
+            )) && align < SEGMENT
+                && origin == ReservationOrigin::ReallocMove
+                && growth
+            {
+                Some(match thp::ThpPolicyRuntime::fresh_load() {
+                    thp::HugePagePolicyLoad::Unpublished => {
+                        let current = thp::ThpRuntime::current();
+                        if current == thp::ThpTuple::DEFAULT {
+                            thp::HugePagePolicyLoad::Unpublished
+                        } else {
+                            thp::HugePagePolicyLoad::Runtime(current, 0)
+                        }
+                    }
+                    resolved => resolved,
+                })
+            } else {
+                None
+            };
+            // #701: roomy reservation ONLY on the confirmed unpublished DEFAULT.
+            #[cfg(all(
+                target_os = "linux",
+                feature = "large-realloc-growth-room",
+                not(feature = "large-reserved-capacity"),
+                feature = "alloc-decommit",
+                not(feature = "numa-aware")
+            ))]
+            let growth_room =
+                if !matches!(policy_snapshot, Some(thp::HugePagePolicyLoad::Unpublished)) {
+                    None
+                } else {
+                    size.checked_mul(2)
+                        .map(|two| two.max(SEGMENT))
+                        .and_then(|room| room.checked_add(hdr_aligned))
+                        .and_then(|room| room.checked_next_multiple_of(SEGMENT))
+                        .and_then(|room| {
+                            #[cfg(feature = "internals")]
+                            if crate::alloc_core::large::reservation_state::take_reserve_refusal() {
+                                return None;
+                            }
+                            reserve_large_span(room).map(|seg| (seg, room))
+                        })
+                };
+            // #701: growth-active arm — the roomy reservation replaces the ordinary one on success.
+            #[cfg(all(
+                not(feature = "large-reserved-capacity"),
+                all(
+                    target_os = "linux",
+                    feature = "large-realloc-growth-room",
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware")
+                )
+            ))]
+            #[allow(unused_mut)]
+            let mut seg = if align >= SEGMENT {
+                None
+            } else {
+                match growth_room {
+                    Some((grown, room)) => {
+                        reserved_capacity_target = room;
+                        #[cfg(feature = "internals")]
+                        crate::alloc_core::large::reservation_state::arm_refusal_after_growth_room_once();
+                        Some(grown)
+                    }
+                    None => reserve_large_span(
+                        usable,
+                        #[cfg(all(
+                            windows,
+                            target_pointer_width = "64",
+                            feature = "windows-large-64k-pages"
+                        ))]
+                        wide_pages,
+                    ),
+                }
+            };
+            // Original reserve branch — byte-identical when the growth-room arm is out.
+            #[cfg(all(
+                not(feature = "large-reserved-capacity"),
+                not(all(
+                    target_os = "linux",
+                    feature = "large-realloc-growth-room",
+                    feature = "alloc-decommit",
+                    not(feature = "numa-aware")
+                ))
+            ))]
             #[allow(unused_mut)]
             let mut seg = if align >= SEGMENT {
                 None
@@ -729,15 +779,37 @@ impl AllocCore {
                     wide_pages,
                 )
             };
-            #[cfg(feature = "internals")]
+            // Original refusal hook, byte-identical when the growth-room arm is
+            // out; the growth-active variant skips it when the roomy arm won.
+            #[cfg(all(
+                feature = "internals",
+                not(all(
+                    target_os = "linux",
+                    feature = "large-realloc-growth-room",
+                    not(feature = "large-reserved-capacity")
+                ))
+            ))]
             if align < SEGMENT
                 && crate::alloc_core::large::reservation_state::take_reserve_refusal()
             {
                 seg = None;
             }
+            #[cfg(all(
+                feature = "internals",
+                all(
+                    target_os = "linux",
+                    feature = "large-realloc-growth-room",
+                    not(feature = "large-reserved-capacity")
+                )
+            ))]
+            if align < SEGMENT
+                && reserved_capacity_target == usable
+                && crate::alloc_core::large::reservation_state::take_reserve_refusal()
+            {
+                seg = None;
+            }
             // Mechanism 2 (task #51): pool-drain-and-retry on OS-reservation
-            // failure — see the numa-aware arm above for the rationale (the pool
-            // is a reclaimable soft reserve, not a hard pin).
+            // failure — see the numa-aware arm above (soft reserve).
             #[cfg(feature = "alloc-decommit")]
             if align < SEGMENT && seg.is_none() && self.has_reclaimable_retention() {
                 self.reclaim_retention();
@@ -782,9 +854,8 @@ impl AllocCore {
                     align,
                     hdr_aligned,
                 );
-                // Mechanism 2 (task #51 / R6-CR-9): the biased path must drain the
-                // pooled small segments and retry ONCE too, like the NUMA branch and
-                // the aligned path above — the pool is a reclaimable soft reserve.
+                // Mechanism 2 (task #51 / R6-CR-9): the biased path drains the
+                // pooled small segments and retries ONCE too (soft reserve).
                 #[cfg(feature = "alloc-decommit")]
                 if reserved.is_none() && self.has_reclaimable_retention() {
                     self.reclaim_retention();
@@ -810,7 +881,7 @@ impl AllocCore {
                 let rl = segment.reservation_len();
                 // Advise before the live `Segment` is forgotten; the charge stays a local
                 // until the header is written (or the registration failure returns it).
-                // THP policy covers only align < SEGMENT, non-NUMA fresh Segments; biased and NUMA paths bypass it.
+                // THP policy covers only align < SEGMENT non-NUMA fresh Segments.
                 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
                 let (thp_charge, thp_observation) = advise_fresh_large(
                     &segment,
@@ -819,6 +890,8 @@ impl AllocCore {
                     hdr_aligned + size,
                     reserved_capacity_target,
                     origin,
+                    #[cfg(feature = "large-realloc-growth-room")]
+                    policy_snapshot,
                     #[cfg(feature = "dense-large-huge")]
                     &mut self.dense_gate,
                 );
@@ -844,7 +917,7 @@ impl AllocCore {
         };
         #[cfg(feature = "numa-aware")]
         let (reserved_capacity, thp_charge, _thp_observation) = (usable, 0usize, 0u64);
-
+        // #701: `usable` is stamped VERBATIM; the room lives in `reserved_capacity`.
         // no-panic: register returns None if the segment table is full (too many
         // live large allocations). We release the reservation and return null
         // (graceful OOM) rather than panicking.
@@ -871,11 +944,7 @@ impl AllocCore {
         };
         // Lay down the large header. The allocation lives at `hdr_aligned`.
         let bump = hdr_aligned + size;
-        // Fresh reservation: `span_usable` = the just-computed physical
-        // usable span (`usable`) — this is the ORIGINAL stamping that every
-        // later cache-hit reuse of this segment will carry forward verbatim.
-        // R12-4: `reserved_capacity` is likewise the ORIGINAL reserved VA
-        // span, carried forward the same way.
+        // Fresh reservation: growth-room widening keeps `span_usable`, carries `reserved_capacity`.
         let hdr = SegmentHeader::large(
             id,
             size,

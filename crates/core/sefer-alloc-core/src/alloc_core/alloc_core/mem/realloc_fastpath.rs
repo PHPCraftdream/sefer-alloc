@@ -23,7 +23,14 @@ use crate::alloc_core::alloc_core::AllocCore;
 use crate::alloc_core::config::policy::large_thp_runtime::ThpRuntime;
 use crate::alloc_core::os;
 use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
-#[cfg(feature = "large-reserved-capacity")]
+#[cfg(any(
+    feature = "large-reserved-capacity",
+    all(
+        target_os = "linux",
+        feature = "large-realloc-growth-room",
+        not(feature = "numa-aware")
+    )
+))]
 use crate::alloc_core::segment_header::align_up;
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
 use crate::alloc_core::size_classes::AllocKind;
@@ -397,7 +404,21 @@ impl AllocCore {
                 // See `SegmentHeader::reserved_capacity`'s doc and the
                 // `large-reserved-capacity` feature doc in `Cargo.toml`
                 // for the full R12-3/R12-4 motivation.
-                #[cfg(feature = "large-reserved-capacity")]
+                //
+                // #701: under `large-realloc-growth-room` (Linux, non-NUMA,
+                // without `large-reserved-capacity`) the growing move's fresh
+                // reservation doubles the VA span but stamps `span_usable` at
+                // the request's own size, so the committed-span check fails on
+                // the first leg into the room — the same reserved-capacity
+                // grow arm must serve that feature too.
+                #[cfg(any(
+                    feature = "large-reserved-capacity",
+                    all(
+                        target_os = "linux",
+                        feature = "large-realloc-growth-room",
+                        not(feature = "numa-aware")
+                    )
+                ))]
                 {
                     // Capture-before-implicit-clear: the token and old size
                     // MUST be read BEFORE `try_grow_large_reserved_capacity`,
@@ -558,6 +579,81 @@ impl AllocCore {
         true
     }
 
+    /// #701 sibling (feature `large-realloc-growth-room`, Linux, non-NUMA,
+    /// WITHOUT `large-reserved-capacity`): the growing move's growth-room
+    /// reservation commits the DOUBLED span eagerly (a plain
+    /// `reserve_large_span`, not `reserve_capacity_exact`), so unlike the
+    /// R12-4 twin above there is no missing tail to commit — the grow only
+    /// needs the header advance.
+    ///
+    /// Contract and shape match the twin: returns `true` (and advances
+    /// `span_usable`) iff `required_end <= reserved_capacity`; `false` with
+    /// the header untouched otherwise (caller falls through to the slow
+    /// alloc+copy+free path).
+    ///
+    /// `span_usable` is advanced to `required_end` rounded UP to a whole
+    /// [`os::SEGMENT`] (capped at `reserved_capacity`), so spans stay
+    /// segment-multiples for cache deposit/budget accounting: a first move
+    /// to 4 MiB stamps `span_usable = 4 MiB, reserved_capacity = 8 MiB`, and
+    /// the final growth leg to 4 MiB raises the span to exactly 8 MiB.
+    ///
+    /// The adaptive Large-cache ledger is credited the live-byte delta
+    /// (`new_span_usable - span_usable`) so `adaptive.live` stays balanced
+    /// against `large_cache_note_free`'s span-sized debit at the eventual
+    /// dealloc.
+    #[cfg(all(
+        target_os = "linux",
+        feature = "large-realloc-growth-room",
+        not(feature = "numa-aware"),
+        not(feature = "large-reserved-capacity")
+    ))]
+    #[inline]
+    fn try_grow_large_reserved_capacity(&mut self, base: *mut u8, required_end: usize) -> bool {
+        #[allow(unsafe_code)] // R25-1: scoped unsafe block, owner-realloc contract.
+        // SAFETY: `base` is the aligned base of this owner's live segment
+        // with an initialized header; read-only, owner-held.
+        let reserved_capacity = unsafe { SegmentHeader::reserved_capacity_at(base) };
+        if required_end > reserved_capacity {
+            return false;
+        }
+        #[allow(unsafe_code)] // R25-1: scoped unsafe block, owner-realloc contract.
+        // SAFETY: `base` is the aligned base of a live registered segment with
+        // an initialized header; the read follows the header's `span_usable`
+        // field discipline.
+        let span_usable = unsafe { SegmentHeader::span_usable_at(base) };
+        // `required_end > span_usable` is guaranteed by the call site (this is
+        // only reached after the committed-span check already failed), and the
+        // growth-room reservation committed the whole VA span eagerly, so the
+        // frontier can only move forward — no `commit_pages` here.
+        let new_span_usable = align_up(required_end, os::SEGMENT).min(reserved_capacity);
+        debug_assert!(
+            new_span_usable > span_usable,
+            "the growth-room frontier must strictly advance"
+        );
+        #[allow(unsafe_code)] // R25-1: scoped unsafe block, owner-realloc contract.
+        // SAFETY: `base` is this owner's live Large segment with an
+        // initialized header; this owning `realloc` path is the single writer
+        // of `span_usable` (exclusive owner access). The new frontier is
+        // monotonic (strictly advances — see the `debug_assert!` above),
+        // `SEGMENT`-aligned by `align_up`, and `<= reserved_capacity` by the
+        // early-return check and `.min(reserved_capacity)` above. The entire
+        // grown range is writable because the eager growth-room reservation
+        // committed the whole VA span upfront (see the `set_span_usable_at`
+        // contract: eager Linux growth room is one of the two permitted
+        // mechanisms, standing in for an exact `commit_pages`).
+        unsafe {
+            SegmentHeader::set_span_usable_at(base, new_span_usable);
+        }
+        // Adaptive delta: the heap's live Large bytes grow by exactly the
+        // frontier advance. (The hook twins live in `large_cache_adaptive.rs`
+        // under the same growth-room cfg AND `alloc-decommit`, so the call is
+        // gated the same way — standalone `large-realloc-growth-room` without
+        // `alloc-decommit` has no ledger to credit.)
+        #[cfg(feature = "alloc-decommit")]
+        self.large_cache_note_grow(new_span_usable - span_usable);
+        true
+    }
+
     /// Try in-place realloc after the caller's ownership check. The helper
     /// still probes `canonical_base_of` to validate the base and recover the
     /// allocator-held root and block pointer.
@@ -624,11 +720,28 @@ impl AllocCore {
     #[doc(hidden)]
     #[inline(never)] // cold: only the Large move legs call this.
     #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
-    pub unsafe fn alloc_large_move_leg(&mut self, size: usize, align: usize) -> *mut u8 {
+    pub unsafe fn alloc_large_move_leg(
+        &mut self,
+        size: usize,
+        align: usize,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
+    ) -> *mut u8 {
         let size = size.max(crate::alloc_core::size_classes::MIN_BLOCK);
         // SAFETY (`alloc_large` # Safety): upheld by THIS function's caller
-        // (see `# Safety` above).
-        unsafe { self.alloc_large(size, align, ReservationOrigin::ReallocMove) }.0
+        // (see `# Safety` above). #701: `growth` is threaded to `alloc_large`
+        // so the Linux growth-room widening reserves only for an actual
+        // growing move (`new_size > old_size` at the realloc caller); the
+        // `ReallocMove` origin (advice/counters) is preserved unchanged.
+        unsafe {
+            self.alloc_large(
+                size,
+                align,
+                ReservationOrigin::ReallocMove,
+                #[cfg(feature = "large-realloc-growth-room")]
+                growth,
+            )
+        }
+        .0
     }
 
     /// Realloc MOVE-leg allocator (task #332 stage A): identical to
@@ -646,7 +759,11 @@ impl AllocCore {
     /// to keep the `mem` directory within its 7-entry limit).
     #[must_use]
     #[inline(always)]
-    pub(super) fn alloc_realloc_move(&mut self, layout: Layout) -> *mut u8 {
+    pub(super) fn alloc_realloc_move(
+        &mut self,
+        layout: Layout,
+        #[cfg(feature = "large-realloc-growth-room")] growth: bool,
+    ) -> *mut u8 {
         let size = layout
             .size()
             .max(crate::alloc_core::size_classes::MIN_BLOCK);
@@ -663,8 +780,14 @@ impl AllocCore {
             // `Layout::from_size_align` succeeds.
             #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
             AllocKind::Large => unsafe {
-                self.alloc_large(size, align, ReservationOrigin::ReallocMove)
-                    .0
+                self.alloc_large(
+                    size,
+                    align,
+                    ReservationOrigin::ReallocMove,
+                    #[cfg(feature = "large-realloc-growth-room")]
+                    growth,
+                )
+                .0
             },
         }
     }

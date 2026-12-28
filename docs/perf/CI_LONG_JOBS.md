@@ -543,9 +543,6 @@ Static exact command rows only; no multiline/YAML inference. Key retains cargo/c
   - test-workspace .github/actions/ci-test-workspace/action.yml:9 [ubuntu-latest]
   - test-workspace .github/actions/ci-test-workspace/action.yml:68 [ubuntu-latest]
   - msrv .github/actions/ci-msrv/action.yml:85 [ubuntu-latest]
-- -p aligned-vmem --features "lazy-commit huge-pages fault-injection bench-internals" 2>&1 | tee "$RUNNER_TEMP/vmem-mock-debug.log" (2 occurrences)
-  - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:108 [ubuntu-latest]
-  - test-workspace .github/actions/ci-test-workspace/action.yml:82 [ubuntu-latest]
 - -p aligned-vmem --all-features (2 occurrences)
   - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:210 [ubuntu-latest]
   - msrv .github/actions/ci-msrv/action.yml:82 [ubuntu-latest]
