@@ -69,3 +69,26 @@ Upload partial host CSVs even on timeout. Run aggregation, derivation, and verdi
 The caller reports about 900 seconds including setup for 3,888 processes per host in T706 fork run `52335417016`. At unchanged amortized cost, T715 gives `900 / 3888 × 432 = 100 seconds` per host. With 16-byte rather than 256-byte decoys at equal segment counts, there are 16× as many records. Scaling the entire baseline by 16, including setup and process overhead that need not scale with record count, gives a conservative working estimate of **26m40s** per host. At 24× the baseline, the same grid takes **40 minutes**.
 
 These are planning assumptions, not bounds. Dense final frees can cost more than scaling sparse publication by record count alone. Half the processes also run seven sparse warmups (286,720 extra owner calls each). Fill writes, instrumentation and runner variability can push the mean past the 42-minute run budget (about 5.83 seconds per process), so timeout is possible and yields UNDECIDED. The **50-minute host job** allows 5 minutes for binary download, 42 minutes for the run and 3 minutes for upload and other overhead. Separate OS builds retain 55 minutes each; aggregation retains 20 minutes including a 10-minute raw download cap.
+
+## Amendment before the second run (2026-12-28), written after seeing the first
+
+The first run (fork run 52372178582, commit `a0bd03bfb`) ended in FAIL: on Linux, in
+the `copy` regime, the longest call was up to 11.2 ms and grew with the number of
+segments. The harness has a defect that explains it. The freeing thread dropped its
+list of block addresses, 2 MiB per segment, right after releasing the owner, so the
+unmapping ran at the same time as the owner's first timed call. That call maps memory
+for the copied records and has to wait for the same address-space lock.
+
+What points to it: only Linux, only call 0, only the regime whose first call maps
+memory; one copy handles one segment, yet the time is linear in the number of
+segments (0.09 to 0.17 ms each, and the line through 4 and 64 predicts 16 within
+12 %). T706 frees its list before the release. This is an inference from the data;
+the second run tests it.
+
+Change: the list lives until the owner has finished. Workloads, arms, counts, gates
+and limits stay as they are. The first run decides nothing and stays in the report
+with its raw rows. There is no third run:
+
+- the longest call falls below the limit in every cell: the defect was the cause, and
+  the verdict of the second run counts;
+- it still grows with the segments: the explanation is wrong, and FAIL stands.
