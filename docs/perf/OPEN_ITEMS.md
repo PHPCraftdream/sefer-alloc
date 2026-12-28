@@ -1169,12 +1169,15 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
     > **Current state**
     > - **Status:** OPEN — an opt-in shortens the call; its acceptance rule is not met.
-    > - **Current-number-or-verdict:** written blocks, class absent, 64 dense
-    >   segments: `production` about 7 ms, `bounded-ingress-sweep` about 0.15 ms,
-    >   mimalloc microseconds. T704 verdict FAIL: two hosts above 1 ms, growth
-    >   from 4 to 64 segments and total drain time above their limits.
-    > - **Next trigger:** run T705 under its preregistration to test single-call latency and total drain cost with balanced six-arm controls.
-    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`, `docs/perf/T705_PREREG.md`.
+    > - **Current-number-or-verdict:** T705, `bounded-ingress-sweep`: growth
+    >   from 4 to 64 segments, total drain time and reserved segments within
+    >   limits; longest call 1.00 to 1.06 ms on a full segment of never-written
+    >   16-byte blocks (third host of each system), verdict FAIL on that goal.
+    >   `production` takes 2 to 53 ms in those cells.
+    > - **Next trigger:** bound the drain work inside one segment, under a new
+    >   preregistration.
+    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`,
+    >   `docs/perf/T705_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
