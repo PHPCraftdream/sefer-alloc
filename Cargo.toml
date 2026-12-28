@@ -806,9 +806,9 @@ aligned-medium-classes = ["alloc-core", "sefer-segment?/aligned-medium-classes",
 # kept it opt-in). Feature-OFF builds remain byte-for-byte
 # semantically identical.
 alloc-segment-directory = ["alloc-core", "sefer-segment?/alloc-segment-directory", "sefer-alloc-core?/alloc-segment-directory", "sefer-registry?/alloc-segment-directory"]
-# Task #704: opt-in bounded ingress sweep (default OFF, in NO preset bundle —
-# deliberately not in `production`/`production-fast` until measured). The
-# one-notified-segment limit applies only to ordinary Small discovery,
+# Task #704: opt-in bounded ingress sweep (default OFF, in NO preset bundle; GO on
+# its own load, docs/perf/T706_RESULTS.md). The limit of one slice (512 sidecar
+# words) per allocation or refill applies only to ordinary Small discovery,
 # shared across sites, hit or miss. Retries after OS refusal,
 # post-reclamation retries (including moving realloc), rescue and teardown
 # are exempt and may drain without this limit.
