@@ -1114,17 +1114,35 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
 ### [L] Low-priority — "honest reject" with a documented revisit trigger
 
+307. **[L] `production-fast` on `realloc_x1p25`: the measured gap is about 1 %.** (Filed 2026-12-27, task #659; was [A] until 2026-12-28.)
+
+    > **Current state**
+    > - **Status:** OPEN as low priority — the large part was fixed (one-block
+    >   refill), most of the rest was the launch order of the P651 slot.
+    > - **Current-number-or-verdict:** on the corrected slot 1.014 of `production`
+    >   pooled, upper bound 1.026 (limit 1.05); GO on EPYC 7763, EPYC 9V74 lacks
+    >   valid jobs, so formally UNDECIDED. About 0.55 of mimalloc.
+    > - **Next trigger:** a user report, or a change of the `realloc` path.
+    > - **Evidence:** `docs/perf/T713_RESULTS.md`, `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
+
 310. **[L] `production-fast` is slower than `production` on two loads.** (Filed 2026-12-27, tasks #670, #697.)
 
     > **Current state**
-    > - **Status:** OPEN — causes by feature known, not fixed; `production` is not affected.
-    > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. With a store staggered by 64 B per page (#700) the hand-off takes 0.87 to 0.94 of `production` on AMD classes and 1.65 to 4.6 times on Intel classes, level with mimalloc there; formal verdict UNDECIDED; no allocator change. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
-    > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop on an Intel processor.
-    > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
-    > - **Caution (2026-12-28, task #705):** the T700 stagger still puts a huge
-    >   page's lines in 64 cache sets, so the Intel result does not rule the
-    >   store pattern out; and the P651 slot leans against `head` on short
-    >   Linux windows. Both get a new series after the slot is fixed.
+    > - **Status:** OPEN — the hand-off half is explained, the `realloc` half is
+    >   open; `production` is not affected.
+    > - **Current-number-or-verdict:** Linux. Large blocks handed to another
+    >   thread, `production` plus `dense-large-huge`, with a store that uses every
+    >   cache set (T711): 0.87 to 0.93 of `production` on AMD classes, 1.13 to
+    >   1.74 on Intel ones, level with mimalloc everywhere; formal verdict
+    >   UNDECIDED, no allocator change. The 1.24 of T670 came from the store
+    >   pattern of the load on AMD. Peak RSS doubles with that option alone, not
+    >   with the whole bundle. `realloc` doubling chain: 1.19 times, spread over
+    >   four features at 2 to 7 % each; those shares were read on the old launch
+    >   order of the P651 slot, which leans against `head` on short scenarios.
+    > - **Next trigger:** the `realloc` doubling chain of `production-fast` on the
+    >   corrected slot.
+    > - **Evidence:** `docs/perf/T711_RESULTS.md`, `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`,
+    >   `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
 
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
@@ -1132,11 +1150,15 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Status:** OPEN — closed by an opt-in only.
     > - **Current-number-or-verdict:** `aligned_64k`, against mimalloc: `production-fast`
     >   2.06; with `aligned-medium-classes` 1.01 pooled, `realloc` unchanged; GO on
-    >   EPYC 7763 (T698D) and on 9V45 (T707, 0.99). Not in `production-fast`.
-    > - **Next trigger:** a measurement of the whole bundle with the feature on
-    >   both systems (task #709); then it joins `production-fast` or not.
+    >   EPYC 7763 (T698D) and on 9V45 (T707, 0.99). Not in `production-fast`: in
+    >   the whole bundle (T712) Linux is NO-GO, `aligned_64k` 1.08 on EPYC 7763
+    >   with four times the peak memory; Windows is UNDECIDED, no scenario above
+    >   1.007 pooled.
+    > - **Next trigger:** a form of the feature that acts on Windows only, if the
+    >   owner wants it in the bundle.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
-    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`.
+    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
+    >   `docs/perf/T712_RESULTS.md`.
 
 314. **[L] `realloc` doubling chain on Linux: closed by an opt-in only.** (Filed 2026-12-28, task #701; parent card 165.)
 
@@ -1146,12 +1168,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   about 2.2 times under `production`, 0.050 with
     >   `large-realloc-growth-room` (pooled); GO on EPYC 7763 (T701) and
     >   on 9V74 (T707, 0.075).
-    >   `realloc_x1p25` 7 % slower with the feature, cause not established.
-    > - **Next trigger:** `realloc_x1p25` on the corrected P651 slot; then the
-    >   bundle question.
-    > - **Evidence:** `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`.
-    > - **Caution (2026-12-28, task #705):** the `x1p25` cost is not evidence
-    >   until it is measured again on the fixed P651 slot (see card 307).
+    >   No cost on `realloc_x1p25` on the corrected slot: 0.989 pooled, upper
+    >   bound 1.005, too few valid hosts for a verdict (T713).
+    > - **Next trigger:** a measurement of the whole `production-fast` bundle
+    >   with the feature on Linux, if it is to join.
+    > - **Evidence:** `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
@@ -3300,22 +3321,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Current verdict (ИЗМЕРЕНО, perf stat, b4_pmu_probe, sefer arm, 7 interleaved repeats, judge alignment flags):** instructions change only on bulk16k (0.990×), cycles there 0.993×; the control shapes that never call flush (pair16, mixed — instructions 1.000×) move +2.5 … +5.3 % in cycles from code layout alone, more than the whole K6 effect (+8.5 % on pair16 without alignment flags).
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
-
-307. **[A] `production-fast` is slower than `production` on `realloc_x1p25`.** (Filed 2026-12-27, task #659.)
-
-    > **Current state**
-    > - **Status:** OPEN — the large part is fixed, the rest has no nominated cause.
-    > - **Current-number-or-verdict:** `production-fast` against `production`
-    >   pooled 1.09 after the one-block refill (NO-GO against 1.05; 1.10 and 1.12
-    >   by CPU class), was 1.12 to 1.20. It stays faster than mimalloc (0.66).
-    > - **Next trigger:** a Linux profile of the chain, `production-fast` against
-    >   `production`.
-    > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
-    >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
-    > - **Caution (2026-12-28, task #705):** the P651 slot starts `head` after
-    >   `mi` about twice as often as `base`; on this short chain that accounts
-    >   for most of the remaining gap. Rerun after the slot is fixed before
-    >   profiling.
 
 ## Recently resolved (closure trail — do not re-list as open)
 
