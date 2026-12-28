@@ -1177,23 +1177,20 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
     > **Current state**
-    > - **Status:** OPEN — an opt-in shortens the call; its acceptance rule is not met.
-    > - **Current-number-or-verdict:** T705, `bounded-ingress-sweep` (fork
-    >   run 52261466288): FAIL on the longest call only. Growth from 4 to 64
-    >   segments, total drain time, both controls and reserved segments within
-    >   limits everywhere; the longest call stays at 1.00 to 1.06 ms on a full
-    >   segment of never-written 16-byte blocks (third host of each system);
-    >   written cells sit at 0.45 to 0.8 ms. `production` takes 2 to 53 ms in
-    >   those cells. One call still drains a whole segment, so the
-    >   one-segment-per-call limit is not a limit on the work of a call.
-    > - **Next trigger:** T706 bounds the work inside one segment — a
-    >   resumable cursor over contiguous sidecar word ranges, one slice per
-    >   allocation, resuming the pending range before taking a new notified
-    >   segment — aiming at a median longest call of at most 0.6 ms
-    >   (aspirational, not gating), under its preregistration
-    >   (`docs/perf/T706_PREREG.md`).
-    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`,
-    >   `docs/perf/T705_RESULTS.md`, `docs/perf/T706_PREREG.md`.
+    > - **Status:** OPEN — an opt-in meets its acceptance rule; `production`
+    >   and `production-fast` do not have it.
+    > - **Current-number-or-verdict:** T706, `bounded-ingress-sweep` over
+    >   `production` (fork run 52335417016): GO. The longest call is at most
+    >   0.362 ms (worst cell median, limit 1 ms) against up to 49 ms in
+    >   `production`; the same calls take 1.3 to 2.7 % longer in total (limit
+    >   5 %). One call drains at most 512 sidecar words.
+    > - **Not covered:** the option inside `production-fast`, where
+    >   `class-run-records` copies a whole segment's run records in one call, once,
+    >   on its eighth drain; ordinary loads with the option on.
+    > - **Next trigger:** both of these measured (task #710); then it joins a
+    >   bundle or not.
+    > - **Evidence:** `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
+    >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
