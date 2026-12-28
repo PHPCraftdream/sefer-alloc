@@ -268,8 +268,11 @@ fn run(plan: Plan, copy: bool) -> Result<Row, String> {
             }
             unreachable!()
         });
-        if let Ok(blocks) = receive.recv() {
-            let ends = groups(&blocks, plan.segments);
+        // Unmapping this list (2 MiB per segment) blocks the owner's page mapping
+        // on Linux: keep it until the timed drain is over.
+        let blocks = receive.recv().ok();
+        if let Some(blocks) = &blocks {
+            let ends = groups(blocks, plan.segments);
             let layout = Layout::from_size_align(DECOY_SIZE, WORKLOAD_ALIGN).unwrap();
             for wave in first..=WARMUPS {
                 if proceed.recv().is_err() {
@@ -293,7 +296,9 @@ fn run(plan: Plan, copy: bool) -> Result<Row, String> {
                 release.send(published).unwrap();
             }
         }
-        owner.join().expect("owner failed")
+        let row = owner.join().expect("owner failed");
+        drop(blocks);
+        row
     })
 }
 
