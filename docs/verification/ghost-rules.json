@@ -634,6 +634,8 @@
         "crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large",
         "crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish",
         "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::sweep_slot_slice",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::release_or_pool_empty_segment",
         "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large"
       ],
       "invariants": [
@@ -642,7 +644,9 @@
         "I3 ARMED is written only by the owner, after taking the slot bit, followed by the fence and a full drain",
         "I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell",
         "I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell",
-        "I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots"
+        "I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots",
+        "I7 (task #704 slicing, bounded-ingress-sweep) a fresh slice arms its route (Release + SeqCst fence) before its word window, while resumed slices do not re-arm; the cell is never taken while the resume cursor is in flight, so a producer notification arriving behind the cursor survives untouched and the completed sweep is re-drained from word 0; every slice counts one processed slot and finalization runs only at slice boundaries",
+        "I8 (task #704 slicing) the resume cursor is owner-private plain data containing only (slot, next_word); before any pool admission or release/recycle path loses a slot, it advances a matching in-flight cursor to the next slot with next_word zero, preserving rotation and retaining no base pointer; next_word zero already represents a fresh start"
       ],
       "class": "A",
       "loom": [
@@ -653,7 +657,7 @@
       "real_under_loom": "yes: tests/loom_g1_ingress_exact.rs includes ingress.rs and sidecar_bitmap.rs",
       "decision": "ghost",
       "phase": "SC-6",
-      "reason": "SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spec): a negative discovery answer of an armed heap is trusted; R1 pins every ingress ordering, R3 the publish->check, mask->summary, store->fence and arm->drain orders; ghost events ingress/notified and ingress/taken"
+      "reason": "SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spec): a negative discovery answer of an armed heap is trusted; R1 pins every ingress ordering, R3 the publish->check, mask->summary, store->fence and arm->drain orders; ghost events ingress/notified and ingress/taken; task #704 slicing adds the per-slice arm order, the resume-before-take order and the cursor rules below (R3/R4/R10, feature bounded-ingress-sweep)"
     },
     {
       "id": "P24",
@@ -10190,6 +10194,128 @@
         "tests/large_region_idle.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p654_purge_before_share_return"
+    },
+    {
+      "id": "ingress/slice-cursor-plain",
+      "kind": "R10",
+      "protocol": "P23",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/alloc_core_impl.rs",
+      "decl": {
+        "owner": "AllocCore",
+        "field": "ingress_sweep_resume"
+      },
+      "ty": "^Option<IngressSweepCursor>$",
+      "not_ty": "Atomic",
+      "terms": [
+        "cursor",
+        "slot",
+        "next_word"
+      ],
+      "reason": "I8: the in-flight slice-sweep cursor is owner-private plain data containing only (slot, next_word); a recycled table entry is resolved by slot against the registered table, with no retained base pointer",
+      "tests": [
+        "tests/t706_bounded_ingress_sweep_resume.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p704_cursor_plain"
+    },
+    {
+      "id": "ingress/resume-before-take",
+      "kind": "R3",
+      "protocol": "P23",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs",
+      "fn": "AllocCore::process_ingress",
+      "nested_before": true,
+      "before": {
+        "name": "take_valid_ingress_resume"
+      },
+      "after": {
+        "name": "take",
+        "receiver": "^ingress$"
+      },
+      "terms": [
+        "resume",
+        "take",
+        "before",
+        "cursor"
+      ],
+      "reason": "I7: an in-flight sweep resumes the same segment's word slices BEFORE a new cell take, so the cursor is never stranded behind a fresh take",
+      "tests": [
+        "tests/t706_bounded_ingress_sweep_resume.rs",
+        "tests/t704_bounded_ingress_sweep.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p704_resume_before_take"
+    },
+    {
+      "id": "ingress/arm-before-slice",
+      "kind": "R3",
+      "protocol": "P23",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs",
+      "fn": "AllocCore::sweep_slot_slice",
+      "before": {
+        "name": "arm_if_fresh"
+      },
+      "after": {
+        "name": "scan_small_route_or_fatal"
+      },
+      "terms": [
+        "arm",
+        "fresh",
+        "slice",
+        "before"
+      ],
+      "reason": "I7: each slice calls arm_if_fresh(i, base) once before scanning; only a fresh pass arms the route, while resumed slices do not re-arm it",
+      "tests": [
+        "tests/t706_bounded_ingress_sweep_resume.rs",
+        "tests/loom_g1_ingress_exact.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p704_arm_before_slice"
+    },
+    {
+      "id": "ingress/cursor-clear-before-pool",
+      "kind": "R3",
+      "protocol": "P23",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs",
+      "fn": "AllocCore::release_or_pool_empty_segment",
+      "before": {
+        "name": "clear_ingress_cursor_for_base"
+      },
+      "after": {
+        "name": "pool_push_front"
+      },
+      "terms": [
+        "cursor",
+        "rotation",
+        "pool",
+        "before"
+      ],
+      "reason": "I8: before admission or release, unconditionally call the cfg-gated helper; if an in-flight nonzero-next_word cursor still resolves through its registered slot to this base, advance to the next slot with a fresh start, preserving rotation; next_word zero is already fresh and remains unchanged",
+      "tests": [
+        "tests/t706_bounded_ingress_sweep_resume.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p704_cursor_clear_before_pool"
+    },
+    {
+      "id": "ingress/slice-hit-guarded",
+      "kind": "R4",
+      "protocol": "P23",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs",
+      "fn": "AllocCore::sweep_slot_slice",
+      "action": {
+        "name": "fetch_add",
+        "receiver": "INGRESS_SWEEP_HITS$"
+      },
+      "guard": "^hit\\.is_some\\(\\)$",
+      "terms": [
+        "hit",
+        "guarded",
+        "slice",
+        "counter"
+      ],
+      "reason": "I7: a slice sweep counts one hit only when the bin head is non-null after finalization, mirroring the full drain's hit cohort",
+      "tests": [
+        "tests/t706_bounded_ingress_sweep_resume.rs",
+        "tests/p371_slow_path_counters.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p704_slice_hit_guarded"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

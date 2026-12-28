@@ -1157,15 +1157,22 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 
     > **Current state**
     > - **Status:** OPEN — an opt-in shortens the call; its acceptance rule is not met.
-    > - **Current-number-or-verdict:** T705, `bounded-ingress-sweep`: growth
-    >   from 4 to 64 segments, total drain time and reserved segments within
-    >   limits; longest call 1.00 to 1.06 ms on a full segment of never-written
-    >   16-byte blocks (third host of each system), verdict FAIL on that goal.
-    >   `production` takes 2 to 53 ms in those cells.
-    > - **Next trigger:** bound the drain work inside one segment, under a new
-    >   preregistration.
+    > - **Current-number-or-verdict:** T705, `bounded-ingress-sweep` (fork
+    >   run 52261466288): FAIL on the longest call only. Growth from 4 to 64
+    >   segments, total drain time, both controls and reserved segments within
+    >   limits everywhere; the longest call stays at 1.00 to 1.06 ms on a full
+    >   segment of never-written 16-byte blocks (third host of each system);
+    >   written cells sit at 0.45 to 0.8 ms. `production` takes 2 to 53 ms in
+    >   those cells. One call still drains a whole segment, so the
+    >   one-segment-per-call limit is not a limit on the work of a call.
+    > - **Next trigger:** T706 bounds the work inside one segment — a
+    >   resumable cursor over contiguous sidecar word ranges, one slice per
+    >   allocation, resuming the pending range before taking a new notified
+    >   segment — aiming at a median longest call of at most 0.6 ms
+    >   (aspirational, not gating), under its preregistration
+    >   (`docs/perf/T706_PREREG.md`).
     > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`,
-    >   `docs/perf/T705_RESULTS.md`.
+    >   `docs/perf/T705_RESULTS.md`, `docs/perf/T706_PREREG.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a

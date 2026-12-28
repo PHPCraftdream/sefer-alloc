@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-981 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+985 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 122 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/981 |
-| cache | 21 | 21/981 |
-| counter | 361 | 361/981 |
-| ghost | 24 | 24/981 |
-| id | 8 | 8/981 |
-| kani | 1 | 1/981 |
-| lock-local | 40 | 40/981 |
-| non-atomic | 3 | 3/981 |
-| protocol | 254 | 254/981 |
-| test-hook | 249 | 249/981 |
-| twin | 7 | 7/981 |
-| **claimed** | **981** | 981/981 |
-| unclaimed | 0 | 0/981 |
-| claimed twice | 0 | 0/981 |
+| S | 13 | 13/985 |
+| cache | 21 | 21/985 |
+| counter | 364 | 364/985 |
+| ghost | 24 | 24/985 |
+| id | 8 | 8/985 |
+| kani | 1 | 1/985 |
+| lock-local | 40 | 40/985 |
+| non-atomic | 3 | 3/985 |
+| protocol | 254 | 254/985 |
+| test-hook | 250 | 250/985 |
+| twin | 7 | 7/985 |
+| **claimed** | **985** | 985/985 |
+| unclaimed | 0 | 0/985 |
+| claimed twice | 0 | 0/985 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -347,7 +347,7 @@ Decision: **translate (with P5)** — loom_route_pin_unlink models it as loom::s
 
 ### P23 — remote-free ingress: producer notify || owner take/arm/full drain (SC-6 A-exact)
 
-Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large`.
+Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_small_borrowed`, `crates/core/sefer-segment/src/segment/segment_route/route_state/pin.rs::publish_large`, `crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs::publish`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::drain_notified_slot`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small/find_segment/ingress_discovery.rs::sweep_slot_slice`, `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs::release_or_pool_empty_segment`, `crates/core/sefer-alloc-core/src/alloc_core/alloc_core/sidecar_drain.rs::drain_notified_large`.
 
 - I1 NOTIFIED => the slot bit is set in the heap mask, or its notifier is between the CAS and the summary RMW, or the owner took the bit and has neither returned it to the mask (post) nor finished arm -> fence -> full drain
 - I2 store-buffering: producer pending fetch_or(SeqCst) then state load(SeqCst); owner state store(ARMED, Release), fence(SeqCst), then a full drain: the drain sees the bit or the producer sees ARMED and notifies
@@ -355,9 +355,11 @@ Prod: `crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs`
 - I4 NOTIFIED is written only by the producer CAS from ARMED, or at birth of a route without a heap cell
 - I5 after its terminal RMW the producer touches only its pinned entry state and the process-lifetime heap cell
 - I6 a Large route is published once, notifies once and is never re-armed: whoever clears its bit retires it or finds it retired; a Small take returns the bits of active Large slots
+- I7 (task #704 slicing, bounded-ingress-sweep) a fresh slice arms its route (Release + SeqCst fence) before its word window, while resumed slices do not re-arm; the cell is never taken while the resume cursor is in flight, so a producer notification arriving behind the cursor survives untouched and the completed sweep is re-drained from word 0; every slice counts one processed slot and finalization runs only at slice boundaries
+- I8 (task #704 slicing) the resume cursor is owner-private plain data containing only (slot, next_word); before any pool admission or release/recycle path loses a slot, it advances a matching in-flight cursor to the next slot with next_word zero, preserving rotation and retaining no base pointer; next_word zero already represents a fresh start
 - loom: `tests/loom_g1_ingress_exact.rs`
 
-Decision: **ghost** — SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spec): a negative discovery answer of an armed heap is trusted; R1 pins every ingress ordering, R3 the publish->check, mask->summary, store->fence and arm->drain orders; ghost events ingress/notified and ingress/taken
+Decision: **ghost** — SC-6 A-exact (docs/perf/g1_scan/SC6_ORACLE.md, .rush spec): a negative discovery answer of an armed heap is trusted; R1 pins every ingress ordering, R3 the publish->check, mask->summary, store->fence and arm->drain orders; ghost events ingress/notified and ingress/taken; task #704 slicing adds the per-slice arm order, the resume-before-take order and the cursor rules below (R3/R4/R10, feature bounded-ingress-sweep)
 
 ### P24 — large-THP tuple cell (write-once publication)
 
@@ -476,7 +478,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P19/fallback` | protocol | P19 | 11 | fallback init + lock |
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 216 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 217 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 22 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 9 | resolved VirtualAlloc2 pointer and the process-lifetime off switches of its two callers; Relaxed: idempotent, publishes no data |
@@ -484,7 +486,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 3 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 277 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 280 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 21 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

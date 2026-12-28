@@ -17,19 +17,20 @@
 //! the fixture consumes: fresh-class preconditions are VERIFIED against it,
 //! and all probe/decoy classes are asserted pairwise disjoint up front.
 //!
-//! 1. **One notified segment per Small allocation, no trim**: four targets
+//! 1. **One bounded slice per Small allocation, no trim**: four targets
 //!    freed remotely (one pending record + notification per segment); ONE
 //!    allocating call for an unrelated class (256 B, the T703 decoy class)
-//!    sweeps EXACTLY ONE notified slot and spends the budget on the miss
+//!    consumes EXACTLY ONE ingress slice and spends the budget on the miss
 //!    (`dbg_ingress_sweep_counters` delta == `(slots: 1, hits: 0)`); three
-//!    probes on tracked-fresh classes sweep one slot each; a fifth fresh
-//!    sentinel sweeps ZERO. Reuse proven by re-issuing all target addresses.
+//!    further tracked-fresh probes each consume one slice; a fifth fresh
+//!    sentinel may still sweep because the records span multiple slices.
+//!    Reuse is proven by re-issuing all target addresses.
 //! 2. **Reservation-refuser OOM rescue, pending target BEHIND an unrelated
 //!    notification**: 8192 B decoy first (lower table slot; disjoint from
 //!    the scenario-1 probes), 1024 fill across 5 bases BEFORE the refuser is
 //!    armed, then exhausted under `dbg_refuse_next_reserves(u32::MAX)`.
 //!    Decoy + target freed remotely; the still-armed refusal makes ONE
-//!    ordinary `alloc(1024)` sweep the decoy slot (MISS, budget spent) and
+//!    ordinary `alloc(1024)` consume one decoy slice (MISS, budget spent) and
 //!    run the production forced rescue, which drains the target's record and
 //!    returns the TARGET's block (`rescue_oom_avoided` delta is
 //!    `alloc-stats`-gated: the STANDALONE row runs without that feature).
@@ -43,13 +44,14 @@
 //!    classes like 1024 B bypass leaf promotion entirely). The class is
 //!    EXHAUSTED under the refusal before disarming, so the recovery call's
 //!    next carve crosses into a VIRGIN leaf and hits the injector. The SAME
-//!    FIRST call must still return the TARGET's useful address, sweep exactly
-//!    one slot (MISS), and leave the injector CONSUMED.
+//!    FIRST call must still return the TARGET's useful address, consume at most
+//!    one ingress slice (MISS), and leave the injector CONSUMED.
 //! 4. **Retry-only graceful null**: the EXACT same flow as scenario 3 (decoy
 //!    8192 B, 512 B fixture), but the single public call requests a
 //!    NEVER-BEFORE-ALLOCATED fresh leaf class (256 B), NOT 512. The injected
 //!    spill on the fresh carve must surface as a graceful NULL with the
-//!    injector CONSUMED and at least ONE swept slot (the decoy, MISS) — the
+//!    injector CONSUMED and at least ONE ingress slice consumed (the decoy,
+//!    MISS) — the
 //!    post-failure retry scan is EXEMPT from the ordinary sweep count and may
 //!    drain both remaining records. All classes disjoint.
 //!
@@ -101,8 +103,8 @@ const PROBE_SIZE: usize = 256;
 const LEAF_TARGET_SIZE: usize = 512;
 /// The tracked-fresh probe classes consumed after the first probe.
 const FRESH_PROBE_SIZES: [usize; 3] = [128, 512, 2048];
-/// The sentinel probe class: a FIFTH tracked-fresh class whose allocating
-/// call must find the ingress cell EMPTY.
+/// The sentinel probe class: a FIFTH tracked-fresh class; slice-based
+/// discovery can still have pending segments after the earlier probes.
 const SENTINEL_PROBE_SIZE: usize = 6144;
 /// Distinct segments test 1 crosses before it stops filling (the last holds
 /// at least two live blocks so it can never empty out and be released).
@@ -262,164 +264,158 @@ fn pick_targets(blocks: &[*mut u8], bases: &[usize]) -> Vec<*mut u8> {
     targets
 }
 
-// ── Test 1: one notified segment per Small allocation; all four records
+// ── Test 1: bounded slices per Small allocation; all four records
 //    consumed and reused by ordinary allocations alone, WITHOUT any trim ────
 
 #[test]
-fn one_alloc_sweeps_one_notified_segment_and_accounts_exactly() {
-    run_isolated(
-        "one_alloc_sweeps_one_notified_segment_and_accounts_exactly",
-        || {
-            assert_disjoint_small_classes(&[
-                TARGET_SIZE,
-                PROBE_SIZE,
-                128,
-                512,
-                2048,
-                SENTINEL_PROBE_SIZE,
-            ]);
+fn one_alloc_sweeps_one_slice_and_accounts_exactly() {
+    run_isolated("one_alloc_sweeps_one_slice_and_accounts_exactly", || {
+        assert_disjoint_small_classes(&[
+            TARGET_SIZE,
+            PROBE_SIZE,
+            128,
+            512,
+            2048,
+            SENTINEL_PROBE_SIZE,
+        ]);
 
-            // The OWNER must be a fresh thread: first allocation binds a registry
-            // slot, whose heap is routed and whose ingress cell is armed.
-            let handle = thread::spawn(|| {
-                let mut tracker = ClassTracker::default();
-                let layout = target_layout();
+        // The OWNER must be a fresh thread: first allocation binds a registry
+        // slot, whose heap is routed and whose ingress cell is armed.
+        let handle = thread::spawn(|| {
+            let mut tracker = ClassTracker::default();
+            let layout = target_layout();
 
-                // Fixture: cross SEGMENTS full segments by linear scan, 1 target
-                // each, anchors live.
-                tracker.record(TARGET_SIZE);
-                let (blocks, bases) =
-                    fill_segments(SEGMENTS, TARGET_SIZE, |l| unsafe { GLOBAL.alloc(l) });
-                let targets = pick_targets(&blocks, &bases[..SEGMENTS]);
-                assert_eq!(targets.len(), SEGMENTS);
-                let target_addrs: Vec<usize> = targets.iter().map(|&p| p as usize).collect();
+            // Fixture: cross SEGMENTS full segments by linear scan, 1 target
+            // each, anchors live.
+            tracker.record(TARGET_SIZE);
+            let (blocks, bases) =
+                fill_segments(SEGMENTS, TARGET_SIZE, |l| unsafe { GLOBAL.alloc(l) });
+            let targets = pick_targets(&blocks, &bases[..SEGMENTS]);
+            assert_eq!(targets.len(), SEGMENTS);
+            let target_addrs: Vec<usize> = targets.iter().map(|&p| p as usize).collect();
 
-                // Remote free wave: one pending record + notification per segment.
-                // `System` serves the freer's own traffic, so the wave is the ONLY
-                // source of records.
-                let addrs = target_addrs.clone();
-                let freer = thread::spawn(move || {
-                    for addr in addrs {
-                        // SAFETY: address + provenance round-trip of the target
-                        // allocated on the owner thread with `layout`; freed
-                        // exactly once.
-                        let ptr: *mut u8 = core::ptr::with_exposed_provenance_mut(addr);
-                        // SAFETY: remote free of the live issued block above.
-                        unsafe { GLOBAL.dealloc(ptr, layout) };
-                    }
-                });
-                freer.join().unwrap();
-
-                // THE CONTRACT: ONE allocating call for an UNRELATED class sweeps
-                // EXACTLY ONE notified slot and spends the budget on the miss.
-                let (slots0, hits0) = GLOBAL.dbg_ingress_sweep_counters();
-                tracker.assert_fresh(PROBE_SIZE);
-                // SAFETY: nonzero layout; freed during cleanup below.
-                let first_probe = unsafe { GLOBAL.alloc(probe_layout(PROBE_SIZE)) };
-                assert!(!first_probe.is_null(), "unrelated-class probe alloc OOM");
-                tracker.record(PROBE_SIZE);
-                let (slots1, hits1) = GLOBAL.dbg_ingress_sweep_counters();
-                assert_eq!(
-                    slots1 - slots0,
-                    1,
-                    "one Small allocation must sweep EXACTLY ONE notified segment \
-                 (slots {slots0} -> {slots1})"
-                );
-                assert_eq!(
-                    hits1 - hits0,
-                    0,
-                    "the probe class is absent from every notified segment: the one \
-                 drained slot must be a MISS (hits {hits0} -> {hits1})"
-                );
-                let mut probes: Vec<(*mut u8, Layout)> =
-                    vec![(first_probe, probe_layout(PROBE_SIZE))];
-
-                // Without ANY trim: three more allocating calls, each on a
-                // tracked-fresh class, each ALSO sweeping EXACTLY ONE slot.
-                for &size in &FRESH_PROBE_SIZES {
-                    tracker.assert_fresh(size);
-                    let probe_layout = probe_layout(size);
-                    let (slots_a, hits_a) = GLOBAL.dbg_ingress_sweep_counters();
-                    // SAFETY: nonzero layout; freed during cleanup below.
-                    let probe = unsafe { GLOBAL.alloc(probe_layout) };
-                    assert!(!probe.is_null(), "fresh-class probe alloc OOM");
-                    tracker.record(size);
-                    let (slots_b, hits_b) = GLOBAL.dbg_ingress_sweep_counters();
-                    assert_eq!(
-                        slots_b - slots_a,
-                        1,
-                        "EVERY allocating call sweeps EXACTLY ONE notified segment \
-                     while any record is still pending (slots {slots_a} -> \
-                     {slots_b} for the fresh {size} B class)"
-                    );
-                    assert_eq!(
-                        hits_b - hits_a,
-                        0,
-                        "the fresh {size} B class is absent from every notified \
-                     segment: its sweep must be a MISS (hits {hits_a} -> {hits_b})"
-                    );
-                    probes.push((probe, probe_layout));
+            // Remote free wave: one pending record + notification per segment.
+            // `System` serves the freer's own traffic, so the wave is the ONLY
+            // source of records.
+            let addrs = target_addrs.clone();
+            let freer = thread::spawn(move || {
+                for addr in addrs {
+                    // SAFETY: address + provenance round-trip of the target
+                    // allocated on the owner thread with `layout`; freed
+                    // exactly once.
+                    let ptr: *mut u8 = core::ptr::with_exposed_provenance_mut(addr);
+                    // SAFETY: remote free of the live issued block above.
+                    unsafe { GLOBAL.dealloc(ptr, layout) };
                 }
+            });
+            freer.join().unwrap();
 
-                // Sentinel: a FIFTH tracked-fresh class must find the cell EMPTY.
-                tracker.assert_fresh(SENTINEL_PROBE_SIZE);
-                let sentinel_layout = probe_layout(SENTINEL_PROBE_SIZE);
+            // THE CONTRACT: ONE allocating call for an UNRELATED class consumes
+            // EXACTLY ONE ingress slice and spends the budget on the miss.
+            let (slots0, hits0) = GLOBAL.dbg_ingress_sweep_counters();
+            tracker.assert_fresh(PROBE_SIZE);
+            // SAFETY: nonzero layout; freed during cleanup below.
+            let first_probe = unsafe { GLOBAL.alloc(probe_layout(PROBE_SIZE)) };
+            assert!(!first_probe.is_null(), "unrelated-class probe alloc OOM");
+            tracker.record(PROBE_SIZE);
+            let (slots1, hits1) = GLOBAL.dbg_ingress_sweep_counters();
+            assert_eq!(
+                slots1 - slots0,
+                1,
+                "one Small allocation must consume EXACTLY ONE ingress slice \
+                 (slices {slots0} -> {slots1})"
+            );
+            assert_eq!(
+                hits1 - hits0,
+                0,
+                "the probe class is absent from every ingress slice: the one \
+                 consumed slice must be a MISS (hits {hits0} -> {hits1})"
+            );
+            let mut probes: Vec<(*mut u8, Layout)> = vec![(first_probe, probe_layout(PROBE_SIZE))];
+
+            // Without ANY trim: three more allocating calls, each on a
+            // tracked-fresh class, each ALSO consuming EXACTLY ONE slice.
+            for &size in &FRESH_PROBE_SIZES {
+                tracker.assert_fresh(size);
+                let probe_layout = probe_layout(size);
                 let (slots_a, hits_a) = GLOBAL.dbg_ingress_sweep_counters();
                 // SAFETY: nonzero layout; freed during cleanup below.
-                let sentinel = unsafe { GLOBAL.alloc(sentinel_layout) };
-                assert!(!sentinel.is_null(), "sentinel probe alloc OOM");
+                let probe = unsafe { GLOBAL.alloc(probe_layout) };
+                assert!(!probe.is_null(), "fresh-class probe alloc OOM");
+                tracker.record(size);
                 let (slots_b, hits_b) = GLOBAL.dbg_ingress_sweep_counters();
                 assert_eq!(
                     slots_b - slots_a,
-                    0,
-                    "all {} records were consumed WITHOUT any trim (slots {slots_a} \
-                 -> {slots_b})",
-                    SEGMENTS
+                    1,
+                    "EVERY allocating call consumes EXACTLY ONE ingress slice \
+                     while a notification remains pending (slices {slots_a} -> \
+                     {slots_b} for the fresh {size} B class)"
                 );
-                assert_eq!(hits_b - hits_a, 0);
-                probes.push((sentinel, sentinel_layout));
+                assert_eq!(
+                    hits_b - hits_a,
+                    0,
+                    "the fresh {size} B class is absent from the matching records: \
+                     its slice must be a MISS (hits {hits_a} -> {hits_b})"
+                );
+                probes.push((probe, probe_layout));
+            }
 
-                // Reuse: all four target addresses come back through the drained
-                // free lists; every issued block is freed exactly once in cleanup.
-                let mut reissued: Vec<usize> = Vec::new();
-                for _ in 0..blocks.len() {
-                    // SAFETY: nonzero layout; freed exactly once below.
-                    let p = unsafe { GLOBAL.alloc(layout) };
-                    assert!(!p.is_null(), "reuse re-issue alloc OOM");
-                    reissued.push(p as usize);
-                    if target_addrs.iter().all(|t| reissued.contains(t)) {
-                        break;
-                    }
+            // Sentinel: a fifth fresh probe may still consume one slice;
+            // the number of probes is not a whole-segment completion oracle.
+            tracker.assert_fresh(SENTINEL_PROBE_SIZE);
+            let sentinel_layout = probe_layout(SENTINEL_PROBE_SIZE);
+            let (slots_a, hits_a) = GLOBAL.dbg_ingress_sweep_counters();
+            // SAFETY: nonzero layout; freed during cleanup below.
+            let sentinel = unsafe { GLOBAL.alloc(sentinel_layout) };
+            assert!(!sentinel.is_null(), "sentinel probe alloc OOM");
+            let (slots_b, hits_b) = GLOBAL.dbg_ingress_sweep_counters();
+            assert!(
+                slots_b - slots_a <= 1,
+                "a bounded allocation consumes at most one ingress slice"
+            );
+            assert_eq!(hits_b - hits_a, 0);
+            probes.push((sentinel, sentinel_layout));
+
+            // Reuse: all four target addresses come back through the drained
+            // free lists; every issued block is freed exactly once in cleanup.
+            let mut reissued: Vec<usize> = Vec::new();
+            for _ in 0..blocks.len() {
+                // SAFETY: nonzero layout; freed exactly once below.
+                let p = unsafe { GLOBAL.alloc(layout) };
+                assert!(!p.is_null(), "reuse re-issue alloc OOM");
+                reissued.push(p as usize);
+                if target_addrs.iter().all(|t| reissued.contains(t)) {
+                    break;
                 }
-                for &t in &target_addrs {
-                    assert!(
-                        reissued.contains(&t),
-                        "target address {t:#x} was not re-issued by the drained \
+            }
+            for &t in &target_addrs {
+                assert!(
+                    reissued.contains(&t),
+                    "target address {t:#x} was not re-issued by the drained \
                      segments — its free was lost"
-                    );
-                }
+                );
+            }
 
-                // Cleanup: everything issued on this thread, freed exactly once.
-                // The four targets were OWNERSHIP-TRANSFERRED by the remote frees,
-                // then re-issued (live again); freed through `reissued` only.
-                // SAFETY: every pointer is a live allocation issued above.
-                unsafe {
-                    for &(p, l) in &probes {
-                        GLOBAL.dealloc(p, l);
-                    }
-                    for &p in &blocks {
-                        if !targets.contains(&p) {
-                            GLOBAL.dealloc(p, layout);
-                        }
-                    }
-                    for &addr in &reissued {
-                        GLOBAL.dealloc(addr as *mut u8, layout);
+            // Cleanup: everything issued on this thread, freed exactly once.
+            // The four targets were OWNERSHIP-TRANSFERRED by the remote frees,
+            // then re-issued (live again); freed through `reissued` only.
+            // SAFETY: every pointer is a live allocation issued above.
+            unsafe {
+                for &(p, l) in &probes {
+                    GLOBAL.dealloc(p, l);
+                }
+                for &p in &blocks {
+                    if !targets.contains(&p) {
+                        GLOBAL.dealloc(p, layout);
                     }
                 }
-            });
-            handle.join().unwrap();
-        },
-    );
+                for &addr in &reissued {
+                    GLOBAL.dealloc(addr as *mut u8, layout);
+                }
+            }
+        });
+        handle.join().unwrap();
+    });
 }
 
 // ── Tests 2, 3 and 4: shared rescue fixture. `keep_refusal` selects the OOM
@@ -432,7 +428,7 @@ fn one_alloc_sweeps_one_notified_segment_and_accounts_exactly() {
 /// The shared fixture. `target_size` is the class filled, exhausted under
 /// the refusal, freed remotely and requested by the recovery call. The FIRST
 /// (and only) ordinary allocating call after the remote free sweeps exactly
-/// one notified slot — the decoy, a MISS. Sweep-count assertions cover that
+/// one ingress slice — the decoy, a MISS. Sweep-count assertions cover that
 /// ordinary attempt only; any retry scan after a refusal or a rescue is
 /// exempt. `keep_refusal == true` keeps `dbg_refuse_next_reserves` armed
 /// through the call (production OOM rescue serving the target); `false`
@@ -555,8 +551,8 @@ fn run_rescue_scenario(
             // only the decoy-slot MISS floor is asserted.
             assert!(
                 slots1 - slots0 >= 1,
-                "the ordinary attempt must sweep at least the decoy slot \
-                 (slots {slots0} -> {slots1})"
+                "the ordinary attempt must consume at least the decoy slice \
+                 (slices {slots0} -> {slots1})"
             );
             assert_eq!(
                 hits1 - hits0,
@@ -570,19 +566,19 @@ fn run_rescue_scenario(
                 "the injector must be fully consumed by the failed call"
             );
         } else {
-            // Ordinary attempt only: EXACTLY ONE swept slot (the decoy, first
+            // Ordinary attempt only: EXACTLY ONE ingress slice (the decoy, first
             // in ascending table order), a MISS.
             assert_eq!(
                 slots1 - slots0,
                 1,
-                "the bounded sweep must take EXACTLY ONE notified slot — the \
-                 decoy, first in ascending table order (slots {slots0} -> \
+                "the bounded sweep must consume EXACTLY ONE ingress slice — the \
+                 decoy, first in ascending table order (slices {slots0} -> \
                  {slots1})"
             );
             assert_eq!(
                 hits1 - hits0,
                 0,
-                "the swept decoy slot must be a MISS (hits {hits0} -> {hits1})"
+                "the consumed decoy slice must be a MISS (hits {hits0} -> {hits1})"
             );
             assert!(
                 !rescued.is_null(),

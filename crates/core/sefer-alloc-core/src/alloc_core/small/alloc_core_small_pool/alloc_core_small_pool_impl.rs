@@ -136,6 +136,21 @@ impl AllocCore {
         true
     }
 
+    /// Preserve rotation by advancing an in-flight cursor before its slot is recycled.
+    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+    #[inline]
+    fn clear_ingress_cursor_for_base(&mut self, base: *mut u8) {
+        if let Some(cursor) = self.ingress_sweep_resume {
+            let slot = cursor.slot();
+            let count = self.table.count() as usize;
+            if cursor.next_word() != 0 && slot < count && self.table.base_at(slot) == base {
+                self.ingress_sweep_resume = Some(
+                    crate::alloc_core::alloc_core::IngressSweepCursor::new((slot + 1) % count, 0),
+                );
+            }
+        }
+    }
+
     /// Mechanism 2 (task #51) — decide the fate of a small segment that just
     /// emptied (`dec_live_and_maybe_decommit` / `dec_live_batch_and_maybe_decommit`
     /// returned `true` for it): either RETAIN it in the empty-small-segment
@@ -202,6 +217,8 @@ impl AllocCore {
     #[must_use]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(crate) fn release_or_pool_empty_segment(&mut self, base: *mut u8) -> bool {
+        #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+        self.clear_ingress_cursor_for_base(base);
         // Defence-in-depth against a double-entry: a segment that is already
         // pooled must never be pushed again (a duplicate base → later
         // double-recycle / a corrupt list). By construction this cannot
@@ -295,6 +312,8 @@ impl AllocCore {
             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
                 as usize;
         self.invalidate_class_cursor_for_slot(cursor_slot);
+        #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+        self.clear_ingress_cursor_for_base(base);
         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
         #[allow(unsafe_code)]
         unsafe {
@@ -698,6 +717,8 @@ impl AllocCore {
             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
                 as usize;
         self.invalidate_class_cursor_for_slot(cursor_slot);
+        #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+        self.clear_ingress_cursor_for_base(base);
         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
         #[allow(unsafe_code)]
         unsafe {
@@ -848,6 +869,8 @@ impl AllocCore {
                 unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
                     as usize;
             self.invalidate_class_cursor_for_slot(cursor_slot);
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            self.clear_ingress_cursor_for_base(base);
             // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
             #[allow(unsafe_code)]
             unsafe {
@@ -940,6 +963,8 @@ impl AllocCore {
             unsafe { crate::alloc_core::segment_header::SegmentHeader::segment_id_at(base) }
                 as usize;
         self.invalidate_class_cursor_for_slot(cursor_slot);
+        #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+        self.clear_ingress_cursor_for_base(base);
         // SAFETY: forwarded owner-exclusive live-segment/table contract (P2.1 facade).
         #[allow(unsafe_code)]
         unsafe {
