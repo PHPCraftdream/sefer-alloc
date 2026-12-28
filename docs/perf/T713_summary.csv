@@ -1,0 +1,13 @@
+series,scenario,ratio,value,low,high,series_verdict
+null,realloc_x1p25,head/base pooled,0.9936,0.9826,1.0047,UNDECIDED
+null,realloc_x1p25,head/mi pooled,0.5629,0.3500,0.9056,UNDECIDED
+null,aligned_128,head/base pooled,0.9973,0.9760,1.0190,UNDECIDED
+null,aligned_128,head/mi pooled,0.2197,0.1263,0.3821,UNDECIDED
+fast,realloc_x1p25,head/base pooled,1.0138,1.0013,1.0264,UNDECIDED
+fast,realloc_x1p25,head/mi pooled,0.5531,0.4418,0.6923,UNDECIDED
+fast,aligned_128,head/base pooled,0.8372,0.8248,0.8499,UNDECIDED
+fast,aligned_128,head/mi pooled,0.1970,0.1490,0.2605,UNDECIDED
+room,realloc_x1p25,head/base pooled,0.9887,0.9731,1.0046,UNDECIDED
+room,realloc_x1p25,head/mi pooled,0.4001,0.2081,0.7692,UNDECIDED
+room,aligned_128,head/base pooled,0.9925,0.9823,1.0029,UNDECIDED
+room,aligned_128,head/mi pooled,0.1872,0.0962,0.3643,UNDECIDED
