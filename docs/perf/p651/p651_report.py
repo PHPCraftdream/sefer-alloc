@@ -194,6 +194,7 @@ def load_package(B, results):
                 j = B.load_job(d, job_control=job_control)
                 key = {k: j['spec'][k] for k in B.SPEC_SERIES}
                 key['seeds'] = j['spec'].get('seeds')
+                key['order_schema'] = j['spec'].get('order_schema', B.LEGACY_ORDER_SCHEMA)
                 seeds = B.spec_seeds(j['spec']['seeds']) \
                     if 'seeds' in j['spec'] else None
                 if pre and 'seeds' in pre:

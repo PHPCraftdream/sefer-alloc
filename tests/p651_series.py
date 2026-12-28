@@ -13,7 +13,7 @@ SCEN = ['wild', 'realloc_x1p25']
 
 def sjob(B, d, run=1, host=1, attempt=1, note=NOTE, cpu='Test CPU',
          seeds=(1, 2), speed=None, anchor=None, head_mem=100, scen=SCEN,
-         edit=None):
+         edit=None, order_schema=None, same_commit=False):
     """A seeded job directory as the workflow leaves it, via `collect`.
     `speed`/`anchor` map seed -> head/base and base_again/base factor
     (default 0.9 and 1.0; float factors are fine — every recorded timing
@@ -26,8 +26,12 @@ def sjob(B, d, run=1, host=1, attempt=1, note=NOTE, cpu='Test CPU',
             'base_features': 'production', 'head_features': 'production',
             'scenarios': list(scen), 'lock_a': 'c' * 64, 'lock_b': 'c' * 64,
             'rustc': 'rustc 1\n'}
+    if same_commit:
+        spec['head_sha'] = spec['base_sha']
     if seeds:
         spec['seeds'] = list(seeds)
+    if order_schema is not None:
+        spec['order_schema'] = order_schema
     B.write(d / 'spec.json', json.dumps(spec))
     B.write(d / 'machine.txt', 'cpu_model: %s\nrun_id: %d\nrun_attempt: '
             '%d\nhost: %d\ndispatch_note: %s\n' % (cpu, run, attempt, host,
@@ -49,11 +53,13 @@ def sjob(B, d, run=1, host=1, attempt=1, note=NOTE, cpu='Test CPU',
                 diag.append(row)
     B.write(d / 'diag.jsonl', ''.join(
         json.dumps(r, sort_keys=True) + '\n' for r in diag))
-    grid = B.grid(scen)
+    grid = B.grid(scen, order_schema or B.LEGACY_ORDER_SCHEMA)
     B.write(d / 'order.txt', ''.join('%s\t%d\t%d\t%s\n' % r for r in grid))
+    order_schema = order_schema or B.LEGACY_ORDER_SCHEMA
     out = []
     for scenario, rd, pos, arm in grid:
-        seed = B.seed_schedule(seeds, rd, B.arm_occurrence(rd)[pos - 1]) \
+        seed = B.seed_schedule(
+            seeds, rd, B.arm_occurrence(rd, order_schema)[pos - 1]) \
             if seeds else 1
         factor = {'base': 1.0, 'base_again': anchor.get(seed, 1.0),
                   'head': speed.get(seed, 0.9), 'mi': 0.8}[arm]
@@ -65,7 +71,8 @@ def sjob(B, d, run=1, host=1, attempt=1, note=NOTE, cpu='Test CPU',
                'ns_per_op': 10 * factor,
                'compact_prefix': {'payload_start_bytes': 8192}}
         x = {'scenario': scenario, 'round': rd, 'position': pos, 'arm': arm,
-             'binary': B.binary_label(arm, rd)}
+             'binary': B.binary_label(
+                 arm, rd, order_schema or B.LEGACY_ORDER_SCHEMA)}
         if edit:
             edit(x, rec, seed)
         x['stdout'] = 'RESULT x=1\n' + json.dumps(rec) + '\n'
@@ -327,6 +334,114 @@ def reported(ctx):
          'reported: UNDECIDED keeps the breaches')
 
 
+def order_schema_contract(ctx):
+    """Transition balance and schema-marker compatibility use real grids/jobs."""
+    B, need, refused = ctx['B'], ctx['need'], ctx['refused']
+    schema = B.ORDER_SCHEMA
+    grid = B.grid(SCEN, schema)
+    need(len(grid) == len(SCEN) * B.ROUNDS * B.PER_ROUND * 4,
+         'transition grid size')
+    stream = [arm for scenario, rd, pos, arm in B.grid(['wild'], schema)]
+    pairs = {(a, b): 0 for a in B.ARMS for b in B.ARMS}
+    for a, b in zip(stream, stream[1:]):
+        pairs[a, b] += 1
+    need(all(pairs[a, b] == (23 if (a, b) == ('mi', 'mi') else 24)
+             for a in B.ARMS for b in B.ARMS),
+         'transition coverage: 24 each, mi->mi 23')
+    labels = {B.binary_label(arm, rd, schema)
+              for rd in range(1, B.ROUNDS + 1) for arm in B.ARMS}
+    old_labels = {B.binary_label(arm, rd, B.LEGACY_ORDER_SCHEMA)
+                  for rd in range(1, B.ROUNDS + 1) for arm in B.ARMS}
+    need(len(labels) == len(B.ARMS) * B.ROUNDS
+         and labels.isdisjoint(old_labels), 'distinct transition binary labels')
+
+    import sys
+
+    td = ctx['td']
+    out = td / 'transition-run'
+    bins = out / 'bin'
+    bins.mkdir(parents=True)
+    B.write(out / 'spec.json', json.dumps({'scenarios': SCEN,
+                                           'order_schema': schema}))
+    suffix = '.exe' if sys.platform == 'win32' else ''
+    files = []
+    for build in 'AB':
+        for rd in range(1, B.ROUNDS + 1):
+            name = build + str(rd)
+            src = bins / (name + suffix)
+            src.write_bytes(name.encode())
+            src.chmod(0o755)
+            files.append(src)
+
+    timed = []
+
+    def fake_launch(cmd):
+        if cmd[-1] == '1':
+            timed.append((pathlib.Path(cmd[0]), cmd[1], cmd[2]))
+        return 0, b'', b'', None
+
+    original = B.launch
+    try:
+        B.launch = fake_launch
+        B.run(bins, out)
+    finally:
+        B.launch = original
+    need(timed == [(bins / (B.binary_label(arm, rd, schema) + suffix),
+                    scenario, B.JUDGE_ARM[arm])
+                   for scenario, rd, pos, arm in grid],
+         'timed command paths and judge modes match grid')
+    for rd in range(1, B.ROUNDS + 1):
+        for arm in B.ARMS:
+            path = bins / (B.binary_label(arm, rd, schema) + suffix)
+            name = ('B' if arm == 'head' else 'A') + str(rd)
+            src = bins / (name + suffix)
+            need(not any(path.samefile(other) for other in files),
+                 'arm copy aliases source or another arm')
+            files.append(path)
+            need(path.read_bytes() == name.encode()
+                 and path.stat().st_mode == src.stat().st_mode,
+                 'arm copy preserves build bytes and mode')
+            for scenario in SCEN:
+                need(timed.count((path, scenario, B.JUDGE_ARM[arm]))
+                     == B.PER_ROUND, 'per-round timed arm count')
+
+    new = td / 'transition'
+    sjob(B, new, order_schema=schema, same_commit=True,
+         speed={1: 1.0, 2: 1.0})
+    loaded = B.load_job(new)
+    need(all(loaded['direct'][s]['ratio']['head/base'][0] == 1.0
+             for s in SCEN), 'synthetic null pair has unit head/base ratio')
+    need(loaded['spec']['order_schema'] == schema
+         and loaded['spec']['base_sha'] == loaded['spec']['head_sha']
+         and loaded['spec']['base_features'] == loaded['spec']['head_features'],
+         'seeded transition null pair loads')
+    stripped = td / 'transition-stripped'
+    sjob(B, stripped, order_schema=schema)
+    spec_path = stripped / 'spec.json'
+    spec = json.loads(spec_path.read_text(encoding='utf-8'))
+    spec.pop('order_schema')
+    B.write(spec_path, json.dumps(spec))
+    refused(B.load_job, stripped, text='record out of order')
+
+    legacy = td / 'legacy'
+    sjob(B, legacy)
+    need(B.load_job(legacy)['spec'].get('order_schema') is None,
+         'missing marker is legacy')
+    spec_path = legacy / 'spec.json'
+    spec = json.loads(spec_path.read_text(encoding='utf-8'))
+    spec['order_schema'] = 'unknown-schema'
+    B.write(spec_path, json.dumps(spec))
+    refused(B.load_job, legacy, text='unsupported order schema')
+
+    marked_new = td / 'legacy-marked-new'
+    sjob(B, marked_new)
+    spec_path = marked_new / 'spec.json'
+    spec = json.loads(spec_path.read_text(encoding='utf-8'))
+    spec['order_schema'] = schema
+    B.write(spec_path, json.dumps(spec))
+    refused(B.load_job, marked_new, text='record out of order')
+
+
 def source_contract(ctx):
     """`pathlib.Path(__file__)` locates the repo (tests/..); the judge source
     must still implement the P673 large_handoff contract: the P673 load
@@ -437,6 +552,7 @@ def run(ctx):
     td.mkdir()
     ctx = dict(ctx, td=td)
     schedule(ctx)
+    order_schema_contract(ctx)
     weighting(ctx)
     control(ctx)
     drift(ctx)
