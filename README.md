@@ -668,6 +668,9 @@ Three facts that the table cannot show:
   point, call `SeferAlloc::trim_current_thread()` from that thread (its large cache, pool and parked magazines). The
   worker started by `SeferAlloc::start_maintenance()` reclaims heaps no thread currently owns; it does not take over
   a live thread's caches (see [Memory policy](#memory-policy--read-this-before-you-deploy-seferallocnewchoice)).
+  A worker that knows it will sit idle can trim just before it parks. The next burst then faults the memory in
+  again: on Linux about 25 to 100 ms for each GiB the trim returned (hosted runners,
+  [`docs/perf/P660_IDLE_RESULTS.md`](docs/perf/P660_IDLE_RESULTS.md)), so trim before long pauses, not short ones.
 
 **Learned retention (enabled by `production` via Cargo feature `large-cache-adaptive`).** The fixed 8 slots are the
 wrong size for a program that frees and re-allocates a big working set, and the right size depends on the program. The heap learns it: an allocation that misses the cache while a span the cache recently gave back would have served it

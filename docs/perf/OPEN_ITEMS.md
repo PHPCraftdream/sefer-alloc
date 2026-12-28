@@ -188,14 +188,6 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** a report of too much resident memory on Windows, or a request for the feature in `production`.
    > - **Evidence:** `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md`, `docs/perf/P653_WINDOWS_PAIRS_DIGEST_PAGES64K_V2.md`; behaviour: `tests/windows_64k_pages*.rs`, `crates/platform/aligned-vmem/tests/windows_64k_pages*.rs`.
 
-660. **[A] Idle worker memory: `production-fast` RSS stays high after free.** (Filed 2026-12-26, P675, task #660.)
-
-   > **Current state**
-   > - **Status:** OPEN — trim measured in a pilot (2026-12-27): DEFER, no default change.
-   > - **Current number-or-verdict:** Linux, 16 workers: a full trim returns about 3.6 GiB and a bounded one about 1.0 GiB, but the first burst after idle is 6 to 9 and 2.8 to 4.2 times slower (gate 1.05).
-   > - **Next trigger:** a trim that keeps the wake cost within the gate, or three dedicated hosts per system for a deciding run.
-   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`, `docs/perf/P660_IDLE_RESULTS.md`.
-
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
    > **Current state**
@@ -1129,6 +1121,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Current-number-or-verdict:** Linux. Large blocks handed to another thread: 1.38 times `production`, of which `dense-large-huge` alone gives 1.24 and doubles peak RSS. With a store staggered by 64 B per page (#700) the hand-off takes 0.87 to 0.94 of `production` on AMD classes and 1.65 to 4.6 times on Intel classes, level with mimalloc there; formal verdict UNDECIDED; no allocator change. `realloc` doubling chain: 1.19 times, spread over four features at 2 to 7 % each.
     > - **Next trigger:** a change of the dense gate or of the Large cache under `dense-large-huge`; a Linux profile of the hand-off loop on an Intel processor.
     > - **Evidence:** `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`, `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
+    > - **Caution (2026-12-28, task #705):** the T700 stagger still puts a huge
+    >   page's lines in 64 cache sets, so the Intel result does not rule the
+    >   store pattern out; and the P651 slot leans against `head` on short
+    >   Linux windows. Both get a new series after the slot is fixed.
 
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
@@ -1153,17 +1149,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** three anchor-valid jobs on EPYC 9V74 under a new
     >   preregistration, and the cause of the `x1p25` cost.
     > - **Evidence:** `docs/perf/T701_RESULTS.md`.
-
-312. **[L] `production` takes 1.11 to 1.18 of mimalloc on `wild` and `phase` on EPYC 7763.** (Filed 2026-12-28, task #702.)
-
-    > **Current state**
-    > - **Status:** OPEN — no candidate.
-    > - **Current-number-or-verdict:** fresh T671 run: Linux 1.139 and 1.153, Windows
-    >   1.179 and 1.111. The 32-block magazine with 16-block exchange is rejected by
-    >   model: parks and reloads fall to 0.80, the rule needed 0.75.
-    > - **Next trigger:** a current profile of these two loads on that processor.
-    > - **Evidence:** `docs/perf/T671_UNMEASURED_LOADS_RESULTS.md`,
-    >   `docs/perf/T702_MODEL_RESULTS.md`.
+    > - **Caution (2026-12-28, task #705):** the `x1p25` cost is not evidence
+    >   until it is measured again on the fixed P651 slot (see card 307).
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
@@ -3317,9 +3304,15 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   `production`.
     > - **Evidence:** `docs/perf/T659_PAIRED_SERIES_RESULTS.md`,
     >   `docs/perf/T692_REALLOC_X1P25_RESULTS.md`.
+    > - **Caution (2026-12-28, task #705):** the P651 slot starts `head` after
+    >   `mi` about twice as often as `base`; on this short chain that accounts
+    >   for most of the remaining gap. Rerun after the slot is fixed before
+    >   profiling.
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+- **Item 660 (task #706) — memory of idle worker threads: CLOSED 2026-12-28, NO-GO for a default trim:** a trim that really returns memory the next burst takes again cannot keep the first burst within 1.05; the price of the existing `trim_current_thread()` is now in the README. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A660 — closed 2026-12-28".
+- **Item 312 (task #705) — `production` 1.11 to 1.18 of mimalloc on `wild` and `phase` on EPYC 7763: CLOSED 2026-12-28, accepted cost:** the measured lever is the array of top blocks (1.06 to 1.07 with it), rejected for `production` on `grow64` and shipped in `production-fast` (`docs/perf/P686_HEADS_PRODUCTION.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "L312 — closed 2026-12-28".
 - **Item 308 (task #693) — short-lived threads against mimalloc on Linux: CLOSED 2026-12-27:** the 2.3 to 3.1 gap of P669 does not reproduce (`production` 0.91 to 1.18 of mimalloc on `short`, faster on `churn`); cause of the old gap not established. `docs/perf/P693C_RESULTS.md`.
 - **Item 309 (task #664) — Linux slab reserve under the pool lock: CLOSED 2026-12-27:** both pools reserve outside the mutex; `tests/p664_slab_reserve_unlocked.rs` asserts the lock is free in the reserve hook and passed on native Linux (run 52097917627). Waiting time under contention was not measured; no speedup is claimed. Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A309 — closed 2026-12-27".
 - **Item 174 (tasks #632, #637) — `large_dense` in several threads: CLOSED 2026-12-26, NO-GO:** `production-fast` stays 6 to 15 % over mimalloc with four threads. The per-heap regions on Windows failed only the limit on the longest `dealloc` (P693), and no mechanism without page returns inside `free` is credible on the committed numbers (`P694_WINDOWS_REGION_DESIGN.md`). Full card: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "A174 — closed 2026-12-26 (task #637)".
