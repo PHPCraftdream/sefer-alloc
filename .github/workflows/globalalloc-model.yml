@@ -2,6 +2,7 @@ name: globalalloc-model
 
 on:
   push:
+    branches: [main]
     paths:
       - "crates/verify/globalalloc-model/**"
       - ".github/workflows/globalalloc-model.yml"
