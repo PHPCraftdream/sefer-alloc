@@ -1,10 +1,8 @@
-Draft: open pull requests of the round are not included yet.
-
 # Round 39 manifest - opt-in follow-ups, ingress sweep and card closures (27-28 December)
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 9a6d497fc..d1024244ee2b72e301eef8d5428199a3ec0266dd` (38 commits: `bench` 20, `docs` 11, `fix` 1, `fix(perf)` 1, `perf(opt-in)` 3, `test` 2). The category is the subject prefix. 15 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 9a6d497fc..099d26ff6d75d8fd71800deaffc6bfb86ca4784c` (45 commits: `bench` 22, `docs` 15, `fix` 1, `fix(perf)` 1, `perf(opt-in)` 4, `test` 2). The category is the subject prefix. 20 merge commits in the range are left out by `--no-merges`.
 
 `9a6d497fc` added the R38 manifest, whose own range ends at `66700e356`; it lists none of the commits below.
 
@@ -47,7 +45,14 @@ The table is derived from exactly `git log --reverse --no-merges --format="%H|%c
 | 35 | `7b1327e10e99` | 2026-12-28T13:49:08+01:00 | `bench` | bench: rotate the compared arms of the P651 slot over the rounds, task #705 |
 | 36 | `707dd3ecaa87` | 2026-12-28T13:49:08+01:00 | `bench` | bench: preregister T710, T711 and T712 on the corrected pair slot, tasks #705 and #709 |
 | 37 | `2cd7be2f1d60` | 2026-12-28T13:49:08+01:00 | `bench` | bench: preregister T713 and the Linux half of T712 on the role-rotated slot, tasks #705 and #709 |
-| 38 | `6bc7d46db921` | 2026-12-28T15:45:21+01:00 | `bench` | bench: report T710 to T713 on the corrected pair slot, tasks #705 and #709 |
+| 38 | `5d3b3684e4e2` | 2026-12-28T15:04:05+01:00 | `docs` | docs: draft the manifest of round 39, task #708 |
+| 39 | `bae959e5b569` | 2026-12-28T15:06:22+01:00 | `perf(opt-in)` | perf(opt-in): bound the ingress drain of one call inside a segment, and preregister T706, task #704 |
+| 40 | `6bc7d46db921` | 2026-12-28T15:45:21+01:00 | `bench` | bench: report T710 to T713 on the corrected pair slot, tasks #705 and #709 |
+| 41 | `c7768c621653` | 2026-12-28T16:19:42+01:00 | `docs` | docs: extend the round 39 manifest to T710-T713 and record the slot fix, tasks #705 #708 #709 |
+| 42 | `b0186461f53e` | 2026-12-28T16:32:32+01:00 | `docs` | docs: keep the feature comment at its line count, task #708 |
+| 43 | `cd2f3ea1c89e` | 2026-12-28T16:33:54+01:00 | `docs` | docs: refresh the test inventory for the round 39 manifest, task #708 |
+| 44 | `a0fc8c2ef71b` | 2026-12-28T17:42:57+01:00 | `bench` | bench: report T706, the sliced ingress sweep keeps the longest call under 0.4 ms, task #704 |
+| 45 | `099d26ff6d75` | 2026-12-28T17:42:57+01:00 | `bench` | bench: preregister T714, the bounded ingress sweep inside production-fast, task #710 |
 
 ## Default-feature impact
 
@@ -59,9 +64,9 @@ New opt-in features of the root crate, in no default, `production` or `productio
 |---|---|---|---|
 | `aligned-medium-classes` | #698 | `4436eb036` | medium classes only for requests with alignment above 16 |
 | `large-realloc-growth-room` | #701 | `8a726ba9c` | Linux: a growing `realloc` that moves into Large reserves the next doubling |
-| `bounded-ingress-sweep` | #704 | `674ae0d99` | at most one notified segment per ordinary Small discovery; retries, rescue and teardown are exempt |
+| `bounded-ingress-sweep` | #704 | `674ae0d99` | at most one slice of 512 sidecar words per ordinary Small discovery (one notified segment before `bae959e5b`); retries, rescue and teardown are exempt |
 
-Also added: leaf features of the same names in the workspace crates (including `large-realloc-growth-room` in `aligned-vmem`), the examples `t703_ingress` and `t705_ingress`, the test target `t701_large_realloc_growth_room`, and the `t703_mimalloc` cfg. The ingress counters of `2ba6d7c6a` are gated on `bench-internals`.
+Also added: leaf features of the same names in the workspace crates (including `large-realloc-growth-room` in `aligned-vmem`), the examples `t703_ingress`, `t705_ingress` and `t706_ingress`, the test targets `t701_large_realloc_growth_room` and those of #698 and #704, and the `t703_mimalloc` cfg. The ingress counters of `2ba6d7c6a` are gated on `bench-internals`.
 
 ## Measured results
 
@@ -75,6 +80,7 @@ Also added: leaf features of the same names in the workspace crates (including `
 | `docs/perf/T703_RESULTS.md` | owner's longest call after remote frees, `production` | PROBLEM against the 1 ms limit (up to 11.43 ms Linux, 41.96 ms Windows, medians). The report says these overstate the sweep: blocks were never written before the free |
 | `docs/perf/T704_RESULTS.md` | `bounded-ingress-sweep`, written blocks | FAIL: 3 of 4 goals missed (longest call 2 breaches, growth 12, drain time 77 of 288 cells; reservation none). At 64 dense segments the longest call is about 0.15 ms against about 7 ms |
 | `docs/perf/T705_RESULTS.md` | `bounded-ingress-sweep`, equal call counts | FAIL, on the longest call only: 1.002 to 1.060 ms in the cells over the limit (16-byte blocks, dense, never written, third host of each system) |
+| `docs/perf/T706_RESULTS.md` | `bounded-ingress-sweep`, slices inside a segment | GO for this load: longest call at most 0.362 ms (worst cell median) against up to 49.0 ms in `production`; total time of the same calls 1.013 to 1.027 |
 | `docs/perf/T707_RESULTS.md` | the two opt-ins on the CPU class each lacked | GO for both. `aligned-medium-classes`, 9V45: `aligned_64k` 0.99 of mimalloc, 0.49 of `production-fast`. `large-realloc-growth-room`, 9V74: `realloc_x2_warm` 0.075 of mimalloc, 0.023 of `production`; `realloc_x1p25` 1.07 |
 | `docs/perf/T710_RESULTS.md` | `realloc_x1p25` on the first corrected pair slot, Linux | void: the null series reads 1.025 between equal builds, the control fails on most hosts |
 | `docs/perf/T711_RESULTS.md` | `dense-large-huge`, 1 MiB hand-off with a store that uses every cache set, Linux | UNDECIDED (9V74 GO, Xeon 6975P-C 2 of 3 jobs). head/base 0.87 to 0.93 on AMD, 1.13 to 1.74 on Intel; head/mimalloc 0.95 to 1.00 by class |
@@ -90,9 +96,10 @@ Also added: leaf features of the same names in the workspace crates (including `
 | medium classes for over-aligned requests (#698, card 311) | SHIPPED opt-in; GO on both CPU classes, each from its own series (7763: T698D, 9V45: T707). Card 311 stays open: closed by an opt-in only | `T707_RESULTS.md`, `docs/perf/OPEN_ITEMS.md` |
 | growth room for `realloc` (#701, card 314, filed) | SHIPPED opt-in; GO on both CPU classes (7763: T701, 9V74: T707). Card 314 open: closed by an opt-in only | the same |
 | `aligned-medium-classes` in `production-fast` (#709) | not included: NO-GO on Linux, UNDECIDED on Windows. A Windows-only form is not built | `T712_RESULTS.md` |
+| `bounded-ingress-sweep` in `production-fast` (#710) | preregistered as T714, not measured in this round | `T714_PREREG.md` |
 | `large-realloc-growth-room` in `production-fast` | not measured, not included | card 314 |
 | `production-fast` on `realloc_x1p25` (#705, card 307) | about 1 %, formally UNDECIDED; card moved to low priority | `T713_RESULTS.md` |
-| long owner call after remote frees (#703, #704, card 313, filed) | INFRASTRUCTURE (measurement) and SHIPPED opt-in with verdict FAIL; card 313 open, next step is a bound inside one segment | `T705_RESULTS.md` |
+| long owner call after remote frees (#703, #704, card 313, filed) | INFRASTRUCTURE (measurement) and SHIPPED opt-in; FAIL in T704 and T705, GO in T706. Card 313 open: no bundle has the option | `T706_RESULTS.md` |
 | 32-block magazine (#702) | NO-GO by model | `T702_MODEL_RESULTS.md` |
 | 1 MiB hand-off (#700, #705, card 310) | UNDECIDED, no allocator change; the slowdown on AMD came from the store pattern of the load | `T700_STAGGERED_STORE_RESULTS.md`, `T711_RESULTS.md` |
 | 8 and 16 threads, fragmentation (#671) | as in the T671B row above | `T671B_RESULTS.md` |
@@ -116,4 +123,4 @@ Report paths without a directory are under `docs/perf/`.
 
 ## Evidence inventory and byte policy
 
-412 raw-evidence files added under `docs/`, 25453172 bytes in total (`.gz` 326, `.json` 35, `.csv` 28, `.tsv` 19, `.meta` 3, `.txt` 1). Largest file: 217391 bytes. Over the 200 KiB ceiling: 20 files, all gzip archives in `docs/perf/t712/windows`, which the policy allows up to 2 MiB. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only 9a6d497fc..d1024244ee2b72e301eef8d5428199a3ec0266dd -- docs/` and the sizes from `git ls-tree -r -l d1024244ee2b72e301eef8d5428199a3ec0266dd -- docs/`.
+425 raw-evidence files added under `docs/`, 25947890 bytes in total (`.gz` 332, `.json` 40, `.csv` 29, `.tsv` 19, `.meta` 3, `.txt` 2). Largest file: 217391 bytes. Over the 200 KiB ceiling: 20 files, all gzip archives in `docs/perf/t712/windows`, which the policy allows up to 2 MiB. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only 9a6d497fc..099d26ff6d75d8fd71800deaffc6bfb86ca4784c -- docs/` and the sizes from `git ls-tree -r -l 099d26ff6d75d8fd71800deaffc6bfb86ca4784c -- docs/`.
