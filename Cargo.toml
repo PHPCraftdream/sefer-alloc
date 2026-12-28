@@ -2945,6 +2945,10 @@ required-features = ["production"]
 name = "t703_ingress"
 required-features = ["production"]
 
+[[example]]
+name = "t705_ingress"
+required-features = ["production"]
+
 # P675 (task #618): G1 workloads in several threads, memory of idle threads.
 [[example]]
 name = "p675_mt_g1"

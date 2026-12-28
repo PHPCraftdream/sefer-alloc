@@ -1173,9 +1173,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   segments: `production` about 7 ms, `bounded-ingress-sweep` about 0.15 ms,
     >   mimalloc microseconds. T704 verdict FAIL: two hosts above 1 ms, growth
     >   from 4 to 64 segments and total drain time above their limits.
-    > - **Next trigger:** reduce the total drain cost of the bound, under a new
-    >   preregistration.
-    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`.
+    > - **Next trigger:** run T705 under its preregistration to test single-call latency and total drain cost with balanced six-arm controls.
+    > - **Evidence:** `docs/perf/T703_RESULTS.md`, `docs/perf/T704_RESULTS.md`, `docs/perf/T705_PREREG.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
