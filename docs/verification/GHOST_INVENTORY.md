@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-971 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
-`HeapSlot::cas_state` whose arguments name an ordering) in 121 files of `src/**` and
+975 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+`HeapSlot::cas_state` whose arguments name an ordering) in 122 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/971 |
-| cache | 21 | 21/971 |
-| counter | 355 | 355/971 |
-| ghost | 24 | 24/971 |
-| id | 8 | 8/971 |
-| kani | 1 | 1/971 |
-| lock-local | 40 | 40/971 |
-| non-atomic | 3 | 3/971 |
-| protocol | 254 | 254/971 |
-| test-hook | 245 | 245/971 |
-| twin | 7 | 7/971 |
-| **claimed** | **971** | 971/971 |
-| unclaimed | 0 | 0/971 |
-| claimed twice | 0 | 0/971 |
+| S | 13 | 13/975 |
+| cache | 21 | 21/975 |
+| counter | 357 | 357/975 |
+| ghost | 24 | 24/975 |
+| id | 8 | 8/975 |
+| kani | 1 | 1/975 |
+| lock-local | 40 | 40/975 |
+| non-atomic | 3 | 3/975 |
+| protocol | 254 | 254/975 |
+| test-hook | 247 | 247/975 |
+| twin | 7 | 7/975 |
+| **claimed** | **975** | 975/975 |
+| unclaimed | 0 | 0/975 |
+| claimed twice | 0 | 0/975 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -476,7 +476,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `P19/fallback` | protocol | P19 | 11 | fallback init + lock |
 | `P20/maintenance-service` | protocol | P20 | 6 | service state + pass counter used as a wait condition |
 | `hook/maintenance-service` | test-hook | — | 7 | fault/pause injection and test observers (FAIL_START swap is armed only by fail_next_start_for_test) |
-| `hook/test-fns` | test-hook | — | 212 | dbg_*/for_test/internals-only hooks |
+| `hook/test-fns` | test-hook | — | 214 | dbg_*/for_test/internals-only hooks |
 | `hook/inject-flags` | test-hook | — | 22 | fault-injection / test-control flags |
 | `cache/page-size` | cache | — | 4 | idempotent cache of a process constant; Relaxed: every writer stores the same value |
 | `cache/virtual-alloc2` | cache | — | 9 | resolved VirtualAlloc2 pointer and the process-lifetime off switches of its two callers; Relaxed: idempotent, publishes no data |
@@ -484,7 +484,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `cache/process-exit` | cache | — | 2 | resolved function pointer cache (windows); Relaxed: idempotent |
 | `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 3 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
-| `counter/statics` | counter | — | 273 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
+| `counter/statics` | counter | — | 275 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
 | `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |

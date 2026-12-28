@@ -225,6 +225,22 @@ impl SeferAlloc {
         )
     }
 
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        feature = "bench-internals"
+    ))]
+    #[must_use]
+    pub fn dbg_ingress_sweep_counters(&self) -> (u64, u64) {
+        use crate::alloc_core::{INGRESS_SLOTS_PROCESSED, INGRESS_SWEEP_HITS};
+        use core::sync::atomic::Ordering;
+        (
+            INGRESS_SLOTS_PROCESSED.load(Ordering::Relaxed),
+            INGRESS_SWEEP_HITS.load(Ordering::Relaxed),
+        )
+    }
+
     /// Ph4c mutant catcher #12: process-wide count of BOUNDED background
     /// maintenance ingress steps (`HeapCore::background_maintenance_step` —
     /// exactly one per maintained registry slot in

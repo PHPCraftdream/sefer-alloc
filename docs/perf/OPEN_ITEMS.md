@@ -1142,6 +1142,31 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`.
 
+312. **[L] `production` takes 1.11 to 1.18 of mimalloc on `wild` and `phase` on EPYC 7763.** (Filed 2026-12-28, task #702.)
+
+    > **Current state**
+    > - **Status:** OPEN — no candidate.
+    > - **Current-number-or-verdict:** fresh T671 run: Linux 1.139 and 1.153, Windows
+    >   1.179 and 1.111. The 32-block magazine with 16-block exchange is rejected by
+    >   model: parks and reloads fall to 0.80, the rule needed 0.75.
+    > - **Next trigger:** a current profile of these two loads on that processor.
+    > - **Evidence:** `docs/perf/T671_UNMEASURED_LOADS_RESULTS.md`,
+    >   `docs/perf/T702_MODEL_RESULTS.md`.
+
+313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
+
+    > **Current state**
+    > - **Status:** OPEN — cause not attributed.
+    > - **Current-number-or-verdict:** `production`, requested class absent from
+    >   the notified segments: up to about 11 ms on Linux and 47 ms on Windows at
+    >   64 dense segments, against microseconds for mimalloc; the preregistered
+    >   limit of 1 ms is passed. Sparse waves also make the whole cycle several
+    >   times slower. These sizes include first page touches of never-written
+    >   blocks (estimated, not measured).
+    > - **Next trigger:** attribute the time inside one call, then bound the work
+    >   of one call (task #704).
+    > - **Evidence:** `docs/perf/T703_RESULTS.md`.
+
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT
     commit for a new report generated inside its own landing commit — a
     convention gap, not yet codified.**

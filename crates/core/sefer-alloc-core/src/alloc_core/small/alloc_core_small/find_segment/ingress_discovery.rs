@@ -124,8 +124,14 @@ impl AllocCore {
                 }
                 return Taken::Keep;
             }
+            #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+            crate::alloc_core::INGRESS_SLOTS_PROCESSED
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             hit = self.drain_notified_slot(i, class_idx);
             if hit.is_some() {
+                #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+                crate::alloc_core::INGRESS_SWEEP_HITS
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 Taken::Stop
             } else {
                 Taken::Next
