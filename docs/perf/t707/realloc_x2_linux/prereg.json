@@ -1,0 +1,26 @@
+{
+ "note": "t707 realloc x2 warm large-realloc-growth-room vs mimalloc, linux, EPYC 9V74",
+ "os": "linux",
+ "kind": "opt-in",
+ "target": [
+  "realloc_x2_warm"
+ ],
+ "target_ratio": "head/mi",
+ "target_bound": 1.1,
+ "memory": "reported",
+ "max_runs": 1,
+ "seeded_control": "job-geomean",
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 9V74 80-Core Processor"
+ ]
+}
