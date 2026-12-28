@@ -19,6 +19,17 @@ In the sparse waves the whole cycle is also several times mimalloc's.
 Why one call does that much work, and why the sparse cycle is slow, is not
 established by this run.
 
+## Limitation found after the run
+
+The harness never writes the freed blocks before they are freed, so
+`production`'s first touch of their pages falls inside the timed call, while
+mimalloc has already touched its memory when it builds its free lists. The
+sizes below therefore overstate the sweep: by a reading of the rows and the
+code, about 45 % of the dense time on Linux, about 90 % on Windows and most of
+the sparse time are page faults; with written blocks an estimated 2 to 6 ms
+would remain at 64 dense segments. Neither figure is measured. The corrected
+harness is task #704.
+
 ## Table
 
 Requested class absent from every notified segment, 64 B; medians of 9

@@ -1161,7 +1161,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   the notified segments: up to about 11 ms on Linux and 47 ms on Windows at
     >   64 dense segments, against microseconds for mimalloc; the preregistered
     >   limit of 1 ms is passed. Sparse waves also make the whole cycle several
-    >   times slower.
+    >   times slower. These sizes include first page touches of never-written
+    >   blocks (estimated, not measured).
     > - **Next trigger:** attribute the time inside one call, then bound the work
     >   of one call (task #704).
     > - **Evidence:** `docs/perf/T703_RESULTS.md`.
