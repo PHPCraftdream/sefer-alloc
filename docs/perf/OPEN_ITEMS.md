@@ -1185,8 +1185,8 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   `production`; the same calls take 1.3 to 2.7 % longer in total (limit
     >   5 %). One call drains at most 512 sidecar words.
     > - **Not covered:** the option inside `production-fast`, where
-    >   `class-run-records` copies a whole segment's run records on every eighth
-    >   pass; ordinary loads with the option on.
+    >   `class-run-records` copies a whole segment's run records in one call, once,
+    >   on its eighth drain; ordinary loads with the option on.
     > - **Next trigger:** both of these measured (task #710); then it joins a
     >   bundle or not.
     > - **Evidence:** `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
