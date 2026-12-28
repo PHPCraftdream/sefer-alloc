@@ -2677,6 +2677,10 @@ name = "p318_first_touch_probe"
 required-features = ["production", "alloc-stats", "internals"]
 
 [[example]]
+name = "t715_ingress"
+required-features = ["production-fast"]
+
+[[example]]
 name = "p321_mt_judge"
 required-features = ["production"]
 
