@@ -43,6 +43,9 @@ runs:
     # T705 contract tests: stdlib Python, cargo-free, same suite.
     - run: python -B tests/t705_contract.py
       shell: bash
+    # T715 contract tests: stdlib Python, cargo-free, same suite.
+    - run: python -B tests/t715_contract.py
+      shell: bash
     - run: node scripts/verify-ci-node-tests.mjs
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
