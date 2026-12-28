@@ -79,6 +79,37 @@ pub(crate) fn take_reserve_refusal() -> bool {
 #[cfg(feature = "internals")]
 pub(crate) static DBG_INJECT_LARGE_REGISTER_FAIL: AtomicBool = AtomicBool::new(false);
 
+// #701 one-shot hook: arm the injected-refusal counter EXACTLY once, AFTER
+// the next successful growth-room reservation and BEFORE the ordinary-reserve
+// hook in `alloc_large_slow`. A test then observes whether the pending
+// refusal survives the roomy reservation (the ordinary hook must decline it)
+// and is spent only by the next ordinary reserve.
+#[cfg(all(
+    feature = "internals",
+    target_os = "linux",
+    feature = "large-realloc-growth-room",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware"),
+    not(feature = "large-reserved-capacity")
+))]
+pub(crate) static DBG_REFUSE_AFTER_GROWTH_ROOM: AtomicBool = AtomicBool::new(false);
+
+/// One-shot #701 arm: if armed, arm the injected-refusal counter ONCE
+/// (same effect as `AllocCore::dbg_refuse_next_reserves(1)`) and disarm.
+#[cfg(all(
+    feature = "internals",
+    target_os = "linux",
+    feature = "large-realloc-growth-room",
+    feature = "alloc-decommit",
+    not(feature = "numa-aware"),
+    not(feature = "large-reserved-capacity")
+))]
+pub(crate) fn arm_refusal_after_growth_room_once() {
+    if DBG_REFUSE_AFTER_GROWTH_ROOM.swap(false, Ordering::Relaxed) {
+        DBG_REFUSE_RESERVES.store(1, Ordering::Relaxed);
+    }
+}
+
 // P619 test hook: forces a cache-hit payload recommit to report refusal.
 #[cfg(all(feature = "internals", feature = "alloc-decommit"))]
 pub(crate) static DBG_INJECT_LARGE_RECOMMIT_FAIL: AtomicBool = AtomicBool::new(false);
@@ -160,6 +191,31 @@ impl AllocCore {
         DBG_INJECT_LARGE_REGISTER_FAIL.store(on, Ordering::Relaxed);
     }
 
+    /// `#[doc(hidden)]` test hook (#701) — not public API. Arms the injected
+    /// refusal counter once after the next SUCCESSFUL growth-room reservation
+    /// (never after a refused one). MUST be cleared by the test.
+    #[cfg(all(
+        feature = "internals",
+        target_os = "linux",
+        feature = "large-realloc-growth-room",
+        feature = "alloc-decommit",
+        not(feature = "numa-aware"),
+        not(feature = "large-reserved-capacity")
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_refuse_after_next_growth_room(on: bool) {
+        DBG_REFUSE_AFTER_GROWTH_ROOM.store(on, Ordering::Relaxed);
+    }
+
+    /// `#[doc(hidden)]` test getter — not public API. Injected refusals still
+    /// pending.
+    #[cfg(feature = "internals")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn dbg_reserve_refusals_pending() -> u32 {
+        DBG_REFUSE_RESERVES.load(Ordering::Relaxed)
+    }
+
     /// `#[doc(hidden)]` test hook (P619) — not public API. Forces a cache-hit
     /// payload recommit to report refusal while set, so the refused-recommit
     /// fallback arm is executable in a test.
@@ -195,6 +251,7 @@ impl AllocCore {
                 size,
                 align,
                 crate::alloc_core::policy::large_thp_runtime::ReservationOrigin::Alloc,
+                false,
             )
         }
         .0

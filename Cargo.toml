@@ -375,6 +375,15 @@ windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-allo
 # with `exact-span-large`. Part of `production-fast`.
 # See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
 windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
+# #701, Linux only, opt-in, NOT bundled: a growing `ReallocMove` destination
+# that misses the Large cache reserves `round_up(max(SEGMENT, 2 * size) + header,
+# SEGMENT)` so the NEXT doubling fits in place. Qualified: align < SEGMENT,
+# non-NUMA, `large-reserved-capacity` off, and the Linux THP policy the default
+# (no runtime publication, no nondefault tuple) — otherwise the ordinary
+# reservation is used. The ordinary prefix receives the same advice as before.
+# No advice is issued on the extra tail or on in-place growth.
+# See docs/perf/T701_PREREG.md.
+large-realloc-growth-room = ["alloc-core", "sefer-alloc-core?/large-realloc-growth-room"]
 # 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
 # fresh Large blocks are written densely reserves its Large mappings with
 # 64 KiB pages. No effect elsewhere, with `numa-aware` or with
@@ -2997,4 +3006,16 @@ required-features = ["production", "internals", "bench-internals", "compact-segm
 name = "p504_compact_prefix_off"
 path = "tests/p504_compact_prefix_off.rs"
 required-features = ["production", "internals", "bench-internals"]
+
+# Task #701 (`large-realloc-growth-room`, opt-in, Linux only, NOT bundled):
+# the ONLY consumer of the growth-room reservation. After a 64 B -> 2 MiB
+# doubling chain, the final 2 MiB -> 4 MiB leg grows in place: same pointer,
+# frozen reservation counters. A shrink leg and the marker prefix are also
+# checked. The file body is
+# `#![cfg(all(target_os = "linux", not(miri), feature = "production",
+# feature = "large-realloc-growth-room", feature = "internals"))]`.
+[[test]]
+name = "t701_large_realloc_growth_room"
+path = "tests/t701_large_realloc_growth_room.rs"
+required-features = ["production", "internals", "large-realloc-growth-room", "bench-internals"]
 

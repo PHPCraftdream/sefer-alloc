@@ -262,3 +262,121 @@ fn injected_pre_syscall_failure_then_native_recovery() {
         .expect("one-shot fault is consumed; native operation must recover");
     arm_fail_next_advise_range(0);
 }
+
+/// Task #701 regression: the range-limited no-THP form must pin `nh` on the
+/// ordinary prefix of a mapping WITHOUT widening the policy over the rest of
+/// the usable span (an enlarged reservation's growth tail stays THP-eligible).
+/// Layer-1 evidence only, same REQUIRED-evidence rule as the whole-map test
+/// above: an unreadable smaps is a loud failure, never a silent pass.
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    not(miri),
+    not(aligned_vmem_mock)
+))]
+#[test]
+fn range_nothp_pins_only_the_requested_prefix() {
+    let _serial = serial();
+    let r = reserve_aligned(4 * MIB, 2 * MIB).expect("reserve fresh mapping");
+    let pinned = r
+        .try_disable_transparent_huge_pages_range(0, 2 * MIB)
+        .expect("native range no-THP policy must be accepted");
+    assert_eq!(pinned, 2 * MIB, "the kernel accepted exactly the prefix");
+
+    let start = r.as_ptr().addr();
+    let vmas = overlapping_vma_flags(&r)
+        .expect("/proc/self/smaps must be readable to evidence the VMA policy records");
+    for (lo, hi, flags) in vmas {
+        let in_prefix = lo < start + 2 * MIB;
+        let has_nh = flags.split_whitespace().any(|flag| flag == "nh");
+        if in_prefix {
+            assert!(
+                has_nh,
+                "every VMA overlapping the pinned prefix must carry `nh`, \
+                 got VmFlags: {flags}"
+            );
+        } else if hi <= start + 4 * MIB && lo >= start + 2 * MIB {
+            assert!(
+                !has_nh,
+                "a VMA entirely beyond the pinned prefix must stay \
+                 THP-eligible, got VmFlags: {flags}"
+            );
+        }
+        // Independent whole-span guard: a VMA STRADDLING the prefix boundary
+        // (starting inside the prefix, ending beyond it) can only exist if
+        // the pin silently widened to the WHOLE mapping — a correctly
+        // range-limited MADV_NOHUGEPAGE splits VMAs exactly at the requested
+        // end, so no surviving VMA may cross `start + 2 * MIB` carrying `nh`.
+        if hi > start + 2 * MIB {
+            assert!(
+                !has_nh,
+                "no VMA may cross the prefix boundary with `nh` — that would \
+                 evidence a whole-span pin, got VmFlags: {flags}"
+            );
+        }
+    }
+
+    // The policy application must not fault any payload page. Two adjacent
+    // 2 MiB regions (the residency sampler's granularity unit) instead of
+    // one 4 MiB region.
+    let ps = aligned_vmem::page_size();
+    let fresh = r
+        .try_sample_residency(&[
+            ResidencyRegion::new(0, 2 * MIB),
+            ResidencyRegion::new(2 * MIB, 2 * MIB),
+        ])
+        .expect("sample untouched mapping");
+    assert_eq!(
+        (fresh.resident_pages, fresh.sampled_pages),
+        (0, 4 * MIB / ps),
+        "range policy application must leave fresh payload pages untouched"
+    );
+}
+
+/// Well-formed zero length is a no-op success; overflow, out-of-range and
+/// misaligned requests are `invalid_argument`, never clamped or widened.
+#[test]
+fn range_nothp_validation_contract() {
+    let r = reserve_aligned(4 * MIB, 2 * MIB).expect("reserve");
+    assert_eq!(
+        r.try_disable_transparent_huge_pages_range(0, 0).ok(),
+        Some(0),
+        "well-formed zero length is Ok(0)"
+    );
+    let ps = aligned_vmem::page_size();
+    // Out of range: end beyond `len()`.
+    assert!(r
+        .try_disable_transparent_huge_pages_range(2 * MIB, 3 * MIB)
+        .unwrap_err()
+        .is_invalid_argument());
+    // Overflowing offset + length.
+    assert!(r
+        .try_disable_transparent_huge_pages_range(usize::MAX, 1)
+        .unwrap_err()
+        .is_invalid_argument());
+    // Misaligned length (odd multiple of one byte is not page aligned).
+    assert!(r
+        .try_disable_transparent_huge_pages_range(0, ps + 1)
+        .unwrap_err()
+        .is_invalid_argument());
+}
+
+/// No backend on miri, mock, or non-Linux/Android may report the range
+/// premise as established. Typed error, never a fabricated success.
+#[cfg(any(
+    miri,
+    aligned_vmem_mock,
+    not(any(target_os = "linux", target_os = "android"))
+))]
+#[test]
+fn range_nothp_unsupported_backend_is_typed_error() {
+    let _serial = serial();
+    let r = reserve_aligned(2 * MIB, 2 * MIB).expect("reserve");
+    let err = r
+        .try_disable_transparent_huge_pages_range(0, 2 * MIB)
+        .expect_err("unsupported backends must not claim the range policy");
+    assert!(
+        !err.is_invalid_argument(),
+        "unsupported, not malformed: {err:?}"
+    );
+    assert_eq!(err.os_code(), None);
+}

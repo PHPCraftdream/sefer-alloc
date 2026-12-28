@@ -213,7 +213,11 @@ fn expected_for(rel: &str) -> (usize, usize, usize, usize) {
         "src/reservation.rs" => (5, 3, 6, 13),
         "src/reservation_full_parts.rs" => (0, 1, 0, 4),
         "src/api/internal.rs" => (0, 1, 0, 5),
-        // No-THP control rejects an explicit-huge flag before entering the backend.
+        // No-THP control: task #701 — `try_disable_transparent_huge_pages`
+        // delegates to `try_disable_transparent_huge_pages_range(0, len)`,
+        // so the file's ONE executable `is_huge()` is the range form's
+        // explicit-huge guard; it rejects the flag before entering the
+        // backend (the whole-span entry point adds no reader of its own).
         "src/api/advise_huge_pages.rs" => (1, 0, 1, 0),
         // Two producers, both `granted_huge: false`: the plain and the 64 KiB page
         // reservation (`MEM_64K_PAGES` is not a large page). No reader.

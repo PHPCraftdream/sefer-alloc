@@ -583,10 +583,16 @@ fn method_try_decommit_reports_malformed_range_on_huge_flagged_reservation() {
     //   each `if self.is_huge() { count; return; }` — the flag can only
     //   SUPPRESS a backend OS call.
     // - `Reservation::try_disable_transparent_huge_pages`
-    //   (src/api/advise_huge_pages.rs) rejects `is_huge()` with a typed
-    //   invalid-argument error before any policy syscall. A synthetic true
-    //   flag can only suppress that operation, never widen its range or
-    //   alter release, pointer provenance, or unsafe preconditions.
+    //   (src/api/advise_huge_pages.rs) still rejects `is_huge()` with a
+    //   typed invalid-argument error before any policy syscall — as of
+    //   task #701 the whole-span entry point DELEGATES to
+    //   `try_disable_transparent_huge_pages_range(0, self.len())`
+    //   (`.map(|_| ())`), so the executable `is_huge()` reader is the
+    //   range form's guard; the whole-span form adds no reader of its
+    //   own and cannot widen the range beyond the usable span. A
+    //   synthetic true flag can only suppress that operation, never
+    //   widen its range or alter release, pointer provenance, or unsafe
+    //   preconditions.
     // - `Reservation::from_raw_parts` itself (src/reservation.rs), as of
     //   task #1172's M1-hybrid: two `assert!`s, both Correctness-contract
     //   checks reading the PARAMETER (before it becomes the field) — (a)

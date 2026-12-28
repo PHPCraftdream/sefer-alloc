@@ -706,8 +706,12 @@ impl HeapCore {
         #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
         #[cfg_attr(not(feature = "fastbin"), allow(unused_mut))]
         let (mut ptr, mut is_fresh) = unsafe {
-            self.core
-                .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
+            self.core.alloc_large(
+                size,
+                align,
+                crate::alloc_core::ReservationOrigin::Alloc,
+                false,
+            )
         };
         // As in `alloc_large_without_magazine`.
         #[cfg(feature = "fastbin")]
@@ -716,8 +720,12 @@ impl HeapCore {
             #[allow(unsafe_code)]
             {
                 (ptr, is_fresh) = unsafe {
-                    self.core
-                        .alloc_large(size, align, crate::alloc_core::ReservationOrigin::Alloc)
+                    self.core.alloc_large(
+                        size,
+                        align,
+                        crate::alloc_core::ReservationOrigin::Alloc,
+                        false,
+                    )
                 };
             }
         }

@@ -401,7 +401,11 @@ impl HeapCore {
                     // with a power-of-two align.
                     #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
                     unsafe {
-                        self.alloc_large_move_leg_rescued(new_size, old_layout.align())
+                        self.alloc_large_move_leg_rescued(
+                            new_size,
+                            old_layout.align(),
+                            new_size > old_layout.size(),
+                        )
                     }
                 } else {
                     self.alloc_for_move_leg(new_layout, class)
@@ -690,7 +694,11 @@ impl HeapCore {
                 // align.
                 #[allow(unsafe_code)] // P2.2: item-scoped; move-leg contract above.
                 unsafe {
-                    self.alloc_large_move_leg_rescued(new_size, old_layout.align())
+                    self.alloc_large_move_leg_rescued(
+                        new_size,
+                        old_layout.align(),
+                        new_size > old_layout.size(),
+                    )
                 }
             } else {
                 self.alloc_with_class(new_layout, class)
@@ -899,6 +907,7 @@ impl HeapCore {
                 new_size,
                 old_layout.align(),
                 crate::alloc_core::ReservationOrigin::ReallocMove,
+                true,
             )
         };
         if new_ptr.is_null() {

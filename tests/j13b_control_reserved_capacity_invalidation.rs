@@ -222,7 +222,7 @@ fn reserved_capacity_grow_accounts_once_and_failed_grow_preserves_the_token() {
     // min(4*(40 MiB + page), 64 MiB) = 64 MiB cap, so the realloc moves
     // deterministically on every supported page size.
     let large_layout = Layout::from_size_align(40 * MIB, 8).expect("valid 40 MiB layout");
-    let mut large_cohort = allocate_cohort(&mut core, large_layout);
+    let large_cohort = allocate_cohort(&mut core, large_layout);
     assert_eq!(
         AllocCore::dbg_thp_control_telemetry()[GROUP_32_PLUS_MIB][0],
         2,

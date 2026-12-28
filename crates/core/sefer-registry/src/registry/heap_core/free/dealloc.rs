@@ -251,13 +251,14 @@ impl HeapCore {
         &mut self,
         size: usize,
         align: usize,
+        growth: bool,
     ) -> *mut u8 {
         // SAFETY: forwarded.
-        let ptr = unsafe { self.core.alloc_large_move_leg(size, align) };
+        let ptr = unsafe { self.core.alloc_large_move_leg(size, align, growth) };
         #[cfg(feature = "fastbin")]
         if ptr.is_null() && self.collect_after_refusal(size, align) {
             // SAFETY: forwarded.
-            return unsafe { self.core.alloc_large_move_leg(size, align) };
+            return unsafe { self.core.alloc_large_move_leg(size, align, growth) };
         }
         ptr
     }

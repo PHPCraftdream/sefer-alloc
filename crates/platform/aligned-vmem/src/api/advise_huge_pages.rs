@@ -11,21 +11,26 @@ impl Reservation {
     /// Disable transparent huge-page backing for this reservation's entire
     /// usable span with Linux/Android `madvise(MADV_NOHUGEPAGE)`.
     ///
-    /// This is an owning, whole-span operation: success means the kernel
-    /// accepted the no-THP VMA policy for the exact usable mapping, including
-    /// against system THP `always` and multi-size THP (mTHP). Call it on a
-    /// fresh mapping before touching its payload when a later base-page
-    /// residency sample needs that premise. It changes no payload bytes.
-    /// Success is NOT proof that already-faulted huge backing was split or
-    /// reclaimed; this operation is not retroactive evidence about residency.
-    ///
-    /// Explicit `MAP_HUGETLB` / other `is_huge()` reservations are rejected:
-    /// this API controls transparent backing, not explicit huge pages. The
-    /// complete usable range must be aligned to the runtime base-page size.
-    /// No rounding or range widening is performed.
+    /// Task #701: this is the range-limited form over the WHOLE usable span —
+    /// it delegates to [`Self::try_disable_transparent_huge_pages_range`] with
+    /// `offset = 0, length = self.len()` and discards the advised length
+    /// (`.map(|_| ())`). All guard semantics are those of the range form,
+    /// which for a full span are exactly the former whole-span guards:
+    /// explicit `MAP_HUGETLB` / `is_huge()` reservations are rejected with
+    /// [`VmemError::invalid_argument`] (this API controls transparent
+    /// backing, not explicit huge pages); a poisoned page-size query yields
+    /// [`VmemError::os_refusal_unknown_code`] (fail-closed); the complete
+    /// usable range must be aligned to the runtime base-page size in
+    /// ABSOLUTE address terms, with no rounding or range widening; a
+    /// well-formed empty span is the range form's `Ok(0)` no-op, mapped to
+    /// `Ok(())`. Success still means only that the kernel accepted the no-THP
+    /// VMA policy for the exact usable mapping — never that already-faulted
+    /// huge backing was split or reclaimed (see the range form's
+    /// non-retroactivity note). It changes no payload bytes.
     ///
     /// # Errors
     ///
+    /// Exactly the range form's errors with the advised length discarded:
     /// - [`VmemError::invalid_argument`] for an explicitly huge reservation
     ///   or a usable span whose base/length is not runtime-page aligned;
     /// - [`VmemError::os_refusal_unknown_code`] for a poisoned page-size
@@ -33,6 +38,57 @@ impl Reservation {
     ///   range-advice hook. These cases never pretend success;
     /// - [`VmemError::last_os_error`] when the native `madvise` call fails.
     pub fn try_disable_transparent_huge_pages(&self) -> Result<(), VmemError> {
+        self.try_disable_transparent_huge_pages_range(0, self.len())
+            .map(|_| ())
+    }
+
+    /// Range-limited no-THP form of [`Self::try_disable_transparent_huge_pages`]:
+    /// Linux/Android `madvise(2)` + `MADV_NOHUGEPAGE` over
+    /// `[offset, offset + length)` of the usable span
+    /// ([`as_ptr`](Reservation::as_ptr) .. +[`len`](Reservation::len)).
+    /// Task #701: an enlarged reservation (usable span strictly shorter than
+    /// the OS reservation) must be able to pin the no-THP VMA policy on its
+    /// ordinary prefix WITHOUT widening that policy over the enlarged tail —
+    /// the whole-map operation above cannot do that, so callers with an
+    /// oversized reservation previously had to skip the pin entirely and lost
+    /// the negative policy on the parts they do use.
+    ///
+    /// Validation mirrors [`Self::try_advise_huge_pages_range`] and runs on
+    /// EVERY platform before any backend decision, in this order:
+    /// 1. an explicitly huge (`MAP_HUGETLB`) reservation yields
+    ///    [`VmemError::invalid_argument`] — this API controls transparent
+    ///    backing, not explicit huge pages;
+    /// 2. a poisoned page-size query yields
+    ///    [`VmemError::os_refusal_unknown_code`] (fail-closed);
+    /// 3. `offset.checked_add(length)` overflow and
+    ///    `offset + length > len()` yield
+    ///    [`VmemError::invalid_argument`] — never clamped, never widened;
+    /// 4. both endpoints must be page-size aligned in ABSOLUTE address
+    ///    terms (`as_ptr().addr() + offset`, and `length` itself). No
+    ///    rounding or range widening is performed; the CALLER owns the
+    ///    policy granularity;
+    /// 5. a well-formed `length == 0` is `Ok(0)` on every platform — a
+    ///    no-op that consults no backend.
+    ///
+    /// Success is `Ok(length)`: the kernel accepted the no-THP VMA policy
+    /// for exactly this range — never that already-faulted huge backing was
+    /// split or reclaimed (see the whole-map operation's non-retroactivity
+    /// note). The mapping and its contents do not change.
+    ///
+    /// # Errors
+    ///
+    /// - [`VmemError::invalid_argument`] for the violations in 1, 3 and 4
+    ///   above;
+    /// - [`VmemError::os_refusal_unknown_code`] for the poisoned page-size
+    ///   query, unsupported targets, miri, `aligned_vmem_mock`, or the
+    ///   shared range-advice fault-injection hook. These cases never
+    ///   pretend success;
+    /// - [`VmemError::last_os_error`] when the native `madvise` call fails.
+    pub fn try_disable_transparent_huge_pages_range(
+        &self,
+        offset: usize,
+        length: usize,
+    ) -> Result<usize, VmemError> {
         if self.is_huge() {
             return Err(VmemError::invalid_argument());
         }
@@ -40,10 +96,20 @@ impl Reservation {
         if ps == PAGE_SIZE_QUERY_FAILED {
             return Err(VmemError::os_refusal_unknown_code());
         }
-        let base = self.as_ptr().addr();
-        let length = self.len();
-        if !base.is_multiple_of(ps) || !length.is_multiple_of(ps) {
+        let Some(end) = offset.checked_add(length) else {
             return Err(VmemError::invalid_argument());
+        };
+        if end > self.len() {
+            return Err(VmemError::invalid_argument());
+        }
+        let Some(start_abs) = self.as_ptr().addr().checked_add(offset) else {
+            return Err(VmemError::invalid_argument());
+        };
+        if !start_abs.is_multiple_of(ps) || !length.is_multiple_of(ps) {
+            return Err(VmemError::invalid_argument());
+        }
+        if length == 0 {
+            return Ok(0);
         }
         #[cfg(all(
             any(target_os = "linux", target_os = "android"),
@@ -56,13 +122,17 @@ impl Reservation {
                 return Err(VmemError::os_refusal_unknown_code());
             }
             const MADV_NOHUGEPAGE: i32 = 15;
-            // SAFETY: `self` owns this live reservation; the whole usable
-            // span `[as_ptr(), as_ptr() + len())` is its mapped range, and
-            // the checks above prove the exact address and length are aligned
-            // to the runtime page size. MADV_NOHUGEPAGE changes VMA policy,
-            // not the mapping's payload bytes.
-            if unsafe { crate::os::madvise(self.as_ptr().cast(), length, MADV_NOHUGEPAGE) } == 0 {
-                Ok(())
+            let ptr = self.as_ptr();
+            // SAFETY: `offset <= self.len()` was validated above, so
+            // `ptr.add(offset)` stays inside this reservation's live,
+            // exclusively owned usable span.
+            let start = unsafe { ptr.add(offset) };
+            // SAFETY: `[start, start + length)` lies within the live,
+            // exclusively owned, page-aligned mapping (validated above);
+            // MADV_NOHUGEPAGE changes VMA policy, not the mapping's payload
+            // bytes.
+            if unsafe { crate::os::madvise(start.cast(), length, MADV_NOHUGEPAGE) } == 0 {
+                Ok(length)
             } else {
                 Err(VmemError::last_os_error())
             }

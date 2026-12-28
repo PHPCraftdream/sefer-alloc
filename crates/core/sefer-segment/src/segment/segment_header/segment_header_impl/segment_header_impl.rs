@@ -462,55 +462,45 @@ pub struct SegmentHeader {
         allow(dead_code)
     )]
     pub committed_payload_end: usize,
-    /// R12-4 (feature `large-reserved-capacity`): for LARGE/huge segments
-    /// only, the total VA byte span RESERVED for this segment — which may
-    /// exceed `span_usable` (the COMMITTED span; `span_usable`'s own meaning
-    /// and the bug #134 carry-forward discipline are UNCHANGED by this
-    /// field's addition — see [`span_usable`](Self::span_usable)'s doc).
-    /// `reserved_capacity >= span_usable` always.
+    /// For LARGE/huge segments: the total VA byte span RESERVED for this
+    /// segment, which may exceed `span_usable` (the accounted committed
+    /// frontier). `reserved_capacity >= span_usable` always. Note that
+    /// eager Linux `large-realloc-growth-room` permits reserved to exceed
+    /// the frontier even WITHOUT `large-reserved-capacity` (the whole VA
+    /// span is committed upfront), so "reserved == committed" is NOT
+    /// guaranteed without the feature.
     ///
     /// Lets a growing `realloc` (OPT-G,
-    /// `AllocCore::realloc_inplace_fast_path_known_base`) commit just the
-    /// missing tail `[span_usable, new_span_usable)` via
-    /// `crate::alloc_core::os::commit_pages` and grow the pointer IN PLACE — without a
-    /// copy — whenever the grown size still fits within `reserved_capacity`,
-    /// instead of needing the WHOLE `reserved_capacity` pre-committed (which
-    /// would defeat the RSS savings `exact-span-large` exists to provide).
+    /// `AllocCore::realloc_inplace_fast_path_known_base`) make the missing
+    /// tail `[span_usable, new_span_usable)` writable (via an exact
+    /// `commit_pages` or, under eager growth room, with no commit needed)
+    /// and grow the pointer IN PLACE — without a copy — whenever the grown
+    /// size still fits within `reserved_capacity`.
     ///
-    /// Set once at the segment's initial OS reservation
-    /// (`alloc_large_slow`'s `large-reserved-capacity` arm, geometric
+    /// **Immutable after construction.** Under the legacy
+    /// `large-reserved-capacity` arm it is set once at the segment's
+    /// initial OS reservation (`alloc_large_slow`, geometric
     /// `LARGE_RESERVED_CAP_GROWTH_FACTOR`x of the initial `span_usable`
     /// capped at `LARGE_RESERVED_CAP_BYTES`; **R14-6/task #291 raised the
-    /// factor from 2x to 4x** — see that constant's doc in
-    /// `alloc_core_large.rs` for the doubling-cadence-workload data behind
-    /// the change) and carried forward
-    /// verbatim on a large-cache-hit reuse — same discipline as
-    /// `span_usable` (bug #134): never recomputed from `large_size`/
-    /// `large_align`, because a cache-hit reuse can be smaller than the
-    /// segment's actual physical capacity.
-    ///
-    /// **Without the feature** (or for a Small/Primordial segment, or a
-    /// Large segment built before this feature existed / reused across a
-    /// feature-off rebuild): equals `span_usable` — "reserved == committed",
-    /// which makes every `reserved_capacity`-gated check in the OPT-G path a
-    /// trivial no-op identical to pre-R12-4 behaviour (the committed-span
-    /// check `payload_off + new_eff <= span_usable` already covers
-    /// everything reachable).
+    /// factor from 2x to 4x** — that 4x capped formula applies to the
+    /// legacy arm only) and carried forward verbatim on a
+    /// large-cache-hit reuse — same discipline as `span_usable` (bug #134):
+    /// never recomputed from `large_size`/`large_align`, because a cache-hit
+    /// reuse can be smaller than the segment's actual physical capacity.
+    /// The OPT-G grow path advances `span_usable` only, never this field.
     ///
     /// **Present in EVERY build's layout** — the byte layout of
     /// `SegmentHeader` is identical regardless of feature config (same
-    /// discipline as `committed_payload_end`/`node_id`). The field is READ
-    /// and WRITTEN only under `#[cfg(feature = "large-reserved-capacity")]`;
-    /// without that feature it is inert dead data (lint silenced below).
-    /// Adding this 8-byte field grows `size_of::<SegmentHeader>()` from 128
-    /// to 136, but `Layout::page_map_off()` (`align_up(136, 4096)`) remains
-    /// 4096, so every downstream metadata offset is UNCHANGED.
+    /// discipline as `committed_payload_end`/`node_id`). Adding this 8-byte
+    /// field grows `size_of::<SegmentHeader>()` from 128 to 136, but
+    /// `Layout::page_map_off()` (`align_up(136, 4096)`) remains 4096, so
+    /// every downstream metadata offset is UNCHANGED.
     ///
-    /// **Not atomic — owner-only.** Written at segment-init time and grown
-    /// by the owner's `realloc` path (never shrunk). The cross-thread freer
-    /// never touches this field — it only reads `span_usable` (via
-    /// `safe_payload_read_span`) to bound its own defensive copy length,
-    /// which stays correct regardless of `reserved_capacity`'s value.
+    /// **Not atomic — owner-set at init, immutable afterwards.** The
+    /// cross-thread freer never touches this field — it only reads
+    /// `span_usable` (via `safe_payload_read_span`) to bound its own
+    /// defensive copy length, which stays correct regardless of
+    /// `reserved_capacity`'s value.
     #[cfg_attr(not(feature = "large-reserved-capacity"), allow(dead_code))]
     pub reserved_capacity: usize,
     /// Bytes of transparent-huge-page advice charged against the process
@@ -710,24 +700,22 @@ impl SegmentHeader {
     /// Build a large/huge header value. The single allocation will live at
     /// the first page-aligned offset past the header.
     ///
-    /// `span_usable` is the segment's PHYSICAL committed usable span
-    /// (`n_segments * SEGMENT`) — the caller MUST pass the true physical span
-    /// of the underlying OS reservation being used: for a freshly-reserved
-    /// segment this is the just-computed `usable`; for a cache-hit reuse of
-    /// an existing segment (a smaller request landing in a larger cached
-    /// span) this MUST be the cached slot's own `usable_size` (the ORIGINAL
-    /// physical span), never recomputed from `size`/`align` (see the field's
-    /// doc comment on `SegmentHeader` — bug #134).
+    /// `span_usable` is the segment's ACCOUNTED committed usable span — the
+    /// frontier the allocator bookkeeping treats as committed, a LOWER BOUND
+    /// on the segment's PHYSICAL backing (which may hold more writable bytes
+    /// than accounted, e.g. under eager Linux growth-room reservation; the
+    /// frontier is advanced separately by `set_span_usable_at`, owner realloc
+    /// path only). At construction it is the segment's ordinary usable span
+    /// (the just-computed `usable` for a fresh segment). On a cache-hit reuse
+    /// of an existing segment, `span_usable` AND `reserved_capacity` MUST
+    /// both be carried forward verbatim from the cached slot — never
+    /// recomputed from `size`/`align` (bug #134; see the fields' docs).
     ///
     /// `reserved_capacity` (R12-4) is the segment's total RESERVED VA span
     /// (`>= span_usable`) — see [`reserved_capacity`](Self::reserved_capacity)'s
-    /// doc. The caller MUST pass `span_usable` itself (not a larger value)
-    /// when the `large-reserved-capacity` feature is off, or when reusing a
-    /// cached segment that predates the feature/was reserved without extra
-    /// capacity — "reserved == committed" is always a safe, inert value.
-    /// Like `span_usable`, this MUST be carried forward verbatim (never
-    /// recomputed) on a cache-hit reuse — see the field's doc for the same
-    /// bug-#134-shaped rationale.
+    /// doc. Eager Linux `large-realloc-growth-room` permits it to exceed the
+    /// accounted frontier even without `large-reserved-capacity`; carrying it
+    /// forward verbatim keeps that relationship intact on reuse.
     ///
     /// `#[allow(clippy::too_many_arguments)]`: this is a plain field-by-field
     /// struct constructor (like `small` beside it) — every

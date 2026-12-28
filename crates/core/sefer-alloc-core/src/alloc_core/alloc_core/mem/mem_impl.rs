@@ -226,7 +226,8 @@ impl AllocCore {
             // for which `Layout::from_size_align` succeeds.
             #[allow(unsafe_code)] // P2.2: item-scoped; `alloc_large` contract above.
             AllocKind::Large => unsafe {
-                self.alloc_large(size, align, ReservationOrigin::Alloc).0
+                self.alloc_large(size, align, ReservationOrigin::Alloc, false)
+                    .0
             },
         }
     }
@@ -272,7 +273,7 @@ impl AllocCore {
                 // argument as `alloc` above; explicit block per the P2.2
                 // convention even inside this already-`unsafe fn`.
                 #[allow(unsafe_code)] // P2.2: item-scoped; contract above.
-                unsafe { self.alloc_large(size, layout.align(), ReservationOrigin::Alloc) }.0
+                unsafe { self.alloc_large(size, layout.align(), ReservationOrigin::Alloc, false) }.0
             }
         }
     }
@@ -330,7 +331,7 @@ impl AllocCore {
                 // `Layout::from_size_align`-valid.
                 #[allow(unsafe_code)] // P2.2: item-scoped; contract above.
                 let (ptr, is_fresh) =
-                    unsafe { self.alloc_large(size, align, ReservationOrigin::Alloc) };
+                    unsafe { self.alloc_large(size, align, ReservationOrigin::Alloc, false) };
                 if !ptr.is_null() && !is_fresh {
                     #[cfg(feature = "alloc-stats")]
                     LARGE_ZERO_PASS_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -682,7 +683,7 @@ impl AllocCore {
         // Task #332 stage A (corrected): the single `classify` lives inside
         // `alloc_realloc_move` (Small arm: NO second classification; Large
         // destination routed with origin `ReallocMove`).
-        let new_ptr = self.alloc_realloc_move(new_layout);
+        let new_ptr = self.alloc_realloc_move(new_layout, new_size > old_layout.size());
         if new_ptr.is_null() {
             return core::ptr::null_mut();
         }

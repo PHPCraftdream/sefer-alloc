@@ -639,3 +639,156 @@ fn without_feature_reserved_capacity_equals_span_usable() {
     // SAFETY (R6-MS-1/2): live allocation, freed exactly once.
     unsafe { ac.dealloc(grown, new_layout) };
 }
+
+/// #701 (narrowed THP policy), legacy-regime companion: under
+/// `large-reserved-capacity` the #701 growth-room widening is compiled out,
+/// so the legacy reserved-capacity mechanism must keep working under runtime
+/// THP policy publications AND the legacy tail committed by an in-place
+/// growth must stay `nh` (never `hg`) in smaps VmFlags even after the policy
+/// has been flipped to `Always`: `Off` is published through the runtime
+/// setter BEFORE the allocation (pinning `nh` on the fresh eager VA
+/// reservation), `Always` is published AFTER the allocation and BEFORE the
+/// realloc, and the payload then grows to the whole initial committed span
+/// (`span_before`) so its end lies BEYOND the initial usable span — the
+/// freshly committed legacy tail, located through its LAST payload byte,
+/// must still carry the reservation-time `nh` advice.
+///
+/// `SeferAlloc::set_huge_page_policy` mutates PROCESS-GLOBAL policy, so the
+/// publication runs in a child subprocess (re-executed via
+/// `tests/support/child_process.rs`) and can never leak into this file's
+/// other tests.
+#[test]
+#[cfg(all(
+    target_os = "linux",
+    not(miri),
+    feature = "alloc-global",
+    feature = "alloc-decommit",
+    feature = "large-reserved-capacity",
+    not(feature = "numa-aware")
+))]
+fn thp_runtime_flip_keeps_legacy_growth_tail_nh() {
+    use sefer_alloc::{HugePagePolicy, LargeThpMode};
+
+    #[path = "support/child_process.rs"]
+    mod child_process;
+
+    // Local env const: only this test's child body and its own parent leg
+    // share it, and a feature-off build sees no dead item.
+    const T701_LEGACY_TAIL_CHILD: &str = "SEFER_T701_LEGACY_TAIL_CHILD";
+
+    if std::env::var_os(T701_LEGACY_TAIL_CHILD).is_some() {
+        let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+        // `Off` FIRST: the fresh eager reservation must pin `nh`.
+        let v_off = sefer_alloc::SeferAlloc::set_huge_page_policy(
+            HugePagePolicy::new().mode(LargeThpMode::Off),
+        )
+        .expect("publish Off");
+        assert!(
+            v_off >= 1,
+            "the setter must have published (version {v_off})"
+        );
+
+        let old_size = just_above_small_max();
+        let old_layout = layout(old_size);
+        let p = ac.alloc(old_layout);
+        assert!(!p.is_null(), "OOM allocating {old_size} bytes");
+        let span_before = ac.dbg_span_usable_of(p);
+        let reserved_before = ac.dbg_reserved_capacity_of(p);
+        assert!(
+            reserved_before > span_before,
+            "premise: reserved_capacity ({reserved_before}) must exceed \
+             span_usable ({span_before})"
+        );
+        assert!(
+            span_before > old_size,
+            "premise: the growth must extend the payload past {old_size} bytes"
+        );
+        // SAFETY: `p` is valid for `old_size` bytes.
+        unsafe {
+            for i in 0..old_size {
+                p.add(i).write((i % 251) as u8);
+            }
+        }
+
+        // `Always` AFTER the allocation, BEFORE the realloc: the legacy tail
+        // committed by the growth must not pick it up.
+        sefer_alloc::SeferAlloc::set_huge_page_policy(
+            HugePagePolicy::new().mode(LargeThpMode::Always),
+        )
+        .expect("publish Always");
+
+        let new_size = span_before;
+        assert!(
+            new_size <= reserved_before,
+            "premise: the growth ({new_size}) must fit the reserved capacity \
+             ({reserved_before})"
+        );
+        let new_layout = Layout::from_size_align(new_size, old_layout.align()).unwrap();
+        // SAFETY: `p` is live at `old_layout`; consumed by the non-null return.
+        let grown = unsafe { ac.realloc(p, old_layout, new_size) };
+        assert!(!grown.is_null(), "the within-capacity growth must not OOM");
+        assert_eq!(
+            grown, p,
+            "the within-capacity legacy growth must stay in place"
+        );
+        // SAFETY: `grown` is live for `new_size` bytes.
+        unsafe {
+            for i in 0..old_size {
+                assert_eq!(
+                    grown.add(i).read(),
+                    (i % 251) as u8,
+                    "marker byte {i} corrupted by the legacy in-place growth",
+                );
+            }
+            grown.add(new_size - 1).write(0xA5);
+            assert_eq!(grown.add(new_size - 1).read(), 0xA5, "tail readback");
+        }
+
+        // Locate the legacy tail's VMA through its LAST payload byte.
+        let addr = unsafe { grown.add(new_size - 1) } as usize;
+        let text = std::fs::read_to_string("/proc/self/smaps").expect("smaps readable");
+        let mut current: Option<(usize, usize)> = None;
+        let mut flags: Option<String> = None;
+        for line in text.lines() {
+            let first = line.split_whitespace().next().unwrap_or("");
+            if let Some((lo, hi)) = first.split_once('-').and_then(|(lo, hi)| {
+                Some((
+                    usize::from_str_radix(lo, 16).ok()?,
+                    usize::from_str_radix(hi, 16).ok()?,
+                ))
+            }) {
+                current = Some((lo, hi));
+            } else if let Some((lo, hi)) = current {
+                if let Some(found) = line.strip_prefix("VmFlags:") {
+                    if lo <= addr && addr < hi {
+                        flags = Some(found.to_owned());
+                    }
+                }
+            }
+        }
+        let flags = flags.expect("the legacy tail's VMA must appear in smaps");
+        assert!(
+            flags.split_whitespace().any(|f| f == "nh"),
+            "the legacy tail must stay `nh` after the Always flip, got \
+             VmFlags: {flags}"
+        );
+        assert!(
+            !flags.split_whitespace().any(|f| f == "hg"),
+            "the legacy tail must never carry `hg`, got VmFlags: {flags}"
+        );
+        // SAFETY: live allocation, freed exactly once.
+        unsafe { ac.dealloc(grown, new_layout) };
+        return;
+    }
+
+    let output = child_process::child_process()
+        .args(["--exact", "thp_runtime_flip_keeps_legacy_growth_tail_nh"])
+        .env(T701_LEGACY_TAIL_CHILD, "1")
+        .output()
+        .expect("run legacy-tail child");
+    assert!(
+        output.status.success(),
+        "the legacy-tail child must pass; stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
