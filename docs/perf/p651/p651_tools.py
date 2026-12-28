@@ -20,6 +20,7 @@ Standard library only; run with `python -B -I -X utf8`.
 import argparse
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -46,8 +47,12 @@ Q = _instance('p651_p645', HERE.parent / 'p645' / 'p645_tools.py')
 P323 = _instance('p651_p323', HERE.parent / 'p323' / 'p323_driver.py')
 T, Invalid, Void = P.T, P.Invalid, P.Void
 
-ORDER_SCHEMA = 'transition-balanced'
+# Used for new jobs. The slowdown after `mi` lasts several launches, so the
+# three compared arms trade places over the rounds.
+ORDER_SCHEMA = 'role-rotated'
+PAIR_ORDER_SCHEMA = 'transition-balanced'  # T710-T712 only: places were fixed
 LEGACY_ORDER_SCHEMA = 'p645-williams'
+COPY_SCHEMAS = (ORDER_SCHEMA, PAIR_ORDER_SCHEMA)
 ARMS = ('base', 'base_again', 'head', 'mi')
 ARM_BUILD = {'base': 'A', 'base_again': 'A', 'head': 'B', 'mi': 'A'}
 JUDGE_ARM = {'base': 'sefer_default', 'base_again': 'sefer_default',
@@ -368,7 +373,7 @@ def identity(env, base, head, out):
 
 
 def binary_label(arm, rd, order_schema=LEGACY_ORDER_SCHEMA):
-    if order_schema == ORDER_SCHEMA:
+    if order_schema in COPY_SCHEMAS:
         return arm + str(rd)
     if order_schema != LEGACY_ORDER_SCHEMA:
         raise Invalid('unsupported order schema')
@@ -376,9 +381,13 @@ def binary_label(arm, rd, order_schema=LEGACY_ORDER_SCHEMA):
 
 
 def order_for_round(r, order_schema=LEGACY_ORDER_SCHEMA):
-    if order_schema == ORDER_SCHEMA:
-        return tuple(ARMS[i] for i in (3, 0, 0, 1, 0, 2, 0, 3,
-                                     1, 1, 2, 1, 3, 2, 2, 3)) * 2
+    if order_schema in COPY_SCHEMAS:
+        roles = ARMS
+        if order_schema == ORDER_SCHEMA:
+            perms = tuple(itertools.permutations(ARMS[:3]))
+            roles = perms[(r - 1) % len(perms)] + ARMS[3:]
+        return tuple(roles[i] for i in (3, 0, 0, 1, 0, 2, 0, 3,
+                                        1, 1, 2, 1, 3, 2, 2, 3)) * 2
     if order_schema != LEGACY_ORDER_SCHEMA:
         raise Invalid('unsupported order schema')
     return tuple(ARMS[Q.ARMS.index(a)] for a in Q.order_for_round(r))
@@ -437,7 +446,7 @@ def run(bin_dir, out):
     timed_one = {}
     order_schema = spec.get('order_schema', LEGACY_ORDER_SCHEMA)
     rows = grid(spec['scenarios'], order_schema)
-    if order_schema == ORDER_SCHEMA:
+    if order_schema in COPY_SCHEMAS:
         for arm in ARMS:
             for rd in range(1, ROUNDS + 1):
                 src = bin_dir / (ARM_BUILD[arm] + str(rd) + suffix)
@@ -445,7 +454,7 @@ def run(bin_dir, out):
                 with src.open('rb') as source, dst.open('xb') as target:
                     shutil.copyfileobj(source, target)
                 shutil.copymode(src, dst)
-    for b in (ARMS if order_schema == ORDER_SCHEMA else BUILDS):
+    for b in (ARMS if order_schema in COPY_SCHEMAS else BUILDS):
         for rd in range(1, ROUNDS + 1):
             if ex:
                 # Untimed oracle launch: the warm-up of every binary doubles

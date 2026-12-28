@@ -23,11 +23,17 @@ allowed beside the seven G1 scenarios.
 
 In earlier Linux series, `head` ran immediately after `mi` in 45 of its 96 launches per scenario, versus 24 each for `base` and `base_again`. Short scenarios often ran slower after `mi`, so their `head/base` ratios lean against `head`. Both controls shared that exposure and the same executable file with `mi` (three times the launches of the `head` file), so `base_again/base` could miss the bias. Do not apply a fixed correction.
 
-The transition-balanced schedule is identified by explicit
-`order_schema: transition-balanced`. New jobs have 383 pairs per scenario,
+The schedule of new jobs is `order_schema: role-rotated`: the slowdown after
+`mi` lasts several launches (about 15 to 20 % on the first, 2 to 5 % on the
+second in the T710 records), so `base`, `base_again` and `head` trade places
+over the twelve rounds and meet the same places and the same distances from the
+last `mi`. `transition-balanced` (T710 to T712 only) balanced neighbours but kept
+the places fixed, and its control failed on short scenarios.
+
+Both schedules have 383 pairs per scenario,
 including block and round boundaries: 24 of each pair except `mi -> mi`, which
 has 23. A missing `order_schema` denotes a legacy job; do not interpret its
-orders using the transition-balanced counts.
+orders using these counts.
 
 Each round uses four fresh executable copies, made by exclusive byte copy.
 These are separate inodes on Linux and separate `.exe` file identities on

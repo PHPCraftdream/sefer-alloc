@@ -344,7 +344,7 @@ def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9,
             'head_sha': 'b' * 40, 'base_features': 'production',
             'head_features': 'production', 'scenarios': scen,
             'lock_a': 'c' * 64, 'lock_b': 'c' * 64, 'rustc': 'rustc 1\n'}
-    if order_schema == B.ORDER_SCHEMA:
+    if order_schema in B.COPY_SCHEMAS:
         spec.update(order_schema=order_schema, seeds=[1, 3, 5, 7, 9, 11, 13, 15])
     B.write(d / 'spec.json', json.dumps(spec))
     B.write(d / 'machine.txt', 'cpu_model: Test CPU\nrun_id: 1\nrun_attempt: '
@@ -572,7 +572,7 @@ def exchange_run(td, order_schema):
             'base_features': 'production', 'head_features': 'production',
             'scenarios': scen, 'seeds': seeds, 'lock_a': 'c' * 64,
             'lock_b': 'c' * 64, 'rustc': 'rustc 1\n'}
-    balanced = order_schema == B.ORDER_SCHEMA
+    balanced = order_schema in B.COPY_SCHEMAS
     suffix = '.exe' if sys.platform == 'win32' else ''
     bins = out / 'bins'
     bins.mkdir()
@@ -849,6 +849,7 @@ def run():
         exchange_jobs(td)
         exchange_run(td, B.LEGACY_ORDER_SCHEMA)
         exchange_run(td, B.ORDER_SCHEMA)
+        exchange_run(td, B.PAIR_ORDER_SCHEMA)
         exchange_workflow()
         S = _load('p651_st_series',
                   HERE.parents[2] / 'tests' / 'p651_series.py')
