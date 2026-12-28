@@ -1,0 +1,140 @@
+name: t706-ingress-contract
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          mkdir bin
+          lock=()
+          if [[ -f Cargo.lock ]]; then lock=(--locked); fi
+          cargo build "${lock[@]}" --release --features production --example t706_ingress
+          cp "target/release/examples/t706_ingress$E" "bin/t706_ingress-production$E"
+          cargo build "${lock[@]}" --release --features 'production bounded-ingress-sweep' --example t706_ingress --target-dir target-t706-bounded-clean
+          cp "target-t706-bounded-clean/release/examples/t706_ingress$E" "bin/t706_ingress-bounded-clean$E"
+          cargo build "${lock[@]}" --release --features 'production bounded-ingress-sweep internals bench-internals alloc-stats' --example t706_ingress --target-dir target-t706-bounded
+          cp "target-t706-bounded/release/examples/t706_ingress$E" "bin/t706_ingress-bounded$E"
+          cargo build "${lock[@]}" --release --features 'production internals bench-internals alloc-stats' --example t706_ingress --target-dir target-t706-diag
+          cp "target-t706-diag/release/examples/t706_ingress$E" "bin/t706_ingress-diagnostic$E"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: t706-bin-${{ matrix.os }}
+          path: bin/
+          if-no-files-found: error
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        timeout-minutes: 10
+        with:
+          name: t706-bin-${{ matrix.os }}
+          path: bin
+      - name: run
+        timeout-minutes: 330
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          chmod +x bin/*
+          OS="linux"; [ "$RUNNER_OS" = Windows ] && OS=windows
+          HOST="${{ matrix.host }}"
+          OUT="raw/${OS}-${HOST}.csv"
+          mkdir -p raw
+          echo 'os,host,arm,sample,order,segments,wave,position,size,touched,calls,longest_ns,longest_index,total_ns,published,processed,slices,exhaustion,extra_reserved,build' > "$OUT"
+          segments_list="4 16 64"
+          waves="dense sparse"
+          positions="first last none"
+          sizes="16 64 1024"
+          arms=(production bounded-clean control-a control-b bounded diagnostic)
+          run_one() {
+            local arm="$1" sample="$2" order="$3"
+            local binary="$arm" line
+            case "$arm" in
+              control-a|control-b) binary=bounded-clean ;;
+            esac
+            local exe="./bin/t706_ingress-$binary$E"
+            line="$("$exe" "$seg" "$wave" "$pos" "$size" "$touch")"
+            case "$line" in
+              "$seg,$wave,$pos,$size,$touch,"*) ;;
+              *) echo "bad output prefix from $arm: $line" >&2; exit 1;;
+            esac
+            echo "$OS,$HOST,$arm,$sample,$order,$line" >> "$OUT"
+          }
+          for sample in 1 2 3 4 5 6; do
+            for seg in $segments_list; do
+              for wave in $waves; do
+                for pos in $positions; do
+                  for size in $sizes; do
+                    for touch in untouched touched; do
+                      for j in 0 1 2 3 4 5; do
+                        arm="${arms[$(((sample-1+j)%6))]}"
+                        run_one "$arm" "$sample" "$((j+1))"
+                      done
+                    done
+                  done
+                done
+              done
+            done
+          done
+          echo "--- $OUT ---"
+          cat "$OUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: t706-raw-${{ matrix.os }}-${{ matrix.host }}
+          path: raw/
+          if-no-files-found: error
+  aggregate:
+    needs: [build, run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        id: raw_download
+        timeout-minutes: 10
+        with:
+          pattern: t706-raw-*
+          path: raw
+          merge-multiple: true
+      - name: derive verdict
+        if: always()
+        env:
+          MEASUREMENT_FAILED: ${{ needs.build.result != 'success' || needs.run.result != 'success' || steps.raw_download.outcome != 'success' }}
+        run: |
+          set -euo pipefail
+          mkdir -p raw results
+          args=()
+          if [[ "$MEASUREMENT_FAILED" == true ]]; then
+            args+=(--measurement-failed)
+          fi
+          python -I scripts/t706_derive.py raw "${args[@]}" | tee results/verdict.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: t706-results
+          path: results/
+          if-no-files-found: error

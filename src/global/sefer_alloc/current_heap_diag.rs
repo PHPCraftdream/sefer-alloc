@@ -60,6 +60,25 @@ impl crate::global::SeferAlloc {
     }
 }
 
+/// #704 bounded-ingress diagnostics of the calling thread's heap.
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    not(feature = "numa-aware")
+))]
+impl crate::global::SeferAlloc {
+    #[doc(hidden)]
+    #[must_use]
+    #[allow(unsafe_code)] // dereferences only this thread's current live heap.
+    pub fn dbg_current_segment_id(&self, ptr: *mut u8) -> Option<u32> {
+        let heap = crate::global::tls_heap::current_for_trim()?;
+        // SAFETY: current_for_trim yields only this thread's live owned HeapCore.
+        unsafe { Some((*heap).dbg_segment_id_of(ptr)) }
+    }
+}
+
 /// #674 slow-path diagnostics of the calling thread's heap.
 #[cfg(all(
     feature = "bench-internals",

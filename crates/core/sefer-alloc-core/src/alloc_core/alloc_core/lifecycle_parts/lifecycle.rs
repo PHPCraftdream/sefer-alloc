@@ -598,8 +598,11 @@ impl AllocCore {
             p660: crate::alloc_core::p660_diag::P660Diag::new(),
             // Task #704: a fresh core starts with a full (unspent) sweep
             // budget; see the field's doc in `alloc_core_impl.rs`.
-            #[cfg(feature = "bounded-ingress-sweep")]
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
             ingress_sweep_spent: false,
+            // Task #704 slicing: a fresh core has no in-flight sweep.
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            ingress_sweep_resume: None,
         })
     }
 }

@@ -22,7 +22,8 @@
         feature = "experimental",
         feature = "pinning",
         feature = "batch-api",
-        feature = "virgin-zero-skip"
+        feature = "virgin-zero-skip",
+        feature = "bounded-ingress-sweep"
     ))
 ))]
 

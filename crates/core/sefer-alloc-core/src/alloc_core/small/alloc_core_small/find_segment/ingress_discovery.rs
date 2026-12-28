@@ -17,6 +17,15 @@ use super::super::sidecar_drain_outcome::SidecarDrainOutcome;
 use super::scan::DirectoryCandidateContext;
 use crate::alloc_core::alloc_core::AllocCore;
 #[cfg(all(
+    feature = "bounded-ingress-sweep",
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    not(feature = "numa-aware")
+))]
+use crate::alloc_core::alloc_core::{
+    DrainEnd, IngressSweepCursor, U31NoPendingObserver, INGRESS_SLICE_WORDS,
+};
+#[cfg(all(
     feature = "alloc-global",
     feature = "alloc-xthread",
     not(feature = "numa-aware")
@@ -27,6 +36,13 @@ use crate::alloc_core::alloc_core::AllocCore;
     not(feature = "numa-aware")
 ))]
 use crate::alloc_core::segment_header::{SegmentKind, FREE_LIST_NULL};
+#[cfg(all(
+    feature = "bounded-ingress-sweep",
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    not(feature = "numa-aware")
+))]
+use sefer_segment::segment::segment_layout::SIDECAR_WORD_BYTES;
 #[cfg(all(
     feature = "alloc-global",
     feature = "alloc-xthread",
@@ -105,7 +121,10 @@ impl AllocCore {
     #[cfg(feature = "bounded-ingress-sweep")]
     #[inline]
     pub(crate) fn reset_ingress_sweep_budget(&mut self) {
-        self.ingress_sweep_spent = false;
+        #[cfg(not(feature = "numa-aware"))]
+        {
+            self.ingress_sweep_spent = false;
+        }
     }
 
     /// SC-6 owner half: take the notified slots one by one, re-arm and fully
@@ -146,7 +165,44 @@ impl AllocCore {
         if self.ingress_sweep_spent {
             return None;
         }
+        // Task #704 slicing: an in-flight sweep resumes WITHOUT taking from
+        // the cell, so a producer's re-notify survives until the sweep
+        // completes and the segment is re-drained from word 0.
+        #[cfg(all(
+            feature = "bounded-ingress-sweep",
+            feature = "alloc-global",
+            feature = "alloc-xthread",
+            not(feature = "numa-aware")
+        ))]
+        if let Some(slot) = self.take_valid_ingress_resume() {
+            self.ingress_sweep_spent = true;
+            let hit = self.sweep_slot_slice(slot, class_idx);
+            if let Some(base) = hit {
+                self.finalize_ingress_hit(base, class_idx);
+            }
+            return hit;
+        }
+        #[cfg(all(
+            feature = "bounded-ingress-sweep",
+            feature = "alloc-global",
+            feature = "alloc-xthread",
+            not(feature = "numa-aware")
+        ))]
+        let rotation_start = self
+            .ingress_sweep_resume
+            .map(|cursor| cursor.slot() % (self.table.count() as usize).max(1));
+        #[cfg(all(
+            feature = "bounded-ingress-sweep",
+            feature = "alloc-global",
+            feature = "alloc-xthread",
+            not(feature = "numa-aware")
+        ))]
+        if rotation_start.is_some() {
+            self.ingress_sweep_resume = None;
+        }
+        #[cfg(not(feature = "bounded-ingress-sweep"))]
         let mut hit = None;
+        #[cfg(not(feature = "bounded-ingress-sweep"))]
         ingress.take(|i| {
             // The Large drain takes its own notifications.
             if self.table.active_word(SegmentKind::Large, i / 64) >> (i % 64) & 1 != 0 {
@@ -162,42 +218,231 @@ impl AllocCore {
             crate::alloc_core::INGRESS_SLOTS_PROCESSED
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             hit = self.drain_notified_slot(i, class_idx);
-            // Task #704: the drained slot spent the allocation's budget —
-            // hit or MISS alike. Under the feature the sweep STOPS here
-            // (Taken::Stop) even on a miss: the unseen slots stay notified,
-            // and the allocation's later discovery sites sweep nothing (the
-            // spent-flag check above answers `None` without touching the
-            // cell). A `Taken::Keep` Large slot above costs nothing: it was
-            // never drained. Without the feature, the sweep keeps going
-            // until the first useful segment: unchanged.
-            #[cfg(feature = "bounded-ingress-sweep")]
-            {
-                self.ingress_sweep_spent = true;
-            }
             if hit.is_some() {
                 #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
                 crate::alloc_core::INGRESS_SWEEP_HITS
                     .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 Taken::Stop
             } else {
-                // Task #704: under the feature a missed drain already spent
-                // the allocation's budget, so stop; without it, keep the
-                // task #611 sweep until the first useful segment.
-                #[cfg(feature = "bounded-ingress-sweep")]
-                {
-                    Taken::Stop
-                }
-                #[cfg(not(feature = "bounded-ingress-sweep"))]
                 Taken::Next
             }
         });
+        #[cfg(feature = "bounded-ingress-sweep")]
+        let hit = {
+            let mut hit = None;
+            let selected = core::cell::Cell::new(false);
+            let mut take_from = |wrap: bool| {
+                ingress.take(|i| {
+                    if let Some(start) = rotation_start {
+                        if (!wrap && i < start) || (wrap && i >= start) {
+                            return Taken::Keep;
+                        }
+                    }
+                    if self.table.active_word(SegmentKind::Large, i / 64) >> (i % 64) & 1 != 0 {
+                        #[cfg(all(feature = "bench-internals", feature = "internals"))]
+                        if !self.diag_counted_keep {
+                            self.diag_counted_keep = true;
+                            self.diag_ingress_keep += 1;
+                        }
+                        return Taken::Keep;
+                    }
+                    selected.set(true);
+                    self.ingress_sweep_resume =
+                        Some(IngressSweepCursor::new(i.saturating_add(1), 0));
+                    self.ingress_sweep_spent = true;
+                    hit = self.sweep_slot_slice(i, class_idx);
+                    Taken::Stop
+                });
+            };
+            take_from(false);
+            if !selected.get() && rotation_start.is_some_and(|start| start != 0) {
+                take_from(true);
+            }
+            if !selected.get() {
+                if let Some(start) = rotation_start {
+                    self.ingress_sweep_resume = Some(IngressSweepCursor::new(start, 0));
+                }
+            }
+            hit
+        };
         if let Some(base) = hit {
             self.finalize_ingress_hit(base, class_idx);
         }
         hit
     }
 
-    /// The hit tail of [`Self::process_ingress`] (out of line: see there).
+    /// Task #704 slicing: the resume slot when the cursor still names a live
+    /// Small/Primordial table entry; cleared otherwise.
+    #[cfg(all(
+        feature = "bounded-ingress-sweep",
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        not(feature = "numa-aware")
+    ))]
+    #[inline]
+    fn take_valid_ingress_resume(&mut self) -> Option<usize> {
+        let cursor = self.ingress_sweep_resume?;
+        if cursor.next_word() == 0 {
+            return None;
+        }
+        let slot = cursor.slot();
+        let valid = slot < self.table.count() as usize && {
+            let base = self.table.base_at(slot);
+            // SAFETY: canonical registered root; header stays mapped and live (`SegmentHeader::kind_at` # Safety).
+            #[allow(unsafe_code)]
+            let kind_ok = !base.is_null()
+                && matches!(
+                    unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
+                    SegmentKind::Small | SegmentKind::Primordial
+                );
+            kind_ok
+        };
+        if valid {
+            Some(slot)
+        } else {
+            // The segment is gone: keep the rotation, start at the next slot.
+            self.ingress_sweep_resume = Some(IngressSweepCursor::new(slot + 1, 0));
+            None
+        }
+    }
+
+    #[cfg(all(
+        feature = "bounded-ingress-sweep",
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        not(feature = "numa-aware")
+    ))]
+    #[inline]
+    fn arm_if_fresh(&mut self, slot: usize, base: *mut u8) {
+        let is_resume = self
+            .ingress_sweep_resume
+            .is_some_and(|cursor| cursor.next_word() != 0 && cursor.slot() == slot);
+        if !is_resume && !base.is_null() {
+            self.table.arm_small_route(slot, base);
+        }
+    }
+
+    /// Task #704 slicing: sweep at most `INGRESS_SLICE_WORDS` sidecar words of
+    /// segment `i` (a word span, so the touched sidecar pages are bounded
+    /// too), resuming the stored cursor when it names this entry. Every slice
+    /// — fresh or resumed — counts one `INGRESS_SLOTS_PROCESSED`; a hit counts
+    /// one `INGRESS_SWEEP_HITS`. The route is armed once, before
+    /// the first slice (same fence contract as the full drain), the cell is never taken while a cursor is
+    /// in flight (a producer's re-notify survives and the completed sweep is
+    /// re-drained from word 0), finalization runs only at slice boundaries,
+    /// and a pooled/released segment leaves the cursor cleared.
+    #[cfg(all(
+        feature = "bounded-ingress-sweep",
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        not(feature = "numa-aware")
+    ))]
+    #[allow(unsafe_code)]
+    #[inline(never)]
+    fn sweep_slot_slice(&mut self, i: usize, class_idx: usize) -> Option<*mut u8> {
+        // Early returns keep the caller's cursor, so a stale slot cannot reset
+        // the rotation.
+        if i >= self.table.count() as usize {
+            return None;
+        }
+        let base = self.table.base_at(i);
+        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
+        if base.is_null()
+            || !matches!(
+                unsafe { crate::alloc_core::segment_header::SegmentHeader::kind_at(base) },
+                SegmentKind::Small | SegmentKind::Primordial
+            )
+        {
+            return None;
+        }
+        self.arm_if_fresh(i, base);
+        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
+        let high_water =
+            unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }.bump_of();
+        let end_word = high_water.div_ceil(SIDECAR_WORD_BYTES);
+        // Patch S: never scan below the payload's first word.
+        let payload_start = Self::sidecar_payload_start_word(base).min(end_word);
+        let from = match self.ingress_sweep_resume {
+            Some(cursor) if cursor.slot() == i => {
+                cursor.next_word().max(payload_start).min(end_word)
+            }
+            _ => {
+                self.ingress_sweep_resume = None;
+                payload_start
+            }
+        };
+        if from >= end_word {
+            self.ingress_sweep_resume = Some(IngressSweepCursor::new(
+                (i + 1) % (self.table.count() as usize).max(1),
+                0,
+            ));
+            return None;
+        }
+        let window_end = if from % INGRESS_SLICE_WORDS == 0 {
+            (from + INGRESS_SLICE_WORDS).min(end_word)
+        } else {
+            // Finish the first partial window at a slice boundary so the
+            // later slices of the segment stay aligned.
+            ((from / INGRESS_SLICE_WORDS + 1) * INGRESS_SLICE_WORDS).min(end_word)
+        };
+        // The fresh path armed before even the empty-window return above.
+        // The span is passed as the scan's high-water byte cap: the scan stops
+        // exactly at `window_end`, no cut is dropped unconsumed.
+        #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+        crate::alloc_core::INGRESS_SLOTS_PROCESSED
+            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let (changed_classes, _reclaimed) = {
+            let scan = self.scan_small_route_or_fatal(
+                i,
+                base,
+                (window_end * SIDECAR_WORD_BYTES).min(high_water),
+                from,
+                b"find_segment: routed scan unavailable\n",
+            );
+            Self::consume_small_cuts(base, scan, U31NoPendingObserver::default())
+        };
+        // A completed/released segment advances selection, never returns it to zero.
+        #[cfg(feature = "alloc-decommit")]
+        let mut sweep_done = window_end >= end_word;
+        #[cfg(not(feature = "alloc-decommit"))]
+        let sweep_done = window_end >= end_word;
+        if changed_classes != 0 {
+            match self.finish_small_drain(base, i, changed_classes) {
+                DrainEnd::Live => {}
+                #[cfg(feature = "alloc-decommit")]
+                DrainEnd::Pooled => sweep_done = true,
+                #[cfg(feature = "alloc-decommit")]
+                DrainEnd::Released => {
+                    self.ingress_sweep_resume = Some(IngressSweepCursor::new(
+                        (i + 1) % (self.table.count() as usize).max(1),
+                        0,
+                    ));
+                    return None;
+                }
+            }
+        }
+        // Hit check AFTER finalization, mirroring `drain_notified_slot`.
+        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).
+        let hit = (unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) }
+            .bin_table()
+            .head(class_idx)
+            != FREE_LIST_NULL)
+            .then_some(base);
+        #[cfg(all(feature = "bench-internals", not(feature = "numa-aware")))]
+        if hit.is_some() {
+            crate::alloc_core::INGRESS_SWEEP_HITS
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        self.ingress_sweep_resume = if sweep_done {
+            Some(IngressSweepCursor::new(
+                (i + 1) % (self.table.count() as usize).max(1),
+                0,
+            ))
+        } else {
+            Some(IngressSweepCursor::new(i, window_end))
+        };
+        hit
+    }
     #[cfg(all(
         feature = "alloc-global",
         feature = "alloc-xthread",
@@ -226,6 +471,9 @@ impl AllocCore {
     ))]
     // Only the kind and bin head reads need unsafe: the table owns the
     // registered segment root and keeps its header mapped for both reads.
+    // Task #704 slicing: under `bounded-ingress-sweep` the take path calls
+    // `sweep_slot_slice` instead; this full drain stays for the default sweep.
+    #[cfg_attr(feature = "bounded-ingress-sweep", allow(dead_code))]
     #[allow(unsafe_code)]
     #[inline(never)]
     fn drain_notified_slot(&mut self, i: usize, class_idx: usize) -> Option<*mut u8> {
