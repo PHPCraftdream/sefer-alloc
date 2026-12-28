@@ -19,8 +19,26 @@ Both commits need the judge arm `sefer_default` (main since P637). `large_dense`
 and the growth scenarios `vecgrow`, `realloc_x2_cold`, `realloc_x2_warm` are
 allowed beside the seven G1 scenarios.
 
-## Preregister
+## Pair order and executable copies
 
+In earlier Linux series, `head` ran immediately after `mi` in 45 of its 96 launches per scenario, versus 24 each for `base` and `base_again`. Short scenarios often ran slower after `mi`, so their `head/base` ratios lean against `head`. Both controls shared that exposure and the same executable file with `mi` (three times the launches of the `head` file), so `base_again/base` could miss the bias. Do not apply a fixed correction.
+
+The transition-balanced schedule is identified by explicit
+`order_schema: transition-balanced`. New jobs have 383 pairs per scenario,
+including block and round boundaries: 24 of each pair except `mi -> mi`, which
+has 23. A missing `order_schema` denotes a legacy job; do not interpret its
+orders using the transition-balanced counts.
+
+Each round uses four fresh executable copies, made by exclusive byte copy.
+These are separate inodes on Linux and separate `.exe` file identities on
+Windows. This is an identity/isolation measure, not a promise of cold caches.
+
+For an ordinary reproducibility/control run, use a null pair: identical `base`
+and `head` refs and identical features. Read the ordinary `head/base` ratio
+and interval in the digest: departures from 1 measure run-to-run variation and
+any remaining bias, not a code change.
+
+## Preregister
 Commit `docs/perf/<decision>/prereg.json` before the first dispatch, plus a few
 lines of text: question, refs, features, scenarios, hosts, threshold, activation
 evidence, void rules (the ones below).

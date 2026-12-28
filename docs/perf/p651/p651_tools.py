@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -45,6 +46,8 @@ Q = _instance('p651_p645', HERE.parent / 'p645' / 'p645_tools.py')
 P323 = _instance('p651_p323', HERE.parent / 'p323' / 'p323_driver.py')
 T, Invalid, Void = P.T, P.Invalid, P.Void
 
+ORDER_SCHEMA = 'transition-balanced'
+LEGACY_ORDER_SCHEMA = 'p645-williams'
 ARMS = ('base', 'base_again', 'head', 'mi')
 ARM_BUILD = {'base': 'A', 'base_again': 'A', 'head': 'B', 'mi': 'A'}
 JUDGE_ARM = {'base': 'sefer_default', 'base_again': 'sefer_default',
@@ -217,12 +220,12 @@ def seed_schedule(seeds, rd, occ):
     return seeds[((occ - 1) * len(seeds) // PER_ROUND + rd - 1) % len(seeds)]
 
 
-def arm_occurrence(rd):
+def arm_occurrence(rd, order_schema=LEGACY_ORDER_SCHEMA):
     """The 1-based occurrence index of each position of the round order: the
     launch at position pos is the `arm_occurrence(rd)[pos - 1]`-th launch of
     its arm within the round."""
     seen, out = {}, []
-    for arm in order_for_round(rd):
+    for arm in order_for_round(rd, order_schema):
         seen[arm] = seen.get(arm, 0) + 1
         out.append(seen[arm])
     return out
@@ -339,6 +342,7 @@ def identity(env, base, head, out):
     if any(k.upper().startswith(('WJ_', 'G1_')) for k in env):
         raise Invalid('forbidden judge environment variable')
     spec = {'note': check_note(env['IN_NOTE']), 'os': env['IN_OS'],
+            'order_schema': ORDER_SCHEMA,
             'base_ref': env['IN_BASE_REF'], 'head_ref': env['IN_HEAD_REF'],
             'base_features': check_features(env['BASE_FEATURES']),
             'head_features': check_features(env['HEAD_FEATURES']),
@@ -363,18 +367,26 @@ def identity(env, base, head, out):
                                                       sort_keys=True) + '\n')
 
 
-def binary_label(arm, rd):
+def binary_label(arm, rd, order_schema=LEGACY_ORDER_SCHEMA):
+    if order_schema == ORDER_SCHEMA:
+        return arm + str(rd)
+    if order_schema != LEGACY_ORDER_SCHEMA:
+        raise Invalid('unsupported order schema')
     return '%s%d' % (ARM_BUILD[arm], rd)
 
 
-def order_for_round(r):
-    """The balanced P645 order (8 launches per arm), with this file's names."""
+def order_for_round(r, order_schema=LEGACY_ORDER_SCHEMA):
+    if order_schema == ORDER_SCHEMA:
+        return tuple(ARMS[i] for i in (3, 0, 0, 1, 0, 2, 0, 3,
+                                     1, 1, 2, 1, 3, 2, 2, 3)) * 2
+    if order_schema != LEGACY_ORDER_SCHEMA:
+        raise Invalid('unsupported order schema')
     return tuple(ARMS[Q.ARMS.index(a)] for a in Q.order_for_round(r))
 
 
-def grid(scenarios):
+def grid(scenarios, order_schema=LEGACY_ORDER_SCHEMA):
     return [(s, r, pos, arm) for s in scenarios for r in range(1, ROUNDS + 1)
-            for pos, arm in enumerate(order_for_round(r), 1)]
+            for pos, arm in enumerate(order_for_round(r, order_schema), 1)]
 
 
 def launch(command):
@@ -423,7 +435,17 @@ def run(bin_dir, out):
     # The timed records of seed 1, kept for the oracle cross-check below
     # (identity, checksum and trace of the untimed oracle launches).
     timed_one = {}
-    for b in BUILDS:
+    order_schema = spec.get('order_schema', LEGACY_ORDER_SCHEMA)
+    rows = grid(spec['scenarios'], order_schema)
+    if order_schema == ORDER_SCHEMA:
+        for arm in ARMS:
+            for rd in range(1, ROUNDS + 1):
+                src = bin_dir / (ARM_BUILD[arm] + str(rd) + suffix)
+                dst = bin_dir / (binary_label(arm, rd, order_schema) + suffix)
+                with src.open('rb') as source, dst.open('xb') as target:
+                    shutil.copyfileobj(source, target)
+                shutil.copymode(src, dst)
+    for b in (ARMS if order_schema == ORDER_SCHEMA else BUILDS):
         for rd in range(1, ROUNDS + 1):
             if ex:
                 # Untimed oracle launch: the warm-up of every binary doubles
@@ -447,15 +469,14 @@ def run(bin_dir, out):
                         or counts.get('remote_free') != MT_PAYLOADS:
                     raise Invalid('warm-up %s%d did not free %d blocks on '
                                   'another thread (oracle)' % (b, rd, MT_PAYLOADS))
-    rows = grid(spec['scenarios'])
     seeds = spec.get('seeds')
     write(out / 'order.txt', ''.join('%s\t%d\t%d\t%s\n' % r for r in rows))
     occ = {}
     with open(out / 'launches.jsonl', 'w', encoding='utf-8', newline='\n') as f:
         for scenario, rd, pos, arm in rows:
             seed = seed_schedule(seeds, rd, occ.setdefault(
-                rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
-            label = binary_label(arm, rd)
+                rd, arm_occurrence(rd, order_schema))[pos - 1]) if seeds else 1
+            label = binary_label(arm, rd, order_schema)
             if ex:
                 cmd = [str(bin_dir / (label + suffix))] + mt_argv(
                     scenario, JUDGE_ARM_MT[arm], seed, 'time')
@@ -583,7 +604,8 @@ def collect_dir(d):
     spec = json.loads((d / 'spec.json').read_text(encoding='utf-8'))
     ex = is_exchange(spec['scenarios'])
     seeds = spec.get('seeds')
-    want = grid(spec['scenarios'])
+    order_schema = spec.get('order_schema', LEGACY_ORDER_SCHEMA)
+    want = grid(spec['scenarios'], order_schema)
     launches = (d / 'launches.jsonl').read_text(encoding='utf-8').splitlines()
     if len(launches) != len(want):
         raise Invalid('launches.jsonl holds %d rows' % len(launches))
@@ -595,7 +617,7 @@ def collect_dir(d):
                 != (scenario, rd, pos, arm):
             raise Invalid('launch out of order at %s r%d p%d' % (scenario, rd, pos))
         want_seed = seed_schedule(seeds, rd, occ.setdefault(
-            rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
+            rd, arm_occurrence(rd, order_schema))[pos - 1]) if seeds else 1
         rec = _record(x['stdout'])
         if ex:
             if rec.get('seed') != str(want_seed):
@@ -678,12 +700,12 @@ def check_layouts(d, windows):
                            'section names' % (r[0], r[1]))
 
 
-def load_rows(d, scenarios, seeds=None):
+def load_rows(d, scenarios, seeds=None, order_schema=LEGACY_ORDER_SCHEMA):
     """The records of one job, checked against the grid and each other."""
     rows = [T.P608.strict_json(l) for l in
             (d / 'raw.jsonl').read_text(encoding='utf-8').splitlines()]
     ex = is_exchange(scenarios)
-    want = grid(scenarios)
+    want = grid(scenarios, order_schema)
     if len(rows) != len(want):
         raise Void('expected %d records, got %d' % (len(want), len(rows)))
     work = {}
@@ -693,10 +715,10 @@ def load_rows(d, scenarios, seeds=None):
         if (r.get('scenario'), r.get('round'), r.get('position'), r.get('arm')) \
                 != (scenario, rd, pos, arm):
             raise Invalid('record out of order at ' + where)
-        if r.get('binary') != binary_label(arm, rd):
+        if r.get('binary') != binary_label(arm, rd, order_schema):
             raise Void('%s ran binary %r' % (where, r.get('binary')))
         want_seed = seed_schedule(seeds, rd, occ.setdefault(
-            rd, arm_occurrence(rd))[pos - 1]) if seeds else 1
+            rd, arm_occurrence(rd, order_schema))[pos - 1]) if seeds else 1
         # The exchange record carries no `scale` or `smaps_errors` (the judge
         # has no smaps and no scale), so the seed/work checks differ.
         if (type(r.get('seed')) is not int or r.get('seed') != want_seed
@@ -832,7 +854,7 @@ def check_oracle_rows(d, spec, rows):
                                    MT_PAYLOADS))
         ref = next((x for x in rows if x['scenario'] == r['scenario']
                     and JUDGE_ARM_MT[x['arm']] == r['arm']
-                    and x['binary'][0] == r['build']
+                    and ARM_BUILD[x['arm']] == r['build']
                     and str(x.get('seed')) == oracle_seed), None)
         if ref is None or (r.get('checksum'), r.get('trace_hash')) != \
                 (ref.get('checksum'), ref.get('trace_hash')):
@@ -857,7 +879,8 @@ def load_job(d, *, job_control=False):
     if seeds is not None:
         seeds = spec_seeds(seeds)
     check_layouts(d, spec['os'] == 'windows')
-    rows = load_rows(d, spec['scenarios'], seeds)
+    order_schema = spec.get('order_schema', LEGACY_ORDER_SCHEMA)
+    rows = load_rows(d, spec['scenarios'], seeds, order_schema)
     if is_exchange(spec['scenarios']):
         check_oracle_rows(d, spec, rows)
     return {'spec': spec, 'direct': reduce_rows(rows, spec['scenarios'], seeds,

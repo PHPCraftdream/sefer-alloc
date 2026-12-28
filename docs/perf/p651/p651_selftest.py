@@ -6,6 +6,7 @@ import importlib.util
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest.mock
 
@@ -332,9 +333,10 @@ def exchange_plan(td):
              == '1 3 5 7 9 11 13 15', 'odd exchange seeds pass')
 
 
-def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9):
+def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9,
+          order_schema=B.LEGACY_ORDER_SCHEMA):
     """A Linux or Windows exchange job directory as the workflow leaves it,
-    built through `collect_dir` (task #668). No seeds: seed 1 everywhere."""
+    built through `collect_dir` (task #668)."""
     d.mkdir(parents=True)
     scen = list(B.EXCHANGE)
     spec = {'note': NOTE, 'os': 'windows' if windows else 'linux',
@@ -342,6 +344,8 @@ def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9):
             'head_sha': 'b' * 40, 'base_features': 'production',
             'head_features': 'production', 'scenarios': scen,
             'lock_a': 'c' * 64, 'lock_b': 'c' * 64, 'rustc': 'rustc 1\n'}
+    if order_schema == B.ORDER_SCHEMA:
+        spec.update(order_schema=order_schema, seeds=[1, 3, 5, 7, 9, 11, 13, 15])
     B.write(d / 'spec.json', json.dumps(spec))
     B.write(d / 'machine.txt', 'cpu_model: Test CPU\nrun_id: 1\nrun_attempt: '
             '1\nhost: 1\ndispatch_note: %s\n' % NOTE)
@@ -368,16 +372,18 @@ def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9):
          'T': B.EXCHANGE[s][1], 'mode': 'oracle', 'seed': '1'},
         sort_keys=True, separators=(',', ':')) + '\n'
         for b, a in B.MT_ORACLE_ARMS for s in scen))
-    grid = B.grid(scen)
+    grid = B.grid(scen, order_schema)
     B.write(d / 'order.txt', ''.join('%s\t%d\t%d\t%s\n' % r for r in grid))
     out = []
     units = 262144
     for scenario, rd, pos, arm in grid:
+        occ = B.arm_occurrence(rd, order_schema)[pos - 1]
+        seed = B.seed_schedule(spec['seeds'], rd, occ) if 'seeds' in spec else 1
         factor = {'base': 1.0, 'base_again': 1.0, 'head': speed, 'mi': 0.8}[arm]
         mem = (head_mem if arm == 'head' else 100) * MIB
         rec = {'schema': 'p321/1', 'case': 'xmalloc', 'variant': 'remote',
                'shape': B.EXCHANGE[scenario][0], 'T': B.EXCHANGE[scenario][1],
-               'arm': B.JUDGE_ARM_MT[arm], 'seed': '1',
+               'arm': B.JUDGE_ARM_MT[arm], 'seed': str(seed),
                'cell_id': B.mt_cell_id(scenario), 'mode': 'time',
                'counts': {'alloc': units, 'free': units,
                           'remote_free': B.MT_PAYLOADS, 'write_ops': 8,
@@ -386,7 +392,7 @@ def exjob(d, windows=False, edit=None, head_mem=100, speed=0.9):
                                * (1 + rd / 1000 + pos / 100000)),
                'checksum': '7', 'trace_hash': 'fnv64:' + 'a' * 16}
         x = {'scenario': scenario, 'round': rd, 'position': pos, 'arm': arm,
-             'binary': B.binary_label(arm, rd)}
+             'binary': B.binary_label(arm, rd, order_schema)}
         if windows:
             x.update(peak_ws=mem, peak_commit=mem, cycles=9, user_100ns=20000,
                      kernel_100ns=30000)
@@ -410,6 +416,14 @@ def exchange_jobs(td):
     j = B.load_job(d)
     need(abs(j['direct']['exchange_fixed64_t2']['ratio']['head/base'][0]
              - 0.9) < 1e-4, 'exchange ratio')
+    balanced = td / 'ex_balanced'
+    exjob(balanced, order_schema=B.ORDER_SCHEMA)
+    direct = B.load_job(balanced)['direct']
+    for scenario in B.EXCHANGE:
+        ratios = direct[scenario]['ratio']
+        for pair, expected in (('head/base', 0.9), ('head/mi', 1.125),
+                               ('base/mi', 1.25), ('base_again/base', 1.0)):
+            need(abs(ratios[pair][0] - expected) < 1e-4, scenario + ' ' + pair)
     # task #668 round 2: the archived oracle rows keep the native identity
     need(all(r['mode'] == 'oracle' and r['seed'] == '1'
              and r['case'] == 'xmalloc' and r['variant'] == 'remote'
@@ -543,13 +557,13 @@ def exchange_jobs(td):
         refused(B.load_job, td / name, text=text)
 
 
-def exchange_run(td):
+def exchange_run(td, order_schema):
     """B.run in exchange mode with a synthetic B.launch/B.launch_mt (restored
     in finally): the warm-up is an untimed sefer oracle launch of every binary
     on the first cell, then one oracle launch per cell x judge arm x build is
     validated against the timed seed-1 record and saved to oracle.jsonl; every
     timed command carries the exact P647 argv with the schedule seed."""
-    out = td / 'ex_rund'
+    out = td / ('ex_run_' + order_schema)
     out.mkdir()
     seeds = [1, 3]
     scen = ['exchange_fixed64_t2', 'exchange_mixed_t16']
@@ -558,6 +572,15 @@ def exchange_run(td):
             'base_features': 'production', 'head_features': 'production',
             'scenarios': scen, 'seeds': seeds, 'lock_a': 'c' * 64,
             'lock_b': 'c' * 64, 'rustc': 'rustc 1\n'}
+    balanced = order_schema == B.ORDER_SCHEMA
+    suffix = '.exe' if sys.platform == 'win32' else ''
+    bins = out / 'bins'
+    bins.mkdir()
+    if balanced:
+        spec['order_schema'] = order_schema
+        for build in B.BUILDS:
+            for rd in range(1, B.ROUNDS + 1):
+                (bins / (build + str(rd) + suffix)).write_bytes(build.encode())
     B.write(out / 'spec.json', json.dumps(spec))
     # layouts/machine as the workflow leaves them, so the produced directory
     # goes through collect_dir AND load_job below (the mocks must survive the
@@ -607,10 +630,10 @@ def exchange_run(td):
 
     B.launch, B.launch_mt = fake_launch, fake_launch_mt
     try:
-        B.run('unused-bin-dir', out)
+        B.run(bins, out)
     finally:
         B.launch, B.launch_mt = real_launch, real_launch_mt
-    warm_n = len(B.BUILDS) * B.ROUNDS
+    warm_n = len(B.ARMS if balanced else B.BUILDS) * B.ROUNDS
     oracle_n = len(B.MT_ORACLE_ARMS) * len(scen)
     need(len(plain) == warm_n + oracle_n, 'warm-up plus oracle launches')
     for cmd in plain[:warm_n]:
@@ -621,10 +644,11 @@ def exchange_run(td):
         need(cmd[1] == '--case' and '--mode' in cmd
              and cmd[cmd.index('--mode') + 1] == 'oracle', 'oracle argv')
         get = lambda c, f: c[c.index(f) + 1]  # noqa: E731
-        seen_oracle.add((pathlib.Path(cmd[0]).name[0], get(cmd, '--shape'),
+        seen_oracle.add((pathlib.Path(cmd[0]).name, get(cmd, '--shape'),
                          get(cmd, '--threads'), get(cmd, '--arm')))
-    need(seen_oracle == {(b, B.EXCHANGE[s][0], str(B.EXCHANGE[s][1]), a)
-                         for b, a in B.MT_ORACLE_ARMS for s in scen},
+    need(seen_oracle == {(b + '1' + suffix, shape, str(threads), a)
+                         for b, a in B.MT_ORACLE_ARMS
+                         for shape, threads in map(B.EXCHANGE.get, scen)},
          'oracle covers exactly the timed (build, judge arm) pairs per cell')
     need((out / 'oracle.jsonl').is_file()
          and len((out / 'oracle.jsonl').read_text(encoding='utf-8')
@@ -641,12 +665,14 @@ def exchange_run(td):
                  orc, [(b, a, s) for b, a in B.MT_ORACLE_ARMS
                        for s in scen])),
          'archived oracle rows carry the validated native identity')
-    want = B.grid(scen)
+    want = B.grid(scen, order_schema)
     need(len(timed) == len(want), 'one exchange launch per grid cell')
     occ = {}
     for cmd, (scenario, rd, pos, arm) in zip(timed, want):
         seed = B.seed_schedule(seeds, rd, occ.setdefault(
-            rd, B.arm_occurrence(rd))[pos - 1])
+            rd, B.arm_occurrence(rd, order_schema))[pos - 1])
+        label = (arm if balanced else B.ARM_BUILD[arm]) + str(rd)
+        need(cmd[0] == str(bins / (label + suffix)), 'timed path ' + label)
         need(cmd[1:] == B.mt_argv(scenario, B.JUDGE_ARM_MT[arm], seed, 'time'),
              'timed argv %s r%d p%d' % (scenario, rd, pos))
     # the produced directory must pass collect AND the fail-closed validators
@@ -661,6 +687,8 @@ def exchange_run(td):
          'mocked run loads and pairs')
     need(j['direct']['exchange_fixed64_t2']['median']['peak_rss']['base']
          == 65536 * 1024, 'GNU time peak in the mocked run')
+    if balanced:
+        return
     # counterfactuals (safe in-memory mutants): an oracle that does not
     # observe the remote frees stops the run, and so does an oracle checksum
     # that differs from the timed seed-1 record
@@ -819,7 +847,8 @@ def run():
         exchange_inputs()
         exchange_plan(td)
         exchange_jobs(td)
-        exchange_run(td)
+        exchange_run(td, B.LEGACY_ORDER_SCHEMA)
+        exchange_run(td, B.ORDER_SCHEMA)
         exchange_workflow()
         S = _load('p651_st_series',
                   HERE.parents[2] / 'tests' / 'p651_series.py')
