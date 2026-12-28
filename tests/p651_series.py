@@ -348,6 +348,24 @@ def order_schema_contract(ctx):
     need(all(pairs[a, b] == (23 if (a, b) == ('mi', 'mi') else 24)
              for a in B.ARMS for b in B.ARMS),
          'transition coverage: 24 each, mi->mi 23')
+    # The slowdown after `mi` outlasts one launch: the compared arms must meet
+    # the same places and the same distances from the last `mi`.
+    def exposure(order_schema):
+        out = {a: ([], []) for a in B.ARMS[:3]}
+        since = 0
+        for _s, _r, pos, arm in B.grid(['wild'], order_schema):
+            if arm == 'mi':
+                since = 0
+                continue
+            since += 1
+            out[arm][0].append(pos)
+            out[arm][1].append(since)
+        return [tuple(map(sorted, out[a])) for a in B.ARMS[:3]]
+    now = exposure(schema)
+    need(now[0] == now[1] == now[2], 'equal places and distances from mi')
+    fixed = exposure(B.PAIR_ORDER_SCHEMA)
+    need(fixed[0] != fixed[1] and fixed[0] != fixed[2],
+         'the exposure check rejects the fixed-place order')
     labels = {B.binary_label(arm, rd, schema)
               for rd in range(1, B.ROUNDS + 1) for arm in B.ARMS}
     old_labels = {B.binary_label(arm, rd, B.LEGACY_ORDER_SCHEMA)
