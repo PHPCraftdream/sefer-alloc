@@ -1184,12 +1184,15 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   0.362 ms (worst cell median, limit 1 ms) against up to 49 ms in
     >   `production`; the same calls take 1.3 to 2.7 % longer in total (limit
     >   5 %). One call drains at most 512 sidecar words.
-    > - **Not covered:** the option inside `production-fast`, where
+    > - **Inside `production-fast` (T714):** no cost on ordinary loads: 0.992 to
+    >   1.005 pooled in nine scenarios, 0.952 to 1.009 in exchange between threads;
+    >   formally UNDECIDED, one processor class per series lacks valid jobs.
+    > - **Not covered:** the longest call inside `production-fast`, where
     >   `class-run-records` copies a whole segment's run records in one call, once,
-    >   on its eighth drain; ordinary loads with the option on.
-    > - **Next trigger:** both of these measured (task #710); then it joins a
-    >   bundle or not.
-    > - **Evidence:** `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
+    >   on its eighth drain.
+    > - **Next trigger:** T715 measures that call; then the owner decides whether
+    >   the option joins `production-fast`.
+    > - **Evidence:** `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 
 41. **[L] R33-8's live-`git rev-parse HEAD` fallback silently emits the PARENT

@@ -2,6 +2,8 @@ name: globalalloc-model
 
 on:
   push:
+    branches: [main]
+    tags: ['globalalloc-model-v*'] # release.yml needs a run on the tagged commit
     paths:
       - "crates/verify/globalalloc-model/**"
       - ".github/workflows/globalalloc-model.yml"
