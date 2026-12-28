@@ -68,7 +68,7 @@ mod alloc_core {
 }
 
 // The included production files resolve `super` at this root module.
-pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
+pub(crate) use loom::sync::atomic::{fence, AtomicPtr, AtomicU16, AtomicU64, AtomicU8, Ordering};
 
 // Ghost checks in the included production files (docs/GHOST_CHECKS_PLAN.md):
 // ghost builds (loom, miri, --cfg sefer_ghost) compile them.
@@ -80,6 +80,8 @@ mod bitmap_record;
 mod bitmap_scan;
 #[path = "../crates/primitives/sefer-ghost/src/ghost/mod.rs"]
 mod ghost;
+#[path = "../crates/core/sefer-segment/src/segment/segment_route/directory/ingress.rs"]
+mod ingress;
 #[path = "../crates/core/sefer-segment/src/segment/remote_bitmap/sidecar_bitmap.rs"]
 mod sidecar_bitmap;
 
@@ -542,5 +544,81 @@ fn loom_actual_leaves_two_producers_same_leaf_no_loss_no_dup() {
         let mut drained = Vec::new();
         drain(&map, HIGH_WATER, &mut drained);
         assert!(drained.is_empty(), "third discovery finds nothing");
+    });
+}
+
+/// The owner takes the seeded notification, arms once and sweeps in three
+/// slices while a producer publishes into word 0 and uses the real handshake.
+/// Whatever the pass missed must have posted a notification for the next one.
+#[test]
+fn loom_actual_t706_cursor_slices_resume_before_fresh_notification() {
+    loom::model(move || {
+        let backing = Arc::new(Backing::new());
+        let ledger = GhostLedger::new(&backing.words);
+        let map = backing.bitmap();
+        assert_eq!(SidecarBitmap::WORDS, 3);
+        assert!(map.issue(0, 3));
+        assert!(map.issue(64 * 16, 4));
+        assert!(map.publish(64 * 16), "seed word 1 before the first call");
+
+        let world = Arc::new((
+            ingress::SegmentIngress::new(7, true),
+            ingress::HeapIngress::new(),
+        ));
+        world.0.after_publish(|| Some(&world.1));
+        let mut initial_notification = Vec::new();
+        world.1.take(|slot| {
+            initial_notification.push(slot);
+            ingress::Taken::Next
+        });
+        assert_eq!(initial_notification, [7]);
+        let producer = {
+            let backing = Arc::clone(&backing);
+            let world = Arc::clone(&world);
+            thread::spawn(move || {
+                assert!(backing.bitmap().publish(0));
+                world.0.after_publish(|| Some(&world.1));
+            })
+        };
+        world.0.arm();
+
+        let slice =
+            |map: &SidecarBitmap<'_>, word: usize, records: &mut Vec<(usize, BitmapRecord)>| {
+                let mut scan = map.scan_from(HIGH_WATER, word).expect("in-bounds slice");
+                let mut cut = scan.next_cut().expect("one cut per slice");
+                while let Some(record) = cut.pop() {
+                    records.push((word, record));
+                }
+            };
+        let mut records = Vec::new();
+        slice(&map, 0, &mut records);
+        let mut resumed = Vec::new();
+        slice(&map, 1, &mut resumed);
+        slice(&map, 2, &mut records);
+        producer.join().unwrap();
+        let got: Vec<(usize, u64, u8)> = resumed
+            .iter()
+            .map(|(w, r)| (*w, u64::from(r.offset), r.class))
+            .collect();
+        assert_eq!(got, [(1, 1024, 4)], "word 1 by the second slice");
+
+        let mut notified = Vec::new();
+        world.1.take(|slot| {
+            notified.push(slot);
+            ingress::Taken::Next
+        });
+        if notified.is_empty() {
+            assert_eq!(records.len(), 1, "a missed record must have notified");
+        } else {
+            assert_eq!(notified, [7]);
+            world.0.arm();
+            drain(&map, HIGH_WATER, &mut records);
+        }
+        records.extend(resumed);
+        assert_union(&records, &[(0, 0, 3), (1, 1024, 4)]);
+        let mut drained = Vec::new();
+        drain(&map, HIGH_WATER, &mut drained);
+        assert!(drained.is_empty(), "nothing remains pending");
+        ledger.assert_balanced(&backing.words, 2);
     });
 }

@@ -856,6 +856,20 @@ impl HeapCore {
         self.core.dbg_force_decay_tick();
     }
 
+    /// TEST-ONLY: segment id of a live pointer owned by this heap.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        feature = "alloc-global",
+        feature = "alloc-xthread",
+        not(feature = "numa-aware")
+    ))]
+    #[must_use]
+    pub fn dbg_segment_id_of(&self, ptr: *mut u8) -> u32 {
+        self.core.dbg_segment_id_of(ptr)
+    }
+
     /// TEST-ONLY (R11-2): resolve the base address of the segment that
     /// contains `ptr`. Thin delegation to `alloc_core::os::segment_base_of_ptr`
     /// — exposed at the `HeapCore` level because `alloc_core::os` is

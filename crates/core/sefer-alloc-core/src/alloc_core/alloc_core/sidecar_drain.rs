@@ -10,9 +10,18 @@ use sefer_segment::segment::segment_layout::SIDECAR_WORD_BYTES;
 #[cfg(all(feature = "fastbin", not(feature = "numa-aware")))]
 use sefer_segment::segment_route::HeapIngress;
 
+#[cfg(all(
+    feature = "bench-internals",
+    feature = "internals",
+    not(feature = "numa-aware")
+))]
+static INGRESS_RECORDS_RECLAIMED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 #[cfg(feature = "bench-internals")]
 pub(crate) static LARGE_SIDECAR_SLOT_INSPECTIONS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
+
 #[cfg(all(feature = "fastbin", feature = "bench-internals"))]
 pub(crate) static LARGE_SIDECAR_FULL_RESCUES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
@@ -374,6 +383,13 @@ impl AllocCore {
                 break;
             }
         }
+        #[cfg(all(
+            feature = "bench-internals",
+            feature = "internals",
+            not(feature = "numa-aware")
+        ))]
+        INGRESS_RECORDS_RECLAIMED
+            .fetch_add(reclaimed as u64, core::sync::atomic::Ordering::Relaxed);
         observer.finish();
         (changed_classes, reclaimed)
     }
@@ -705,6 +721,16 @@ impl AllocCore {
         #[cfg(feature = "bench-internals")]
         LARGE_SIDECAR_FULL_RESCUES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         self.drain_large_sidecar_ingress()
+    }
+
+    #[cfg(all(
+        feature = "bench-internals",
+        feature = "internals",
+        not(feature = "numa-aware")
+    ))]
+    #[doc(hidden)]
+    pub fn dbg_ingress_records_reclaimed() -> u64 {
+        INGRESS_RECORDS_RECLAIMED.load(core::sync::atomic::Ordering::Relaxed)
     }
 
     #[cfg(all(feature = "fastbin", feature = "bench-internals"))]

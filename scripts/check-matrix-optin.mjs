@@ -483,41 +483,32 @@ export const OPTIN_ROWS = [
       'span_usable`, a within-capacity growth stays in place with data preserved — and the ' +
       'Off policy pins `nh` (never `hg`) on the fresh mapping (Linux-only body).',
   },
-  // `bounded-ingress-sweep` (task #704): the whole remote-free ingress
-  // sweep budget is cfg-gated on `alloc-global` + `alloc-xthread` +
-  // `not(numa-aware)`, so `--all-features` (numa-aware ON) never runs it —
-  // only these rows do. All three run EXACTLY the task's integration suite
-  // (tests/t704_bounded_ingress_sweep.rs: bounded-sweep coverage, the
-  // no-trim consume-and-reuse oracle over fresh unrelated classes, the
-  // armed-OOM rescue behind an unrelated remote notification); the file's
-  // `#![cfg]` demands `alloc-segment-directory` (implied by the
-  // `bounded-ingress-sweep` feature itself — the standalone row does NOT
-  // pull `production`), `internals` and `bench-internals`, but NOT
-  // `alloc-stats` (the standalone row omits it — `r16_perf83_activation`
-  // requires alloc-stats to pair with fastbin; the prod rows keep it and
-  // the test gates its rescue-counter assert on the feature).
+  // `bounded-ingress-sweep` (tasks #704/#706): these three configurations
+  // run both integration suites. Slice counters measure bounded work, not
+  // completion; the T706 suite checks resume and route re-arming.
   {
     id: 'test-ingress-sweep-bounded',
     kind: 'test',
     features: 'production bounded-ingress-sweep internals bench-internals alloc-stats',
     target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    extraArgs: ['--test', 't706_bounded_ingress_sweep_resume'],
     note:
-      'The task #704 suite with the bounded sweep: the one-notified-segment ' +
-      'limit applies only to ordinary Small discovery, shared across sites, ' +
-      'hit or miss. Retries after OS refusal, post-reclamation retries ' +
-      '(including moving realloc), rescue and teardown are exempt and may ' +
-      'drain without this limit.',
+      'The task #704 suite with bounded ordinary-Small discovery: one sidecar ' +
+      'slice per allocation or refill (up to 512 bitmap words / 32,768 records); ' +
+      'a partial segment resumes before a new segment is taken, and completion ' +
+      'rotates discovery. Refusal, post-reclamation, rescue and teardown paths ' +
+      'are exempt.',
   },
   {
     id: 'test-ingress-sweep-bounded-hardened',
     kind: 'test',
     features: 'production bounded-ingress-sweep internals bench-internals alloc-stats hardened',
     target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    extraArgs: ['--test', 't706_bounded_ingress_sweep_resume'],
     note:
       'The same task #704 suite under `hardened`: the bounded budget must ' +
-      'hold with the interior-free guards and misuse-checks compiled in ' +
-      '(the sweep drains whole segments, so freed-block invariants stay ' +
-      'intact for every drained slot).',
+      'hold with the interior-free guards and misuse-checks compiled in; the ' +
+      'budget limits each pass to one sidecar slice, with resumed work preserved.',
   },
   // The standalone control: the same suite WITHOUT `production` — the
   // feature's own dependency set (`bounded-ingress-sweep` implies
@@ -528,6 +519,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'bounded-ingress-sweep internals bench-internals',
     target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    extraArgs: ['--test', 't706_bounded_ingress_sweep_resume'],
     note:
       'The task #704 suite WITHOUT `production` and WITHOUT `alloc-stats` ' +
       '(r16_perf83_activation requires alloc-stats to pair with fastbin, so ' +

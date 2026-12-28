@@ -844,11 +844,43 @@ pub struct AllocCore {
     /// never consults the ingress. Owner-private plain `bool` (single-writer,
     /// no atomics); compiled out entirely without the feature, leaving the
     /// default exhaustive-until-hit sweep byte-for-byte unchanged.
-    #[cfg(feature = "bounded-ingress-sweep")]
-    // `numa-aware` has no ingress (`process_ingress` is compiled out), so
-    // the field is only ever written (reset) there: accepted and inert.
-    #[cfg_attr(feature = "numa-aware", allow(dead_code))]
+    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
     pub(in crate::alloc_core) ingress_sweep_spent: bool,
+
+    /// Task #704 slicing: the rotation slot / resume cursor. A nonzero word
+    /// resumes an in-flight segment; zero starts selection at `slot`.
+    /// Table roots are re-read when validated, so the cursor stores no pointer.
+    #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+    pub(in crate::alloc_core) ingress_sweep_resume: Option<IngressSweepCursor>,
+}
+
+/// Task #704: sidecar words one allocation may sweep inside a segment.
+#[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+pub(in crate::alloc_core) const INGRESS_SLICE_WORDS: usize = 512;
+
+/// Task #704: where the next ingress slice starts. `next_word == 0` means no
+/// segment is in flight and selection starts at `slot`.
+#[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+#[derive(Clone, Copy)]
+pub(in crate::alloc_core) struct IngressSweepCursor {
+    slot: u32,
+    next_word: u32,
+}
+
+#[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+impl IngressSweepCursor {
+    pub(in crate::alloc_core) const fn new(slot: usize, next_word: usize) -> Self {
+        Self {
+            slot: slot as u32,
+            next_word: next_word as u32,
+        }
+    }
+    pub(in crate::alloc_core) const fn slot(&self) -> usize {
+        self.slot as usize
+    }
+    pub(in crate::alloc_core) const fn next_word(&self) -> usize {
+        self.next_word as usize
+    }
 }
 
 /// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds
