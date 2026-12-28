@@ -3523,3 +3523,41 @@ opt-in `primordial_huge_page` shipped (upstream PR 702). P693C on
 `14139dd6c`: `production` 0.91 to 1.18 of mimalloc on `short`, 0.51 to 0.55 on
 `churn`; with the option 0.25 to 0.62 and 0.38 to 0.44, 1 to 3 MiB more. The
 P669 gap does not reproduce; which change removed it is not established.
+
+## A660 — closed 2026-12-28 (task #706)
+
+660. **[A] Idle worker memory: `production-fast` RSS stays high after free.** (Filed 2026-12-26, P675, task #660.)
+
+   > **Current state**
+   > - **Status:** OPEN — trim measured in a pilot (2026-12-27): DEFER, no default change.
+   > - **Current number-or-verdict:** Linux, 16 workers: a full trim returns about 3.6 GiB and a bounded one about 1.0 GiB, but the first burst after idle is 6 to 9 and 2.8 to 4.2 times slower (gate 1.05).
+   > - **Next trigger:** a trim that keeps the wake cost within the gate, or three dedicated hosts per system for a deciding run.
+   > - **Evidence:** `docs/perf/P660_IDLE_RETENTION.md`, `docs/perf/P660_IDLE_RESULTS.md`.
+
+Closed NO-GO for a default trim. Recomputed from `P660_IDLE_summary.csv`: on
+Linux a full trim costs about 25 to 100 ms of extra first-burst time per GiB it
+returns, the price of faulting the pages in again; at that price a 5 % wake
+limit buys 22 to 33 MiB for 16 workers against the 512 MiB the plan asked for.
+Retention there is 1.27 to 1.60 times mimalloc's, under the 2 times that opens a
+card (`P675_THREADS_PREREG.md`). Not measured: lazy release (`MADV_FREE`) of
+idle region runs, which would not lower RSS until memory is short; reopen with
+it if a process is reported killed for memory while its workers idle.
+
+## L312 — closed 2026-12-28 (task #705)
+
+312. **[L] `production` takes 1.11 to 1.18 of mimalloc on `wild` and `phase` on EPYC 7763.** (Filed 2026-12-28, task #702.)
+
+    > **Current state**
+    > - **Status:** OPEN — no candidate.
+    > - **Current-number-or-verdict:** fresh T671 run: Linux 1.139 and 1.153, Windows
+    >   1.179 and 1.111. The 32-block magazine with 16-block exchange is rejected by
+    >   model: parks and reloads fall to 0.80, the rule needed 0.75.
+    > - **Next trigger:** a current profile of these two loads on that processor.
+    > - **Evidence:** `docs/perf/T671_UNMEASURED_LOADS_RESULTS.md`,
+    >   `docs/perf/T702_MODEL_RESULTS.md`.
+
+Closed as an accepted cost. `P686_HEADS_PRODUCTION.md` measured the array of top
+blocks in `production` on EPYC 7763: `wild` 0.939 and `phase` 0.920 of the time,
+1.066 and 1.065 of mimalloc. It was not adopted (`grow64` on Linux 1.0125) and is
+part of `production-fast`, where speedups with a cost belong by owner decision.
+

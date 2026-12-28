@@ -49,6 +49,17 @@ Memory, pooled medians of peak RSS: 1017.5 MiB on 4 KiB pages, 2013.7 MiB with
 `dense-large-huge`, 1188.5 MiB for mimalloc (`t700/linux/digest.md`). A 1 MiB
 block lies in a 4 MiB span, and a huge page under it makes 2 MiB resident.
 
+## Correction (2026-12-28, task #705)
+
+The staggered offset `j * 4096 + (j % 64) * 64` ties the line to the page. With
+physically contiguous huge pages the lines of a block then fall into 64 of the
+2048 sets indexed by address bits 6 to 16, while 4 KiB pages spread them over
+all of them. So on a processor whose last-level cache feels those conflicts the
+new pattern is not a fair control: "the store pattern does not remove it" on
+Intel stands, but "the store pattern is not the cause there" does not follow.
+The set arithmetic is exact; that it explains the Intel numbers is not measured.
+A series with a store that rotates over all sets is the next step (card 310).
+
 ## Decision
 
 No allocator change. `dense-large-huge` stays opt-in and part of
