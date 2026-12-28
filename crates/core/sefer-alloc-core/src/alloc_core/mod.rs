@@ -368,7 +368,8 @@ pub use alloc_core::counters::{dbg_p664_adaptive_scan_observations, dbg_p664_ada
 ))]
 #[doc(hidden)]
 pub use alloc_core::{
-    BACKGROUND_INGRESS_STEP_CALLS, SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
+    BACKGROUND_INGRESS_STEP_CALLS, INGRESS_SLOTS_PROCESSED, INGRESS_SWEEP_HITS,
+    SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
 };
 /// R29-4 (task #435) MEASUREMENT-ONLY: the segment-state reconciliation
 /// snapshot types returned by `AllocCore::dbg_segment_state_reconciliation`.

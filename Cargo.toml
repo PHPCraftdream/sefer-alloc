@@ -138,6 +138,10 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(kani)', 'cfg(
     # `RUSTFLAGS="--cfg rp2_mimalloc"` for the mimalloc binary; default build
     # is the SeferAlloc arm). See that file's module doc.
     'cfg(rp2_mimalloc)', 'cfg(p675_budget)', 'cfg(sefer_ghost)',
+    # T703 ingress sweep harness: compile-time allocator-arm selector for
+    # `examples/t703_ingress.rs` (set via `RUSTFLAGS="--cfg t703_mimalloc"`
+    # for the mimalloc baseline binary; default build is the SeferAlloc arm).
+    'cfg(t703_mimalloc)',
     # P664 measurement-only producer cfg: opts `examples/p669_churn.rs` out of
     # the process global allocator for its dedicated `p664` mode (set via
     # `RUSTFLAGS="--cfg p664_measurement"`; see docs/perf/p664_prereg.md).
@@ -2914,6 +2918,13 @@ required-features = ["production"]
 # P669 (task #674): slow-path diagnostic counters under small-block churn.
 [[example]]
 name = "p669_churn"
+required-features = ["production"]
+
+# T703 (task T703): first-owner-call ingress sweep (Small remote frees); ONE source, FIVE
+# compile-time binaries: production{,-fast}, mimalloc (`RUSTFLAGS="--cfg t703_mimalloc"`), and
+# diagnostic/diagnostic-fast (`'production{,-fast} internals bench-internals'`, sample 1, both mandatory). See docs/perf/T703_PREREG.md.
+[[example]]
+name = "t703_ingress"
 required-features = ["production"]
 
 # P675 (task #618): G1 workloads in several threads, memory of idle threads.

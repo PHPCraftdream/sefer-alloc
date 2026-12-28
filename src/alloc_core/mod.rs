@@ -202,7 +202,8 @@ pub(crate) use sefer_alloc_core::alloc_core::{
     feature = "bench-internals"
 ))]
 pub(crate) use sefer_alloc_core::alloc_core::{
-    BACKGROUND_INGRESS_STEP_CALLS, SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
+    BACKGROUND_INGRESS_STEP_CALLS, INGRESS_SLOTS_PROCESSED, INGRESS_SWEEP_HITS,
+    SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
 };
 #[cfg(feature = "alloc-core")]
 #[cfg(all(feature = "alloc-global", feature = "bench-internals"))]

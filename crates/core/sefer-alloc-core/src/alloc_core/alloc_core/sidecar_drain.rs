@@ -34,6 +34,32 @@ pub(crate) static LARGE_SIDECAR_FULL_RESCUES: core::sync::atomic::AtomicU64 =
 pub static SIDECAR_INGRESS_DRAIN_CALLS: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// T703 harness observers (task T703): process-wide counts of notified
+/// slots DRAINED by `AllocCore::process_ingress` (each `take` callback that
+/// reaches `drain_notified_slot`) and of sweeps that stopped on a hit (a
+/// non-empty bin for the requested class). The bounded maintenance step and
+/// the trim-path drain do NOT touch them, so a delta across one owner alloc
+/// call is exactly the ingress sweep that call performed. Pure relaxed-atomic
+/// numeric observers under `bench-internals` — never read by production
+/// logic. Defined here (next to the other ingress observers) so the
+/// `alloc_core` conduit can re-export them cross-crate.
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub static INGRESS_SLOTS_PROCESSED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+#[cfg(all(
+    feature = "alloc-global",
+    feature = "alloc-xthread",
+    feature = "bench-internals"
+))]
+#[doc(hidden)]
+pub static INGRESS_SWEEP_HITS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 /// Ph4c mutant catcher #12: process-wide count of BOUNDED background
 /// maintenance ingress steps (`HeapCore::background_maintenance_step` — one
 /// call per maintained registry slot in `HeapRegistry::maintenance_pass`).

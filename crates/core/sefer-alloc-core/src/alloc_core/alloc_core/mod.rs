@@ -106,7 +106,8 @@ pub(in crate::alloc_core) use idle_release_counters::{
 ))]
 #[doc(hidden)]
 pub use sidecar_drain::{
-    BACKGROUND_INGRESS_STEP_CALLS, SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
+    BACKGROUND_INGRESS_STEP_CALLS, INGRESS_SLOTS_PROCESSED, INGRESS_SWEEP_HITS,
+    SIDECAR_INGRESS_DRAIN_CALLS, SIDECAR_INGRESS_RECORDS_CONSUMED,
 };
 
 /// Shared Small-drain finalization result and the discovery drain's U31
