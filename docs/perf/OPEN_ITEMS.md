@@ -1132,11 +1132,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Status:** OPEN — closed by an opt-in only.
     > - **Current-number-or-verdict:** `aligned_64k`, against mimalloc: `production-fast`
     >   2.06; with `aligned-medium-classes` 1.01 pooled, `realloc` unchanged; GO on
-    >   EPYC 7763, UNDECIDED on 9V45, so not in `production-fast`.
-    > - **Next trigger:** three anchor-valid jobs on EPYC 9V45 under a new
-    >   preregistration, before the feature joins `production-fast`.
+    >   EPYC 7763 (T698D) and on 9V45 (T707, 0.99). Not in `production-fast`.
+    > - **Next trigger:** a measurement of the whole bundle with the feature on
+    >   both systems (task #709); then it joins `production-fast` or not.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
-    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`.
+    >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`.
 
 314. **[L] `realloc` doubling chain on Linux: closed by an opt-in only.** (Filed 2026-12-28, task #701; parent card 165.)
 
@@ -1144,11 +1144,12 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Status:** OPEN — closed by an opt-in only.
     > - **Current-number-or-verdict:** `realloc_x2_warm` against mimalloc:
     >   about 2.2 times under `production`, 0.050 with
-    >   `large-realloc-growth-room` (pooled); GO on EPYC 7763, UNDECIDED on 9V74.
+    >   `large-realloc-growth-room` (pooled); GO on EPYC 7763 (T701) and
+    >   on 9V74 (T707, 0.075).
     >   `realloc_x1p25` 7 % slower with the feature, cause not established.
-    > - **Next trigger:** three anchor-valid jobs on EPYC 9V74 under a new
-    >   preregistration, and the cause of the `x1p25` cost.
-    > - **Evidence:** `docs/perf/T701_RESULTS.md`.
+    > - **Next trigger:** `realloc_x1p25` on the corrected P651 slot; then the
+    >   bundle question.
+    > - **Evidence:** `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`.
     > - **Caution (2026-12-28, task #705):** the `x1p25` cost is not evidence
     >   until it is measured again on the fixed P651 slot (see card 307).
 
