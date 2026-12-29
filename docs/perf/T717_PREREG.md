@@ -4,7 +4,8 @@ Task #717, written before any run and after seeing T712, T714, T715 and T716. Th
 options of `production-max` were measured one at a time. This study measures them
 together and decides whether the bundle can be merged into `production-fast`.
 
-Commit: the landing commit of `production-max` on both sides. Base `production-fast`,
+Commit: `0f327542dc0560a0af6493e9c030c82568aea627`, the landing commit of
+`production-max`, on both sides. Base `production-fast`,
 head `production-max`, P651 slot, order `role-rotated`, ten hosts per run.
 
 | series | system | scenarios |
