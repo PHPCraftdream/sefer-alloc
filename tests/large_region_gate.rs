@@ -306,12 +306,16 @@ mod heap {
         free(&mut open_core, region, GROWN);
         free(&mut open_core, old[0], DENSE);
 
-        // Cold gate: identical Large sizes take the ordinary reservation.
+        // Cold gate: identical Large sizes take the ordinary reservation. The
+        // seed stays sparse: with the copy it would be the second dense block.
         // The growth-room capacity must still support a later in-place grow.
         let mut closed_core = core();
         let seed = alloc(&mut closed_core, DENSE);
-        // SAFETY: initialize the live source payload before realloc.
-        unsafe { seed.write_bytes(2, DENSE) };
+        // SAFETY: both ends of the live source payload.
+        unsafe {
+            seed.write_bytes(2, 4 * KIB);
+            seed.add(DENSE - 4 * KIB).write_bytes(3, 4 * KIB);
+        }
         // SAFETY: live DENSE allocation, consumed by this Large-to-Large grow.
         let ordinary = unsafe { closed_core.realloc(seed, layout(DENSE), GROWN) };
         assert!(
@@ -327,9 +331,9 @@ mod heap {
             "growth-room reservation must exceed committed span"
         );
         // SAFETY: `ordinary` is live for `DENSE` bytes after the realloc.
-        assert!(unsafe { core::slice::from_raw_parts(ordinary, DENSE) }
-            .iter()
-            .all(|&byte| byte == 2));
+        let copied = unsafe { core::slice::from_raw_parts(ordinary, DENSE) };
+        assert!(copied[..4 * KIB].iter().all(|&byte| byte == 2));
+        assert!(copied[DENSE - 4 * KIB..].iter().all(|&byte| byte == 3));
         // SAFETY: in-place growth consumes the current GROWN allocation.
         let extended = unsafe { closed_core.realloc(ordinary, layout(GROWN), FINAL) };
         assert_eq!(
