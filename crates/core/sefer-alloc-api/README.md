@@ -5,6 +5,12 @@ small `SeferAlloc` handle and routes allocations through its process-wide
 GlobalAlloc path; allocations remain releasable after the allocating thread
 exits. It is not `Clone` or `Copy`.
 
+**Known defect of the underlying allocator (P1-box, accepted).** When a block is freed
+through a `Box` passed by value and the allocator links it into a free list while the
+receiving function still runs, Miri reports undefined behaviour. No native crash is
+known, and this adapter does not change it. See the root README and
+`docs/CORRECTNESS_OPEN_ITEMS.md` item 164.
+
 SeferAlloc operations may panic internally. Each nonzero `GlobalAlloc` call is
 made synchronously through a private `unsafe extern "C"` trampoline. The call
 record is stack-local and exclusively borrowed until callback return; neither
@@ -60,9 +66,7 @@ zero-sized deallocation; it intentionally avoids platform-backed allocation.
 Without aligned dangling pointers or if zero-sized deallocation enters the
 backend, its assertions fail.
 
-Unsafe-code allowance audit: `src/lib.rs` has 8 item-level
-`#[allow(unsafe_code)]` attributes, `tests/contract.rs` has 5, and
-`tests/miri_zst.rs` has 1 (14 total). The canonical check is:
+Item-level `#[allow(unsafe_code)]` attributes are listed by:
 
 ```sh
 grep -rnE '^\s*#!?\[allow\(unsafe_code\)\]' crates/core/sefer-alloc-api

@@ -1207,11 +1207,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   0.362 ms (worst cell median, limit 1 ms) against up to 49 ms in
     >   `production`; the same calls take 1.3 to 2.7 % longer in total (limit
     >   5 %). One call drains at most 512 sidecar words.
-    > - **Inside `production-fast` (T714):** no cost on ordinary loads: 0.992 to
+    > - **Inside `production-fast` (T714):** no visible cost on ordinary loads: 0.992 to
     >   1.005 pooled in nine scenarios, 0.952 to 1.009 in exchange between threads;
     >   formally UNDECIDED, one processor class per series lacks valid jobs.
-    >   The longest call there (T715) is GO: at most 0.340 ms on Linux and 0.538 ms
-    >   on Windows against up to 79 and 106 ms without the option, the one-time copy
+    >   The longest call there (T715) is GO: worst cell median 0.340 ms on Linux and
+    >   0.538 ms on Windows against up to 79 and 106 ms without the option, the one-time copy
     >   of a segment's run records included.
     > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
