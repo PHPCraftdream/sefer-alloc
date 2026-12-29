@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Short free path for blocks aligned above 16, task #723 (2026-12-29)
+
+- [change] `perf(runtime)`: a thread that frees its own small block aligned above 16 takes the short path of `free-lane-own-bank` (in `production`; not with `hardened`) instead of the full chain. An allocate and free pair of 64 bytes at alignment 64 takes 114 instructions instead of 132 in `production` and 123 instead of 148 in `production-fast`; other over-aligned small sizes gain 15 to 36. Alignments up to 16 keep their 87 and 96. A Large pair takes 7 to 25 instructions more, at most 1.4 % (`docs/perf/T723_RESULTS.md`).
+
 ### Opt-in `production-max` composition, task #716 (2026-12-29)
 
 - [api] New opt-in feature `production-max`: `production-fast` plus `bounded-ingress-sweep`, `large-realloc-growth-room` and `aligned-medium-classes`. `production`, `production-fast` and the default are unchanged. It is for programs that accept the memory cost of `production-fast` and have one of three loads: many blocks freed by other threads (longest call 0.340 ms on Linux and 0.538 ms on Windows, worst cell median, against up to 79 and 106 ms, `docs/perf/T715_RESULTS.md`), buffers that grow by doubling (Linux only, 0.021 warm and 0.156 cold of the time, `docs/perf/T716_RESULTS.md`), or many over-aligned blocks of 256 KiB to 1 MiB (Windows only, `aligned_64k` 0.48 of the time, `docs/perf/T712_RESULTS.md`). Measured as a whole against `production-fast` the gains stay, `vecgrow` on Linux takes 0.643 of the time, and no scenario is slower by more than 1 % pooled (`docs/perf/T717_RESULTS.md`). Two costs: the first feature moves work to the end of a thread (exit 19.4 ms instead of 2.1 on Linux after 256 MiB of blocks freed by another thread, calls and exit together 0.93 to 1.01, `docs/perf/T721_RESULTS.md`), and Large blocks written after buffers grown with the second took 1.069 of the time (`docs/perf/T724_RESULTS.md`), so the bundle stays separate from `production-fast`. `numa-aware` turns off the first two, `medium-classes` replaces the third.

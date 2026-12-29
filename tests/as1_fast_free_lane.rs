@@ -158,7 +158,7 @@ fn metadata_and_uncarved_frees_are_rejected() {
 }
 
 #[test]
-fn large_and_overaligned_frees_take_the_chain() {
+fn large_and_overaligned_frees_remain_usable() {
     let big = Layout::from_size_align(1 << 20, 8).unwrap();
     let wide = Layout::from_size_align(64, 64).unwrap();
     // SAFETY: nonzero sizes; each block is freed once with its layout.
@@ -171,5 +171,101 @@ fn large_and_overaligned_frees_take_the_chain() {
         let w2 = A.alloc(wide);
         assert!(!w2.is_null());
         A.dealloc(w2, wide);
+    }
+}
+
+/// Mutant: the over-aligned lane must reject a second free of the same block.
+/// Debug-only checks abort through `StateByte::shadow_reject`; with
+/// `misuse-checks` the same rejection is a non-aborting no-op.
+#[cfg(all(any(debug_assertions, feature = "misuse-checks"), not(miri)))]
+#[test]
+fn task723_mutant_overaligned_double_free_is_rejected() {
+    const CHILD: &str = "TASK723_OVERALIGNED_DOUBLE_FREE_CHILD";
+    const DIAGNOSTIC: &str =
+        "sefer-alloc: misuse check rejected a free in safe mode (small_free_guard)\n";
+
+    if cfg!(feature = "misuse-checks") || std::env::var_os(CHILD).is_some() {
+        over_aligned_double_free_child();
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args([
+            "--exact",
+            "task723_mutant_overaligned_double_free_is_rejected",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .expect("spawn over-aligned double-free child");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stdout.contains("ARMED"),
+        "child did not reach double free: {stdout} {stderr}"
+    );
+    assert!(
+        !output.status.success(),
+        "debug-only double free did not abort: {stdout} {stderr}"
+    );
+    assert_ne!(
+        output.status.code(),
+        Some(101),
+        "child panicked instead of aborting: {stderr}"
+    );
+    assert!(
+        stderr.contains(DIAGNOSTIC),
+        "missing exact state-byte rejection diagnostic: {stderr}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(
+            output.status.signal(),
+            Some(6),
+            "debug-only rejection did not terminate with SIGABRT: {stderr}"
+        );
+    }
+    #[cfg(windows)]
+    assert!(
+        matches!(output.status.code(), Some(3) | Some(-1073740791)),
+        "debug-only rejection did not use an abort status: {stderr}"
+    );
+}
+
+#[cfg(all(any(debug_assertions, feature = "misuse-checks"), not(miri)))]
+fn over_aligned_double_free_child() {
+    let actual = Layout::from_size_align(64, 64).unwrap();
+    // SAFETY: both allocations use a nonzero layout.
+    let p = unsafe { A.alloc(actual) };
+    // SAFETY: both allocations use a nonzero layout.
+    let keep = unsafe { A.alloc(actual) };
+    assert!(!p.is_null() && !keep.is_null());
+    assert_eq!(p.addr() & (actual.align() - 1), 0);
+
+    // SAFETY: first free is valid; the second is the deliberate double free.
+    unsafe { A.dealloc(p, actual) };
+    println!("ARMED");
+    std::io::Write::flush(&mut std::io::stdout()).expect("flush child marker");
+    // SAFETY: deliberate duplicate free of the same over-aligned allocation.
+    unsafe { A.dealloc(p, actual) };
+
+    // SAFETY: each nonzero allocation is checked while live, then freed below.
+    let (a, b) = unsafe { (A.alloc(actual), A.alloc(actual)) };
+    assert!(!a.is_null() && !b.is_null());
+    assert_ne!(
+        a, b,
+        "double free must not issue an over-aligned block twice"
+    );
+    assert_eq!(
+        usize::from(a == p) + usize::from(b == p),
+        1,
+        "the one valid free must issue the original block exactly once"
+    );
+    // SAFETY: a, b, and keep are distinct live blocks with this layout.
+    unsafe {
+        A.dealloc(a, actual);
+        A.dealloc(b, actual);
+        A.dealloc(keep, actual);
     }
 }
