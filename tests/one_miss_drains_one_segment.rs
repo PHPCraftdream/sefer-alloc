@@ -92,6 +92,9 @@ fn a_miss_drains_up_to_the_first_hit() {
             unsafe { (*heap).dbg_tcache_count((*heap).dbg_class_for(layout()).unwrap()) as usize }
         };
 
+        #[cfg(not(feature = "fastbin"))]
+        let discoveries_before = SeferAlloc::dbg_b4_collapse_counters()[0];
+
         let (slots0, hits0) = ALLOC.dbg_ingress_sweep_counters();
         let records0 = sefer_alloc::AllocCore::dbg_ingress_records_reclaimed();
         while ALLOC.dbg_ingress_sweep_counters().0 == slots0 {
@@ -104,6 +107,12 @@ fn a_miss_drains_up_to_the_first_hit() {
                     records_before,
                     "no records reclaimed before the first slice"
                 );
+                #[cfg(not(feature = "fastbin"))]
+                assert_eq!(
+                    SeferAlloc::dbg_b4_collapse_counters()[0],
+                    discoveries_before,
+                    "discovery skipped the first sweep"
+                );
             }
         }
         let (slots1, hits1) = ALLOC.dbg_ingress_sweep_counters();
@@ -113,6 +122,12 @@ fn a_miss_drains_up_to_the_first_hit() {
         assert!(
             (1..=512).contains(&(records1 - records0)),
             "first slice reclaims 1..=512 records"
+        );
+        #[cfg(not(feature = "fastbin"))]
+        assert_eq!(
+            SeferAlloc::dbg_b4_collapse_counters()[0],
+            discoveries_before + 1,
+            "first discovery must perform the sweep"
         );
         #[cfg(feature = "fastbin")]
         assert_eq!(

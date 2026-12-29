@@ -84,6 +84,20 @@ fn source(path: &str, heap: &mut HeapCore, other: &mut HeapCore) -> Option<(*mut
     Some((p, l))
 }
 
+fn refusal_count(from: Option<(*mut u8, Layout)>) -> u32 {
+    if from.is_some()
+        && cfg!(all(
+            target_os = "linux",
+            feature = "large-realloc-growth-room",
+            not(feature = "large-reserved-capacity")
+        ))
+    {
+        2
+    } else {
+        1
+    }
+}
+
 fn request(path: &str, heap: &mut HeapCore, from: Option<(*mut u8, Layout)>) -> *mut u8 {
     match from {
         // SAFETY: a live block with its layout, moved once.
@@ -108,7 +122,7 @@ fn a_refused_large_request_collects_remotely_freed_small_segments() {
         assert_eq!(heap.dbg_large_cache_used(), 0, "precondition");
         let released = AllocCore::segments_released_total();
 
-        AllocCore::dbg_refuse_next_reserves(1);
+        AllocCore::dbg_refuse_next_reserves(refusal_count(from));
         let p = request(path, heap, from);
         assert!(!p.is_null(), "{path}: other threads freed whole segments");
         assert!(
@@ -154,7 +168,7 @@ fn a_refusal_with_nothing_to_collect_returns_null() {
         let mut lease = claim();
         let heap = lease.core();
         let from = source(path, heap, other.core());
-        AllocCore::dbg_refuse_next_reserves(1);
+        AllocCore::dbg_refuse_next_reserves(refusal_count(from));
         let p = request(path, heap, from);
         AllocCore::dbg_refuse_next_reserves(0);
         assert!(p.is_null(), "{path}");
