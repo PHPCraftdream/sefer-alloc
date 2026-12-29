@@ -1140,8 +1140,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   (T716): NO-GO, 1.12 of `production` on cold and 1.14 on warm memory, 1.17 on
     >   EPYC 7763. T697 spread the gap over four features at 2 to 7 % each, on the
     >   old launch order.
-    > - **Next trigger:** `large-realloc-growth-room` in the bundle (card 314),
-    >   which brings the chain to 0.02 and 0.16 of `production-fast`.
+    > - **Next trigger:** the merge decision on `production-max` (card 314): it has
+    >   `large-realloc-growth-room`, and the chain takes 0.02 and 0.16 of
+    >   `production-fast` there (T717).
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T711_RESULTS.md`, `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`,
     >   `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
 
@@ -1156,7 +1157,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   (T712): `aligned_64k` 0.48 of `production-fast`, no other scenario above
     >   1.007 pooled, formally UNDECIDED. The Linux NO-GO of T712 was the earlier
     >   form, which acted there too.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
@@ -1174,8 +1179,36 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   Inside `production-fast` (T716): warm 0.021 and cold 0.156 of the bundle
     >   without it, G1 scenarios at most 1.004, less peak memory; GO on EPYC 9V74,
     >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
+
+315. **[L] The exchange measurements do not see work left for thread exit.** (Filed 2026-12-29, task #721.)
+
+    > **Current state**
+    > - **Status:** OPEN — a gap of the measurement, no known regression.
+    > - **Current-number-or-verdict:** the P651 exchange slot compares `timed_ns`, which
+    >   ends at a barrier before `join`; `full_ns` is printed by the judge and dropped by the
+    >   slot. For `bounded-ingress-sweep`, the one option that postpones work, T721 measured
+    >   the rest: calls and exit together 0.928 to 1.008; two `idle` cells on Linux break the
+    >   rule by their interval (upper 1.081 and 1.061, limit 1.05), three Windows cells are
+    >   open. The exit alone grows from 2.1 to 19.4 ms on Linux after 256 MiB of remote frees.
+    > - **Next trigger:** another option that postpones work.
+    > - **Evidence:** `docs/perf/T721_RESULTS.md`, `docs/perf/p651/p651_tools.py` (`KEEP_MT`),
+    >   `examples/p321_mt_judge/report.rs`.
+
+316. **[L] A free of a block aligned above 16 never takes the short path.** (Filed 2026-12-29, task #723.)
+
+    > **Current state**
+    > - **Status:** OPEN — hypothesis, not measured.
+    > - **Current-number-or-verdict:** none. `dealloc_fast` hands every `align > MIN_BLOCK`
+    >   to the full chain, although such blocks are issued from the magazine.
+    > - **Next trigger:** the instruction count of an allocate and free pair at alignment
+    >   32, 64 and 4096 against 16 (task #723); closes without code if the share is small.
+    > - **Evidence:** `crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs`.
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
@@ -1187,13 +1220,17 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   0.362 ms (worst cell median, limit 1 ms) against up to 49 ms in
     >   `production`; the same calls take 1.3 to 2.7 % longer in total (limit
     >   5 %). One call drains at most 512 sidecar words.
-    > - **Inside `production-fast` (T714):** no cost on ordinary loads: 0.992 to
+    > - **Inside `production-fast` (T714):** no visible cost on ordinary loads: 0.992 to
     >   1.005 pooled in nine scenarios, 0.952 to 1.009 in exchange between threads;
     >   formally UNDECIDED, one processor class per series lacks valid jobs.
-    >   The longest call there (T715) is GO: at most 0.340 ms on Linux and 0.538 ms
-    >   on Windows against up to 79 and 106 ms without the option, the one-time copy
+    >   The longest call there (T715) is GO: worst cell median 0.340 ms on Linux and
+    >   0.538 ms on Windows against up to 79 and 106 ms without the option, the one-time copy
     >   of a segment's run records included.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 

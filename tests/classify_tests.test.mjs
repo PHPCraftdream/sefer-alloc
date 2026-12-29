@@ -745,7 +745,7 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // Card 302 (task #423): p302_positive_rescue_retry.rs carries a pre-item
   // #![cfg(...)] = 502; task #427: each of the four P481 test files carries a
   // pre-item #![cfg(...)] = 506.
-  assert.equal(c.file_level_cfg, 570); // +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: the p693 tests carry a file-level cfg; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg; +5: the second audit wave targets carry a file-level cfg; +1: p664_slab_reserve_unlocked
+  assert.equal(c.file_level_cfg, 569); // -1: public_api_root_types gates its items; +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: the p693 tests carry a file-level cfg; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg; +5: the second audit wave targets carry a file-level cfg; +1: p664_slab_reserve_unlocked
   assert.equal(c.global_allocator, 60); // slow_path_diag_counters no longer installs it
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention

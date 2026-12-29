@@ -1,0 +1,30 @@
+{
+ "note": "t717 production-max vs production-fast, exchange, windows, series b",
+ "os": "windows",
+ "kind": "opt-in",
+ "target": [
+  "exchange_fixed64_t4",
+  "exchange_fixed64_t8",
+  "exchange_mixed_t4",
+  "exchange_mixed_t8"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.05,
+ "memory": "guard",
+ "max_runs": 1,
+ "seeded_control": "job-geomean",
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V45 96-Core Processor"
+ ]
+}

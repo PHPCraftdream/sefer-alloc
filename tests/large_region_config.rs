@@ -178,6 +178,7 @@ fn budget_and_release_bound_the_idle_memory() {
 /// elsewhere regions are off under every config.
 #[cfg(all(
     feature = "alloc-global",
+    feature = "internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
     target_os = "linux",

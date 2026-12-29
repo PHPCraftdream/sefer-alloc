@@ -380,15 +380,14 @@ impl<T> ShardedRegion<T> {
     ///
     /// Each shard is an independent [`EpochRegion`] with its own writer mutex,
     /// free list, and remote-free queue; writers in different shards never
-    /// contend. `n` is capped at `u16::MAX` (the shard-id space) — a larger
-    /// `n` is clamped with a panic, since it almost certainly indicates a
-    /// caller bug.
+    /// contend. `n` must be at most `u16::MAX` (the shard-id space); a larger
+    /// `n` panics, since it almost certainly indicates a caller bug.
     ///
     /// # Panics
     ///
     /// Panics if `cap_per_shard` overflows `u32` (delegated to
-    /// [`EpochRegion::with_capacity`]) or if `n == 0` (a region with no shards
-    /// cannot accept any insert).
+    /// [`EpochRegion::with_capacity`]), if `n == 0` (a region with no shards
+    /// cannot accept any insert) or if `n > u16::MAX`.
     #[must_use]
     pub fn with_shards(n: usize, cap_per_shard: usize) -> Self {
         assert!(n > 0, "ShardedRegion::with_shards: n must be > 0");

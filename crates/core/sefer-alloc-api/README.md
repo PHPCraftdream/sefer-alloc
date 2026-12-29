@@ -5,6 +5,12 @@ small `SeferAlloc` handle and routes allocations through its process-wide
 GlobalAlloc path; allocations remain releasable after the allocating thread
 exits. It is not `Clone` or `Copy`.
 
+**Known defect of the underlying allocator (P1-box, accepted).** When a block is freed
+through a `Box` passed by value and the allocator links it into a free list while the
+receiving function still runs, Miri reports undefined behaviour. No native crash is
+known, and this adapter does not change it. See the root README and
+`docs/CORRECTNESS_OPEN_ITEMS.md` item 164.
+
 SeferAlloc operations may panic internally. Each nonzero `GlobalAlloc` call is
 made synchronously through a private `unsafe extern "C"` trampoline. The call
 record is stack-local and exclusively borrowed until callback return; neither
@@ -13,8 +19,6 @@ panic hook runs before unwinding reaches this boundary. Rust's non-unwind ABI
 behavior aborts if a panic reaches the boundary. The hook may execute code and
 allocate, and a panic in the hook itself can also abort. OOM may abort in the
 underlying allocator, so `AllocError` is not a guarantee of recoverable OOM.
-Deterministic allocation failure and failure-preserves-old-block behavior are
-not tested because no public deterministic failure control exists.
 
 ## Contract coverage
 
@@ -43,6 +47,10 @@ The integration tests in `tests/contract.rs` cover:
   freeing on the child main thread, drains cross-thread ingress, and checks the
   existing `large_xthread_reclaimed` counter increased. Without foreign-free
   reclamation this counter assertion fails.
+- `a_refusal_is_an_error_and_keeps_the_old_block` (`tests/refusal.rs`, `refusal-test`
+  only): while the allocator's test hook refuses every reservation, `allocate`,
+  `allocate_zeroed`, `grow`, `grow_zeroed` and an aligned `shrink` return `AllocError`,
+  the old block keeps its contents, and the same request succeeds afterwards.
 - `panic_boundary_child` (`panic-test` only): hidden subprocess target. The
   parent launches this exact test with `SEFER_ALLOC_API_PANIC_CHILD`; the marker
   confirms execution reached the deliberate callback panic. It is inert during
@@ -60,9 +68,7 @@ zero-sized deallocation; it intentionally avoids platform-backed allocation.
 Without aligned dangling pointers or if zero-sized deallocation enters the
 backend, its assertions fail.
 
-Unsafe-code allowance audit: `src/lib.rs` has 8 item-level
-`#[allow(unsafe_code)]` attributes, `tests/contract.rs` has 5, and
-`tests/miri_zst.rs` has 1 (14 total). The canonical check is:
+Item-level `#[allow(unsafe_code)]` attributes are listed by:
 
 ```sh
 grep -rnE '^\s*#!?\[allow\(unsafe_code\)\]' crates/core/sefer-alloc-api

@@ -22,6 +22,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 [features]
 default = []
 panic-test = []
+# Test only: the hook that refuses reservations (`tests/refusal.rs`).
+refusal-test = ["sefer-alloc/internals"]
 
 [dependencies]
 sefer-alloc = { path = "../../..", version = "0.3", default-features = false, features = ["alloc-global"] }
