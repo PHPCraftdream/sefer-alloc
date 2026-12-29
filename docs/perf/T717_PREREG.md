@@ -49,6 +49,12 @@ data before the first dispatch:
 The rule accepts what showed no cost and rejects both known costs. Ten hosts can leave a
 scenario short of jobs, twenty did not; hence two series per pair.
 
+**Amendment, 2026-12-29, before any result was read.** The first dispatch of
+`single_linux_b`, run 52456907201, was never planned by GitHub: no job after sixteen
+minutes, and it can be neither cancelled nor deleted. It is replaced by one new dispatch
+of the same series, and only the replacement counts. If the first run ever starts, it is
+cancelled and none of its data enters a number.
+
 ## Reading
 
 All rules hold on both systems: the merge into `production-fast` is recommended to the
