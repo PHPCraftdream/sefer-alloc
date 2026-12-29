@@ -1156,7 +1156,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   (T712): `aligned_64k` 0.48 of `production-fast`, no other scenario above
     >   1.007 pooled, formally UNDECIDED. The Linux NO-GO of T712 was the earlier
     >   form, which acted there too.
-    > - **Next trigger:** the owner's decision whether it joins `production-fast`.
+    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
@@ -1174,14 +1174,14 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   Inside `production-fast` (T716): warm 0.021 and cold 0.156 of the bundle
     >   without it, G1 scenarios at most 1.004, less peak memory; GO on EPYC 9V74,
     >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
-    > - **Next trigger:** the owner's decision whether it joins `production-fast`.
+    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
     > **Current state**
-    > - **Status:** OPEN — an opt-in meets its acceptance rule; `production`
-    >   and `production-fast` do not have it.
+    > - **Status:** OPEN — an opt-in meets its acceptance rule; it is part of
+    >   `production-max` (task #716), not of `production` or `production-fast`.
     > - **Current-number-or-verdict:** T706, `bounded-ingress-sweep` over
     >   `production` (fork run 52335417016): GO. The longest call is at most
     >   0.362 ms (worst cell median, limit 1 ms) against up to 49 ms in
@@ -1193,8 +1193,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   The longest call there (T715) is GO: at most 0.340 ms on Linux and 0.538 ms
     >   on Windows against up to 79 and 106 ms without the option, the one-time copy
     >   of a segment's run records included.
-    > - **Next trigger:** the owner's decision whether the option joins
-    >   `production-fast` (task #712).
+    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 

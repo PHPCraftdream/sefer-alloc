@@ -418,6 +418,210 @@ fn rotating_cursor_does_not_starve_later_notification() {
     });
 }
 
+#[cfg(feature = "class-run-records")]
+#[test]
+fn eighth_fresh_pass_copies_small_run_records_once_and_resumes() {
+    isolated(
+        "eighth_fresh_pass_copies_small_run_records_once_and_resumes",
+        || {
+            use sefer_alloc::registry::segment_route::SmallSidecar;
+
+            let l = layout(512);
+            let (blocks, _next) = fill_full_first_segment(l.size());
+            let base = SegmentLayout::segment_base_of(blocks[0]);
+            let segment = segment_blocks(&blocks, base);
+            let early: Vec<_> = segment
+                .iter()
+                .copied()
+                .filter(|p| *p - base < 512 * 1024)
+                .take(8)
+                .collect();
+            let late: Vec<_> = segment
+                .iter()
+                .copied()
+                .filter(|p| *p - base >= 7 * 512 * 1024)
+                .take(8)
+                .collect();
+            assert_eq!(
+                early.len(),
+                8,
+                "need eight blocks before the first half-MiB"
+            );
+            assert_eq!(late.len(), 8, "need eight blocks in the final half-MiB");
+
+            let l_probe = layout(128);
+            let copies0 = SmallSidecar::dbg_leaf_copy_totals();
+            let records0 = AllocCore::dbg_ingress_records_reclaimed();
+            let slots0 = GLOBAL.dbg_ingress_sweep_counters().0;
+            let mut pending = BTreeSet::new();
+            let mut probes = Vec::new();
+            let mut copy_at_slice_56 = None;
+            for pass in 0..8 {
+                let pair = [early[pass], late[pass]];
+                remote_free(pair.to_vec(), l);
+                pending.extend(pair);
+                for slice in 0..8 {
+                    let index = pass * 8 + slice;
+                    let before_slots = GLOBAL.dbg_ingress_sweep_counters().0;
+                    let before_records = AllocCore::dbg_ingress_records_reclaimed();
+                    let mut attempts = 0;
+                    loop {
+                        attempts += 1;
+                        assert!(attempts <= 512, "could not force a cold bounded slice");
+                        // SAFETY: nonzero layout; retain each returned allocation.
+                        let p = unsafe { GLOBAL.alloc(l_probe) };
+                        assert!(!p.is_null(), "probe allocation OOM");
+                        probes.push(p);
+                        if GLOBAL.dbg_ingress_sweep_counters().0 != before_slots {
+                            break;
+                        }
+                    }
+                    assert_eq!(
+                        GLOBAL.dbg_ingress_sweep_counters().0 - before_slots,
+                        1,
+                        "one probe event must consume exactly one bounded slice"
+                    );
+                    let want_reclaimed = if slice == 0 || slice == 7 { 1 } else { 0 };
+                    assert_eq!(
+                        AllocCore::dbg_ingress_records_reclaimed() - before_records,
+                        want_reclaimed,
+                        "each pass reclaims only its early and late record slices"
+                    );
+                    let copied = SmallSidecar::dbg_leaf_copy_totals();
+                    if index < 56 {
+                        assert_eq!(copied, copies0, "copy must wait for the eighth fresh pass");
+                    } else if index == 56 {
+                        assert_eq!(copied.0 - copies0.0, 1, "one segment copied exactly once");
+                        assert!(copied.1 > copies0.1, "run records were copied");
+                        copy_at_slice_56 = Some(copied);
+                    } else {
+                        assert_eq!(copied, copy_at_slice_56.expect("slice-56 copy totals"));
+                    }
+                }
+            }
+            assert_eq!(GLOBAL.dbg_ingress_sweep_counters().0 - slots0, 64);
+            assert_eq!(
+                AllocCore::dbg_ingress_records_reclaimed() - records0,
+                pending.len() as u64,
+                "all sixteen blocks reclaimed once across resumed slices"
+            );
+            let (recovered, extras) = recover(&pending, l);
+            assert_eq!(recovered.len(), pending.len());
+            assert_eq!(recovered.iter().copied().collect::<BTreeSet<_>>(), pending);
+            assert_eq!(
+                AllocCore::dbg_ingress_records_reclaimed() - records0,
+                pending.len() as u64,
+                "recovery must not reclaim a pending block twice"
+            );
+            let mut live = recovered;
+            live.extend(extras);
+            live.extend(blocks.into_iter().filter(|p| !pending.contains(p)));
+            let mut unique_live = BTreeSet::new();
+            assert!(
+                live.iter().all(|p| unique_live.insert(*p)),
+                "recovered, extra, and kept blocks must be unique"
+            );
+            assert!(
+                probes.iter().all(|p| unique_live.insert(p.addr())),
+                "probe blocks must be unique from each other and live target blocks"
+            );
+            free_live(&live, l);
+            for p in probes {
+                // SAFETY: each probe is live and retained exactly once.
+                unsafe { GLOBAL.dealloc(p, l_probe) };
+            }
+        },
+    );
+}
+
+#[cfg(all(target_os = "windows", feature = "aligned-medium-classes"))]
+#[test]
+fn bounded_slice_reclaims_over_aligned_medium_remote_free() {
+    isolated(
+        "bounded_slice_reclaims_over_aligned_medium_remote_free",
+        || {
+            const MEDIUM: usize = 300 * 1024;
+            const ALIGN: usize = 64 * 1024;
+            let target = Layout::from_size_align(MEDIUM, ALIGN).unwrap();
+            let class = SegmentLayout::class_for(MEDIUM, ALIGN)
+                .expect("Windows aligned medium class must exist");
+            assert!(class >= 49, "fixture must use a medium class");
+
+            let mut blocks = Vec::new();
+            let mut base = None;
+            for _ in 0..(SegmentLayout::SEGMENT / MEDIUM + 4) {
+                // SAFETY: nonzero; all returned blocks are tracked for cleanup.
+                let p = unsafe { GLOBAL.alloc(target) };
+                assert!(!p.is_null(), "medium fixture fill OOM");
+                assert_eq!(p.addr() % ALIGN, 0);
+                let this_base = SegmentLayout::segment_base_of(p.addr());
+                if let Some(first) = base {
+                    if this_base != first {
+                        // SAFETY: `p` is a live target-layout block, freed once.
+                        unsafe { GLOBAL.dealloc(p, target) };
+                        break;
+                    }
+                } else {
+                    base = Some(this_base);
+                }
+                blocks.push(p.addr());
+            }
+            let first_base = base.expect("first segment must exist");
+            let target_addr = *blocks.first().expect("first segment must hold target");
+            assert_eq!(SegmentLayout::segment_base_of(target_addr), first_base);
+            let target_window = (target_addr - first_base) / (512 * 64 * 16);
+            assert!(
+                target_window < PROBES.len(),
+                "target window must have a distinct unrelated probe"
+            );
+
+            let records0 = AllocCore::dbg_ingress_records_reclaimed();
+            let (slots0, _) = GLOBAL.dbg_ingress_sweep_counters();
+            remote_free(vec![target_addr], target);
+            let mut probes = Vec::new();
+            for window in 0..=target_window {
+                let before_records = AllocCore::dbg_ingress_records_reclaimed();
+                let (before_slots, _) = GLOBAL.dbg_ingress_sweep_counters();
+                probes.extend(drive_slices_with(&GLOBAL, window, 1));
+                let (after_slots, _) = GLOBAL.dbg_ingress_sweep_counters();
+                assert_eq!(
+                    after_slots - before_slots,
+                    1,
+                    "one unrelated probe must consume exactly one bounded slice"
+                );
+                let want_reclaimed = u64::from(window == target_window);
+                assert_eq!(
+                    AllocCore::dbg_ingress_records_reclaimed() - before_records,
+                    want_reclaimed,
+                    "earlier windows must reclaim zero; the target window reclaims once"
+                );
+            }
+            let (slots1, _) = GLOBAL.dbg_ingress_sweep_counters();
+            assert_eq!(slots1 - slots0, (target_window + 1) as u64);
+            assert_eq!(
+                AllocCore::dbg_ingress_records_reclaimed() - records0,
+                1,
+                "target record must be reclaimed exactly once"
+            );
+            let (recovered, extras) = recover_with(&GLOBAL, &BTreeSet::from([target_addr]), target);
+            assert_eq!(recovered, vec![target_addr]);
+            assert_eq!(
+                AllocCore::dbg_ingress_records_reclaimed() - records0,
+                1,
+                "recovery must not reclaim the target twice"
+            );
+
+            let mut live = blocks;
+            live.extend(extras);
+            free_live_with(&GLOBAL, &live, target);
+            for (p, pl) in probes {
+                // SAFETY: each probe is live and freed once with its layout.
+                unsafe { GLOBAL.dealloc(p, pl) };
+            }
+        },
+    );
+}
+
 #[cfg(feature = "alloc-decommit")]
 static RELEASE_GLOBAL: SeferAlloc = SeferAlloc::with_config(
     sefer_alloc::LargeCacheConfig::new(CachedPayloadDecommit::Keep)

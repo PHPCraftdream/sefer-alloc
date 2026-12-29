@@ -97,9 +97,9 @@ rather than "docs unchanged".
 Source of truth: root `Cargo.toml` `[features]` (read for this audit; the
 manifest was not modified). `[Code-derived]` throughout this section. There
 are **exactly 33 root feature keys, including `default`** (as counted at
-the time of this audit; **now 36** — see §3.3 below).
+the time of this audit; **now 46** — see §3.3 below).
 
-### 3.1 Feature inventory table (33 keys at audit time; 36 now — see §3.3)
+### 3.1 Feature inventory table (33 keys at audit time; 46 now — see §3.3)
 
 README status vocabulary: **row** = dedicated row in the README Features
 matrix; **note** = named in the README Feature-inventory note;
@@ -111,7 +111,11 @@ matrix; **note** = named in the README Feature-inventory note;
 |---|---|---|---|
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
 | `free-lane-own-bank` | yes | row (in `production` since task #623: one-lookup own-free lane with the compact bank; `hardened` compiles the lane out; measured by P676) | none |
-| `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, every speedup that costs memory behind one switch; owner decision 2026-12-22) | none |
+| `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, 9 direct members; exact composition pinned by `tests/no_stale_doc_references.rs`) | none |
+| `production-max` | yes | row (opt-in exact composition: `production-fast` + `bounded-ingress-sweep` + `large-realloc-growth-room` + `aligned-medium-classes`, 4 direct members; combined bundle unmeasured; exact composition pinned by `tests/no_stale_doc_references.rs`) | none |
+| `bounded-ingress-sweep` | yes | row (bounded ordinary-Small ingress discovery; T714 ordinary-load UNDECIDED, T715 longest-call GO on Linux and Windows; only in `production-max`) | none |
+| `large-realloc-growth-room` | yes | row (Linux Large realloc doubling growth room; T716 GO result but formally UNDECIDED; only in `production-max`) | none |
+| `aligned-medium-classes` | yes | row (Windows over-aligned medium classes; T712 formally UNDECIDED; only in `production-max`) | none |
 | `small-lane-batch` | yes | row (opt-in bundle: magazine of up to 128 slots, grouped free-list links, issue prefetch; implies `free-lane-own-bank`; not in `production`, no measurement of the code in the tree; prototype builds: P630) | none |
 | `windows-64k-pages` | yes | row (opt-in 64 KiB pages for ordinary small segments on 64-bit Windows, from the 33rd segment of the process, set by `windows_64k_pages_after_segments`; memory cost stated; part of `production-fast`, not of `production`) | none |
 | `windows-large-spans` | yes | row (opt-in smaller Large spans on Windows; part of `production-fast`, not of `production`; `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md`) | none |
@@ -154,7 +158,7 @@ matrix; **note** = named in the README Feature-inventory note;
 
 Counting: the matrix had **33 dedicated rows, one per manifest key,
 including `default`** — **0 row-less keys** at the time of this audit
-(**now 36 rows against 36 keys**, still 0 row-less; see §3.3). The 15 rows added by this
+(**now 46 rows against 46 keys**, still 0 row-less; see §3.3). The 15 rows added by this
 docs-only update (18 pre-existing rows kept unchanged) are `default`,
 `page-map-diag`, `exact-span-large`,
 `large-reserved-capacity`, `large-cache-extended`, `medium-classes`,
@@ -197,23 +201,18 @@ small-pool-adaptive + compact-segment-prefix + free-lane-own-bank` (ten features
   as internal / test-only and not application API. [Code-derived]
 
 **Inventory status (was a discrepancy, now resolved):** the README
-"Features matrix" had **33 rows against 33 manifest keys** (`default`
-included) — **0 row-less keys** at the time of this audit (**now 36
-rows against 36 keys**; see §3.3). The former "Feature-inventory note"
-now states the exact counts — **33 keys / 33 rows incl. the `default`
-alias / 0 row-less keys** at audit time (historical figure; the current
-README note reads **36 keys / 36 rows / 0 row-less** after tasks
-#388/#391/#444 added keys — see §3.3) — and categorises the keys (default alias,
-production bundle, consumer-relevant opt-in, internal/diagnostic,
-test-only) instead of listing row-less gaps. The full per-key table is
-in §3.1 above. The script/manifest was deliberately not changed.
+"Features matrix" has **46 rows against 46 manifest keys** (`default`
+included) — **0 row-less keys** (see §3.3). The former "Feature-inventory
+note" records the historical 33-key/33-row count at the time of the original
+audit; that count is stale and must not be read as current. The full per-key
+table is in §3.1 above. The script/manifest was deliberately not changed.
+The direct-member counts and all three exact bundle compositions are pinned in
+`tests/no_stale_doc_references.rs`.
 [Code-derived]
 
 ### 3.3 Mirror features in subcrates (added by task #403, docs-only)
 
-Note on the §3.1 counts: the "exactly 33 root feature keys" figure and the
-§3.1 table are of their date; the manifest has **45 keys** (2026-12-24) and
-the README matrix a row for each. [Code-derived]
+Note on the §3.1 counts: the 33-key figure is historical; the manifest now has **46 keys** and the README matrix a row for each. [Code-derived]
 
 The root features `large-cache-idle-release`,
 `compact-segment-prefix` and `large-cache-adaptive` are mirrored 1:1 into the subcrate manifests
@@ -293,8 +292,8 @@ via the root bundle. [Code-derived]
    stance (now taken here) and the RSS guard.
 4. **Feature matrix completeness (CLOSED here):** the matrix now covers
    all 33 manifest keys exactly once at the time of this audit (33 rows
-   incl. `default`; 0 row-less keys; since grown to **36 rows against 36
-   keys**, see §3.3), and the README inventory note states the exact counts and
+   incl. `default`; 0 row-less keys; since grown to **46 rows against 46
+   keys** (including task #716's `production-max`), see §3.3), and the README inventory note states the exact counts and
    categories. A future mechanical cross-check (script asserting README
    row keys == `Cargo.toml` `[features]` keys, out of scope for this
    docs-only task) could keep the matrix in sync with the manifest going

@@ -478,28 +478,24 @@ fn markdown_section<'a>(text: &'a str, heading: &str) -> &'a str {
     body.find("\n## ").map_or(body, |end| &body[..end])
 }
 
-/// Collapse all runs of ASCII whitespace (including newlines) to a single
-/// space, so a token check is resilient to markdown line-wrapping. Shared by
-/// the production-bundle doc-drift guard below (the inventory checks now live
-/// in `scripts/verify-doc-inventories.mjs`; this transform stays shared by
-/// separate local guards).
+/// Collapse ASCII whitespace so token checks survive markdown wrapping.
 fn flatten_whitespace(s: &str) -> String {
     s.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Parse the `production = ["a", "b", ...]` feature line out of Cargo.toml,
-/// returning the ordered list of feature names. String-only, no `toml`
-/// dependency — the existing doc-drift guards in this file all avoid linking
-/// the crate, and this keeps that property (so the test runs in every feature
-/// configuration).
-fn parse_production_feature_list(cargo: &str) -> Vec<String> {
+/// Parse an ordered feature array from a Cargo.toml line.
+fn parse_feature_list(cargo: &str, name: &str) -> Vec<String> {
+    let prefix = format!("{name} = [");
     let line = cargo
         .lines()
-        .find(|l| l.trim_start().starts_with("production = ["))
-        .expect("Cargo.toml must define `production = [\"...\", ...]`");
-    let start = line.find('[').unwrap() + 1;
-    let end = line.rfind(']').unwrap();
-    line[start..end]
+        .find(|l| l.trim_start().starts_with(&prefix))
+        .unwrap_or_else(|| panic!("Cargo.toml must define `{name} = [...]`"));
+    line.split_once('[')
+        .unwrap()
+        .1
+        .split_once(']')
+        .unwrap()
+        .0
         .split(',')
         .map(|s| s.trim().trim_matches('"').to_string())
         .filter(|s| !s.is_empty())
@@ -507,46 +503,46 @@ fn parse_production_feature_list(cargo: &str) -> Vec<String> {
 }
 
 fn exact_production_bundle(rest: &str, canonical: &str) -> bool {
-    rest.strip_prefix(canonical)
-        .is_some_and(|tail| {
-            !matches!(tail.chars().next(), Some(c) if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/'))
-                && !tail.trim_start().starts_with('+')
-        })
+    rest.strip_prefix(canonical).is_some_and(|tail| {
+        !matches!(tail.chars().next(), Some(c) if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/'))
+            && !tail.trim_start().starts_with('+')
+    })
 }
 
 #[test]
-fn production_bundle_guard_rejects_non_manifest_suffix() {
-    let cargo = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
-        .expect("read Cargo.toml");
-    let features = parse_production_feature_list(&cargo);
-    let canonical = features.join(" + ");
-    assert!(exact_production_bundle(
-        &format!("{canonical})"),
-        &canonical
-    ));
-    for suffix in ["-unknown", "+ unknown", "   + unknown"] {
-        assert!(!exact_production_bundle(
-            &format!("{canonical}{suffix}"),
-            &canonical,
-        ));
-    }
-    if !features
-        .iter()
-        .any(|feature| feature == "class-aware-dirty")
-    {
-        assert!(!exact_production_bundle(
-            &format!("{canonical} + class-aware-dirty)"),
-            &canonical,
-        ));
+fn production_bundle_compositions_are_pinned() {
+    let cargo = include_str!("../Cargo.toml");
+    for (name, expected) in [
+        ("production", "alloc-global alloc-xthread alloc-decommit fastbin alloc-segment-directory primordial-lazy-commit large-cache-adaptive small-pool-adaptive compact-segment-prefix free-lane-own-bank"),
+        ("production-fast", "production small-lane-batch peak-retention dense-large-huge windows-64k-pages class-run-records large-region windows-large-spans windows-large-64k-pages"),
+        ("production-max", "production-fast bounded-ingress-sweep large-realloc-growth-room aligned-medium-classes"),
+    ] {
+        assert_eq!(parse_feature_list(cargo, name).join(" "), expected, "{name}");
     }
 }
 
-/// Parse the compile-time offset pinned by a `const _: () = assert!(
-/// core::mem::offset_of!(PerClass, <field>) == <n>, ...)` block in
-/// `registry/heap_core/state/tcache.rs`. The `==` operand is the source of truth
-/// (compile-time checked), so this is the canonical value the prose must
-/// match. Returns `None` if the assert block is absent (e.g. a field was
-/// removed or the assert renamed) so the caller can fail with a clear message.
+/// Check a canonical bundle mention ends at a legal boundary, not an extension.
+#[test]
+fn production_bundle_guard_rejects_non_manifest_suffix() {
+    let cargo = include_str!("../Cargo.toml");
+    let features = parse_feature_list(cargo, "production");
+    let canonical = features.join(" + ");
+    let accepted = exact_production_bundle(&format!("{canonical})"), &canonical);
+    assert!(accepted);
+    for suffix in ["-unknown", "+ unknown", "   + unknown"] {
+        let rejected = !exact_production_bundle(&format!("{canonical}{suffix}"), &canonical);
+        assert!(rejected);
+    }
+    if !features.contains(&"class-aware-dirty".to_string()) {
+        let rejected =
+            !exact_production_bundle(&format!("{canonical} + class-aware-dirty)"), &canonical);
+        assert!(rejected);
+    }
+}
+
+/// Parse the compile-time `offset_of!(PerClass, <field>) == <n>` assertion in
+/// `registry/heap_core/state/tcache.rs`. Its operand is the canonical value;
+/// return `None` if the assertion is absent or renamed.
 fn parse_perclass_const_assert_offset(text: &str, field: &str) -> Option<u64> {
     let needle = format!("offset_of!(PerClass, {field}) ==");
     let pos = text.find(&needle)?;

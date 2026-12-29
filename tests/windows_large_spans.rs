@@ -136,7 +136,10 @@ mod native {
     fn live_large_blocks_commit_their_span_only() {
         let _serial = serial();
         let mut ac = core();
-        let size = (260 * KIB).max(SegmentLayout::SMALL_MAX + SegmentLayout::PAGE);
+        // Keep this in Large for align=16 in both the base (~253 KiB) and
+        // production-max (1 MiB medium classes, align > 16 only) configurations.
+        let size = 260 * KIB;
+        assert_eq!(SegmentLayout::class_for(size, 16), None);
         let commit = || {
             proc_memstat::try_snapshot()
                 .expect("snapshot")
