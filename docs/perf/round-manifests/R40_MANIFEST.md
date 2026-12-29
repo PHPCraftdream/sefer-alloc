@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" e37f57586..ce00265fa988e48778824641babc78980ec0e02a` (29 commits: `bench` 19, `build` 2, `docs` 1, `feat` 1, `perf(opt-in)` 1, `test` 5). The category is the subject prefix. 17 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" e37f57586..727c0532f22525135793a26b8c983711bdcc192e` (33 commits: `bench` 21, `build` 2, `docs` 3, `feat` 1, `perf(opt-in)` 1, `test` 5). The category is the subject prefix. 17 merge commits in the range are left out by `--no-merges`.
 
 `e37f57586` is the last commit that landed with the R39 manifest; that manifest ends at `099d26ff6`, and the commits between are its own document commits.
 
@@ -37,6 +37,10 @@ The table is derived from exactly `git log --reverse --no-merges --format="%H|%c
 | 27 | `1261a9475f5d` | 2026-12-29T06:48:04+01:00 | `bench` | bench: replace a T717 dispatch that GitHub never planned, task #717 |
 | 28 | `ca57587fb9cc` | 2026-12-29T08:04:31+01:00 | `bench` | bench: raw data of six T717 series, task #717 |
 | 29 | `ce00265fa988` | 2026-12-29T08:16:57+01:00 | `bench` | bench: raw data of the seventh T717 series, task #717 |
+| 30 | `8ca3098ab79e` | 2026-12-29T08:41:57+01:00 | `docs` | docs: plan of the pre-release review findings, cards 315 and 316, draft of the round 40 manifest, tasks #718 to #725 |
+| 31 | `132a54e92739` | 2026-12-29T08:48:47+01:00 | `docs` | docs: promises in README and CHANGELOG say what the evidence shows, task #720 |
+| 32 | `fbdca7389b71` | 2026-12-29T08:53:51+01:00 | `bench` | bench: raw data of the last T717 series, task #717 |
+| 33 | `727c0532f225` | 2026-12-29T08:53:51+01:00 | `bench` | bench: report T717, production-max is nowhere slower than allowed and keeps its gains, task #717 |
 
 ## Default-feature impact
 
@@ -58,7 +62,7 @@ Changed opt-in feature: `aligned-medium-classes` acts on Windows only since `dbb
 | `docs/perf/T715_RESULTS.md` | the same, longest call after remote frees | GO for this load (second run): worst cell median 0.340 ms Linux, 0.538 ms Windows, against up to 79 and 106 ms; total time of the same calls 0.982 to 1.008. The first run is void, see below |
 | `docs/perf/T716_RESULTS.md`, `chain` | `production-fast` over `production`, doubling `realloc` chain, Linux | NO-GO: 1.12 cold, 1.14 warm |
 | the same, `room` | `large-realloc-growth-room` in `production-fast`, Linux | UNDECIDED (9V74 GO, EPYC 7763 lacks valid cold jobs): warm 0.021, cold 0.156 of `production-fast`; G1 scenarios at most 1.0037 pooled |
-| `docs/perf/T717_RESULTS.md` | `production-max` over `production-fast`, both systems | T717_RESULT |
+| `docs/perf/T717_RESULTS.md` | `production-max` over `production-fast`, both systems | every preregistered condition holds: highest pooled point 1.0092, highest upper bound 1.0145; `realloc_x2` 0.161 and 0.021 (Linux), `aligned_64k` 0.491 (Windows), `vecgrow` 0.643 (Linux) |
 
 ## Verdicts by task and card
 
@@ -68,7 +72,7 @@ Changed opt-in feature: `aligned-medium-classes` acts on Windows only since `dbb
 | `large-realloc-growth-room` in `production-fast` (#714, card 314) | SHIPPED in `production-max` only | `T716_RESULTS.md` |
 | `aligned-medium-classes` (#713, card 311) | SHIPPED, Windows only; in `production-max` | `T712_RESULTS.md` (round 39) |
 | `production-max` (#716) | SHIPPED opt-in, owner decision of 2026-12-29: a separate bundle, `production-fast` stays as it is | `Cargo.toml`, `README.md` |
-| merge of `production-max` into `production-fast` (#717) | T717_VERDICT | `T717_RESULTS.md` |
+| merge of `production-max` into `production-fast` (#717) | recommended by the rule of T717; proposed to the owner only after T721 (#721) and #724 | `T717_RESULTS.md` |
 | `globalalloc-model` ran twice per pull request (#710) | INFRASTRUCTURE, fixed in `1fb322472` and `0f4ee9826` | `.github/workflows/` |
 
 ## Corrections and void data
@@ -83,4 +87,4 @@ Report paths without a directory are under `docs/perf/`.
 
 ## Evidence inventory and byte policy
 
-255 raw-evidence files added under `docs/`, 20520817 bytes in total (`.gz` 212, `.json` 24, `.tsv` 14, `.csv` 3, `.txt` 2). Largest file: 223923 bytes. Over the 200 KiB ceiling: 20 files, all gzip archives in `docs/perf/t717/single_windows_a`, `docs/perf/t717/single_windows_b`, which the policy allows up to 2 MiB. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only e37f57586..ce00265fa988e48778824641babc78980ec0e02a -- docs/` and the sizes from `git ls-tree -r -l ce00265fa988e48778824641babc78980ec0e02a -- docs/`.
+268 raw-evidence files added under `docs/`, 22230239 bytes in total (`.gz` 222, `.json` 25, `.tsv` 15, `.csv` 4, `.txt` 2). Largest file: 223923 bytes. Over the 200 KiB ceiling: 20 files, all gzip archives in `docs/perf/t717/single_windows_a`, `docs/perf/t717/single_windows_b`, which the policy allows up to 2 MiB. Counted as files added in the range other than `.md`, `.py` and `.js`; the list comes from `git diff --no-renames --diff-filter=A --name-only e37f57586..727c0532f22525135793a26b8c983711bdcc192e -- docs/` and the sizes from `git ls-tree -r -l 727c0532f22525135793a26b8c983711bdcc192e -- docs/`.
