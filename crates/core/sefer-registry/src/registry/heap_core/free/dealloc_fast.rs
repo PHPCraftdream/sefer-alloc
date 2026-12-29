@@ -34,7 +34,6 @@ impl HeapCore {
     /// under `free-lane-own-bank`), or hand the free to the unchanged chain.
     /// Every exit is a tail call.
     #[inline(always)]
-    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(super) fn dealloc_fast(&mut self, ptr: *mut u8, layout: Layout) {
         let (size, align) = (layout.size(), layout.align());
         // `size - 1` wraps for size 0, which the chain classifies as before.
@@ -51,6 +50,7 @@ impl HeapCore {
         self.dealloc_fast_accept(tag, ptr, layout);
     }
 
+    /// The lane for a block of the class of `tag`.
     #[inline(always)]
     #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     fn dealloc_fast_accept(&mut self, tag: LiveTag, ptr: *mut u8, layout: Layout) {
