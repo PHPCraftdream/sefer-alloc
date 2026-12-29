@@ -770,38 +770,70 @@ fn released_pool_slot_reuse_is_observed_and_republished() {
                 "must observe actual pooled-slot reuse"
             );
             let republish = republish.expect("pooled segment must be republished");
-            let records1 = AllocCore::dbg_ingress_records_reclaimed();
-            remote_free_with(&GLOBAL, vec![republish], l);
-            let (before, _) = GLOBAL.dbg_ingress_sweep_counters();
-            let fresh_probe = drive_slices(8, 1);
-            let (after, _) = GLOBAL.dbg_ingress_sweep_counters();
-            assert_eq!(
-                after - before,
-                1,
-                "reused slot must accept renewed publication"
-            );
-            let (recovered, extras) = recover_with(&GLOBAL, &BTreeSet::from([republish]), l);
-            assert_eq!(
-                recovered,
-                vec![republish],
-                "republished address recovered exactly"
-            );
-            assert_eq!(
-                AllocCore::dbg_ingress_records_reclaimed() - records1,
-                1,
-                "republished slot must reclaim exactly once"
-            );
-
-            let mut live: Vec<_> = blocks
+            assert_eq!(SegmentLayout::segment_base_of(republish), bases[1]);
+            const SLICE: usize = 512 * 64 * SegmentLayout::MIN_BLOCK;
+            let window = (republish - bases[1]) / SLICE;
+            assert!(window < SegmentLayout::SEGMENT.div_ceil(SLICE));
+            let class = SegmentLayout::class_for(TARGET_SIZE, 16).unwrap();
+            let mut used: BTreeSet<_> = PROBES[..8]
+                .iter()
+                .map(|&size| SegmentLayout::class_for(size, 16).unwrap())
+                .collect();
+            used.insert(class);
+            let mut cold = SegmentLayout::SIZE_CLASS_TABLE
                 .iter()
                 .copied()
+                .filter(|&size| used.insert(SegmentLayout::class_for(size, 16).unwrap()));
+            let mut probes = probes;
+            let records1 = AllocCore::dbg_ingress_records_reclaimed();
+            remote_free_with(&GLOBAL, vec![republish], l);
+            for i in 0..=window {
+                let probe = layout(cold.next().expect("fresh class"));
+                let before = GLOBAL.dbg_ingress_sweep_counters().0;
+                // SAFETY: nonzero layout; retained probe is freed below.
+                let p = unsafe { GLOBAL.alloc(probe) };
+                assert!(!p.is_null());
+                probes.push((p, probe));
+                assert_eq!(GLOBAL.dbg_ingress_sweep_counters().0 - before, 1);
+                assert_eq!(
+                    AllocCore::dbg_ingress_records_reclaimed() - records1,
+                    u64::from(i == window)
+                );
+            }
+
+            #[cfg(feature = "fastbin")]
+            let depth = {
+                let heap =
+                    sefer_alloc::global::tls_heap::current_for_trim().expect("owner heap is bound");
+                // SAFETY: current_for_trim returns this thread's live owned heap.
+                unsafe { (*heap).dbg_refill_n_for_class(class) }
+            };
+            #[cfg(not(feature = "fastbin"))]
+            let depth = 1;
+            let capacity = (SegmentLayout::SEGMENT - SegmentLayout::SMALL_META_END) / TARGET_SIZE;
+            let mut live: Vec<_> = blocks
+                .into_iter()
                 .filter(|p| !pending.contains(p))
+                .chain(refill.into_iter().filter(|p| *p != republish))
                 .collect();
-            live.extend(refill.into_iter().filter(|p| *p != republish));
-            live.extend(extras);
-            live.extend(recovered);
+            for _ in 0..capacity + depth {
+                // SAFETY: nonzero layout; every returned allocation is retained and freed below.
+                let p = unsafe { GLOBAL.alloc(l) };
+                assert!(!p.is_null(), "target bound allocation OOM");
+                live.push(p as usize);
+            }
+            assert_eq!(live.iter().filter(|&&p| p == republish).count(), 1);
+            let mut seen = BTreeSet::new();
+            assert!(live
+                .iter()
+                .copied()
+                .chain(probes.iter().map(|(p, _)| p.addr()))
+                .all(|addr| seen.insert(addr)));
+            assert_eq!(AllocCore::dbg_ingress_records_reclaimed() - records1, 1);
+
             free_live_with(&GLOBAL, &live, l);
-            for (p, pl) in probes.into_iter().chain(fresh_probe) {
+            for (p, pl) in probes {
+                // SAFETY: probe is live and retained exactly once.
                 unsafe { GLOBAL.dealloc(p, pl) };
             }
         },
