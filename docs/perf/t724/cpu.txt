@@ -1,0 +1,6 @@
+linux-1: AMD EPYC 9V74 80-Core Processor
+linux-2: AMD EPYC 7763 64-Core Processor
+linux-3: Intel(R) Xeon(R) 6975P-C
+linux-4: AMD EPYC 9V74 80-Core Processor
+linux-5: Intel(R) Xeon(R) 6975P-C
+linux-6: AMD EPYC 7763 64-Core Processor

@@ -38,17 +38,28 @@ and `sefer_alloc::PinnedRunner` keep resolving. Using the types through
 ```toml
 [dependencies]
 sefer-concurrent = "0.1"
-# or, for PinnedRunner:
+```
+
+With `PinnedRunner`:
+
+```toml
+[dependencies]
 sefer-concurrent = { version = "0.1", features = ["pinning"] }
 ```
 
 ```rust
-use sefer_concurrent::{EpochHandle, EpochRegion};
+#![allow(deprecated)] // the three region types are kept for compatibility
+use sefer_concurrent::EpochRegion;
 
-let region = EpochRegion::new();
-let handle = region.insert(42_u64);
-assert_eq!(region.get(handle), Some(&42));
+let region = EpochRegion::with_capacity(1); // fixed: it never grows
+let handle = region.insert(42_u64).expect("one free slot");
+assert_eq!(region.get_with(handle, |v| *v), Some(42));
+assert!(region.remove(handle));
+assert_eq!(region.get_cloned(handle), None);
 ```
+
+`insert` returns the value back in `Err` when no slot is free. `EpochRegion::default()`
+has no slots at all, so use `with_capacity`.
 
 ## Where unsafe lives
 

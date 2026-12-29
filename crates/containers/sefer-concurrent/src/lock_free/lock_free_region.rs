@@ -377,8 +377,8 @@ impl<T> LockFreeRegion<T> {
     /// # Panics
     ///
     /// Panics if the writer `Mutex` is poisoned (a writer panicked while
-    /// holding it), or on `u32` index overflow in the astronomically unlikely
-    /// case of more than `u32::MAX` pages. Readers are unaffected.
+    /// holding it), or when the slot index space (`u32`, 64 slots per page) is
+    /// used up. Readers are unaffected.
     pub fn insert(&self, value: T) -> LockFreeHandle<T> {
         let _guard = self.writers.lock().expect("writer mutex poisoned");
         let cur = self.state.load_full();
