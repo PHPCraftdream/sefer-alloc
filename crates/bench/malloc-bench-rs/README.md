@@ -25,7 +25,7 @@ discretion**, so this crate itself never links any C / C++ library.
 ```toml
 # Cargo.toml (benchmark binary or example)
 [dev-dependencies]
-malloc-bench-rs = "0.1"
+malloc-bench-rs = "0.2"
 ```
 
 ```rust

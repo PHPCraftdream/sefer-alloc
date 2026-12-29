@@ -100,7 +100,7 @@ small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-pl
 virgin-zero-skip = ["alloc-decommit", "sefer-segment/virgin-zero-skip"]
 
 [dependencies]
-aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2", optional = true, default-features = false }
+aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2.1", optional = true, default-features = false }
 numa-shim = { path = "../../platform/numa-shim", version = "0.2", features = ["vmem-integration"], optional = true }
 sefer-platform = { path = "../../platform/sefer-platform", version = "=0.1.0" }
 sefer-policy = { path = "../sefer-policy", version = "=0.1.0", default-features = false }
