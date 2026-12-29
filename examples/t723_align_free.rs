@@ -1,6 +1,6 @@
 //! T723: an allocate and free pair at alignment 16 against a larger one, equal
 //! size and equal size class. Only the route of the free differs.
-//! usage: t723_align_free ir <case> <align> <pairs>  (for callgrind)
+//! usage: t723_align_free ir <case|size> <align> <pairs>  (for callgrind)
 //!        t723_align_free time                       (one JSON line per sample)
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, SegmentLayout};
 use std::alloc::{GlobalAlloc, Layout};
@@ -64,9 +64,14 @@ fn main() {
         assert!(SegmentLayout::class_for(size, align).is_some());
     }
     if args[1] == "ir" {
-        let case = CASES.iter().find(|c| c.0 == args[2]).expect("case");
-        let l = Layout::from_size_align(case.1, args[3].parse().unwrap()).unwrap();
-        let mut r = ring(l, case.3);
+        // A number is a size of its own, with 64 live blocks.
+        let case = CASES.iter().find(|c| c.0 == args[2]);
+        let (size, live) = case.map_or_else(
+            || (args[2].parse().expect("case or size"), 64),
+            |c| (c.1, c.3),
+        );
+        let l = Layout::from_size_align(size, args[3].parse().unwrap()).unwrap();
+        let mut r = ring(l, live);
         pairs(&mut r, l, args[4].parse().unwrap());
         drop_ring(r, l);
         return;
