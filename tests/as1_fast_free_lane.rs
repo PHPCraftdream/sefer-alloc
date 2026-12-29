@@ -189,7 +189,23 @@ fn task723_mutant_overaligned_double_free_is_rejected() {
         return;
     }
 
-    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+    let exe = std::env::current_exe().expect("test executable");
+    // A cross build starts its child through the runner of the target, as
+    // `class_run_records_bad_free` does.
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    let mut command =
+        if let Ok(runner) = std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER") {
+            let mut words = runner.split_ascii_whitespace();
+            let program = words.next().expect("nonempty aarch64 target runner");
+            let mut command = std::process::Command::new(program);
+            command.args(words).arg(&exe);
+            command
+        } else {
+            std::process::Command::new(&exe)
+        };
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+    let mut command = std::process::Command::new(&exe);
+    let output = command
         .args([
             "--exact",
             "task723_mutant_overaligned_double_free_is_rejected",
