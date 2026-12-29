@@ -1,10 +1,9 @@
 # Feature promotion status — non-`production` Cargo features
 
-**Task:** R29-12 (task #443). **Docs/indexing only — no `src/` change, no
-`Cargo.toml` feature change, no `production` re-composition, no new
-measurement run.** This file is a SURVEY of a state that already exists
-elsewhere in the tree; it makes no decision and cites no newly-measured
-number.
+**Task:** R29-12 (task #443), updated for task #716. **Docs/indexing only — no
+`src/` change, no `production` re-composition, no new measurement run.** This
+file is a survey of existing Cargo feature status. `production-max` is an
+opt-in combinator, not a promotion into `production`.
 
 **Why this file exists.** The independent R28 read-only review
 (`docs/reviews/2026-07-29-oh-acceleration-code-project-review.md` §3.2)
@@ -35,10 +34,17 @@ land in the index whose scope matches their source.
 **`production` composition (`Cargo.toml`, 2026-12-24):**
 `["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin",
 "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive",
-"small-pool-adaptive", "compact-segment-prefix", "free-lane-own-bank"]`.
-Everything below is NOT in that list. The foundational `alloc-core`/`std`
-and the already-in-`production` features are excluded by construction
-(transitively shipped).
+"small-pool-adaptive", "compact-segment-prefix", "free-lane-own-bank"]`
+(10 direct members). `production-fast` has 9 direct members:
+`production + small-lane-batch + peak-retention + dense-large-huge + windows-64k-pages + class-run-records + large-region + windows-large-spans + windows-large-64k-pages`.
+`production-max` has 4 direct members:
+`production-fast + bounded-ingress-sweep + large-realloc-growth-room + aligned-medium-classes`.
+The components are opt-in; the combined `production-max` composition is
+not measured as a whole. See the exact composition pin in
+`tests/no_stale_doc_references.rs`. Everything outside the `production`
+list below is NOT in that list. The foundational `alloc-core`/`std` and the
+already-in-`production` features are excluded by construction (transitively
+shipped).
 
 **Verdict key.**
 - **GO-promoted** — already in `production` (not listed here).
@@ -75,7 +81,11 @@ and the already-in-`production` features are excluded by construction
 | `numa-aware-mock` | yes (`Cargo.toml:740`) | no | **deliberately-opt-in** — TEST-ONLY marker feature; the mock backend itself is now the build-time `--cfg numa_shim_mock` (task #1288) — the feature alone no longer activates any mock; tests using it additionally require the cfg. | `Cargo.toml:713–740`. |
 | `experimental` | yes (`Cargo.toml:117`) | no | **deliberately-opt-in** — research/RCU+epoch concurrent tier umbrella ("no semver guarantees, research-tier") | `Cargo.toml:109–117`. |
 | `pinning` | yes (`Cargo.toml:133`) | no | **deliberately-opt-in** — thread-per-core runner over `experimental` | `Cargo.toml:118–133`. |
-| `production-fast` | yes (`["production","small-lane-batch","peak-retention","dense-large-huge","windows-64k-pages","class-run-records","large-region","windows-large-spans","windows-large-64k-pages"]`) | n/a — combinator | **deliberately-opt-in** (owner decision 2026-12-22: speedups that cost memory are switched on by one feature and do not go into `production`) | `Cargo.toml` `production-fast`; `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md` (prototype builds). |
+| `production-fast` | yes (`["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records", "large-region", "windows-large-spans", "windows-large-64k-pages"]`, 9 direct members) | n/a — combinator | **deliberately-opt-in** (owner decision 2026-12-22: speedups that cost memory are switched on by one feature and do not go into `production`) | `Cargo.toml` `production-fast`; `tests/no_stale_doc_references.rs`. |
+| `production-max` | yes (`["production-fast", "bounded-ingress-sweep", "large-realloc-growth-room", "aligned-medium-classes"]`, 4 direct members) | n/a — combinator | **deliberately-opt-in**; exact requested composition, not a promotion into `production`; combined bundle unmeasured | `Cargo.toml` `production-max`; `tests/no_stale_doc_references.rs`; component evidence only: T712/T714/T715/T716. |
+| `bounded-ingress-sweep` | yes | `docs/perf/T714_RESULTS.md`; `docs/perf/T715_RESULTS.md` | **UNDECIDED** ordinary loads (T714) / **GO** longest-call bounded-ingress workload (T715), Linux and Windows; only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 313; `T714_RESULTS.md`; `T715_RESULTS.md`. |
+| `large-realloc-growth-room` | yes | `docs/perf/T716_RESULTS.md` | **UNDECIDED** (T716; Linux; doubling-chain benefit in `production-fast`) — only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 314; `T716_RESULTS.md`. |
+| `aligned-medium-classes` | yes | `docs/perf/T712_RESULTS.md` | **UNDECIDED** (T712; Windows aligned_64k result) — only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 311; `T712_RESULTS.md`. |
 | `small-lane-batch` | yes (`["free-lane-own-bank",…]`) | `docs/perf/P630_ALLOCATION_LEVERS_RESULTS.md` (prototype builds) | **NEVER-DECIDED** — no promotion gate has run. The code in the tree was measured as part of `production-fast` (P638), never alone. Its 128-slot magazine is an owner exception of 2026-12-24 (P662: Linux GO, Windows `grow64` upper bound 1.0160 against 1.015) | `Cargo.toml` `small-lane-batch`; `docs/perf/P662_RESULTS.md`; `tests/small_lane_batch.rs`; `docs/perf/P638_G1_PRODUCTION_FAST_CONFIRMATION_RESULTS.md`; `OPEN_ITEMS.md` item 169. |
 | `windows-64k-pages` | yes (`["alloc-core",…]`) | `docs/perf/P653_WINDOWS_PAIRS_RESULTS.md` | **GO for `production-fast`** (2026-12-23, preregistered pair series, six Windows hosts, pages from the 33rd small segment on; the version without the threshold was a NO-GO by memory); not in `production` | `Cargo.toml` `windows-64k-pages`; `tests/windows_64k_pages*.rs`; `OPEN_ITEMS.md` item 173. |
 | `windows-large-spans` | yes (`["alloc-core",…]`) | `docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md` | **In `production-fast` as an owner exception** (2026-12-24); not in `production`. By the preregistered rule it was a NO-GO (2026-12-23, six Windows hosts): `realloc_x2_cold` 1.0869 against 1.05; the G1 run was a GO and peak commit falls to that of mimalloc. Tests that pin 4 MiB spans are gated off under it on Windows | `Cargo.toml` `windows-large-spans`; `tests/windows_large_spans.rs`; `OPEN_ITEMS.md` item 175. |

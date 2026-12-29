@@ -274,6 +274,76 @@ mod heap {
         }
     }
 
+    /// Growth-room realloc keeps Large-to-Large moves behind Auto's gate.
+    #[cfg(all(
+        feature = "large-realloc-growth-room",
+        not(feature = "large-reserved-capacity"),
+        not(feature = "medium-classes")
+    ))]
+    #[test]
+    fn growth_room_large_realloc_respects_region_gate() {
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        const GROWN: usize = 5 * MIB;
+        const FINAL: usize = 9 * MIB;
+
+        // Two dense Large allocations open the gate; growing the second one
+        // is an actual Large-to-Large move into a region run.
+        let mut open_core = core();
+        let old = open(&mut open_core);
+        let source = old[1];
+        // SAFETY: source is a live DENSE allocation and realloc consumes it.
+        let region = unsafe { open_core.realloc(source, layout(DENSE), GROWN) };
+        assert!(!region.is_null(), "open-gate Large realloc must succeed");
+        assert!(open_core.dbg_large_region().gate.open);
+        assert_eq!(open_core.dbg_large_region().runs_carved, 1);
+        // SAFETY: `region` is live for `DENSE` bytes after the realloc.
+        assert!(unsafe { core::slice::from_raw_parts(region, DENSE) }
+            .iter()
+            .all(|&byte| byte == 1));
+        free(&mut open_core, region, GROWN);
+        free(&mut open_core, old[0], DENSE);
+
+        // Cold gate: identical Large sizes take the ordinary reservation. The
+        // seed stays sparse: with the copy it would be the second dense block.
+        // The growth-room capacity must still support a later in-place grow.
+        let mut closed_core = core();
+        let seed = alloc(&mut closed_core, DENSE);
+        // SAFETY: both ends of the live source payload.
+        unsafe {
+            seed.write_bytes(2, 4 * KIB);
+            seed.add(DENSE - 4 * KIB).write_bytes(3, 4 * KIB);
+        }
+        // SAFETY: live DENSE allocation, consumed by this Large-to-Large grow.
+        let ordinary = unsafe { closed_core.realloc(seed, layout(DENSE), GROWN) };
+        assert!(
+            !ordinary.is_null(),
+            "closed-gate Large realloc must succeed"
+        );
+        assert!(!closed_core.dbg_large_region().gate.open);
+        assert_eq!(closed_core.dbg_large_region().runs_carved, 0);
+        let span = closed_core.dbg_span_usable_of(ordinary);
+        let capacity = closed_core.dbg_reserved_capacity_of(ordinary);
+        assert!(
+            capacity > span,
+            "growth-room reservation must exceed committed span"
+        );
+        // SAFETY: `ordinary` is live for `DENSE` bytes after the realloc.
+        let copied = unsafe { core::slice::from_raw_parts(ordinary, DENSE) };
+        assert!(copied[..4 * KIB].iter().all(|&byte| byte == 2));
+        assert!(copied[DENSE - 4 * KIB..].iter().all(|&byte| byte == 3));
+        // SAFETY: in-place growth consumes the current GROWN allocation.
+        let extended = unsafe { closed_core.realloc(ordinary, layout(GROWN), FINAL) };
+        assert_eq!(
+            extended, ordinary,
+            "reserved growth room must serve the next grow"
+        );
+        assert!(closed_core.dbg_span_usable_of(extended) >= FINAL);
+        free(&mut closed_core, extended, FINAL);
+    }
+
     /// Rejects: a close that purges all idle memory inside one call, and one
     /// that leaves a part of it for ever.
     #[test]

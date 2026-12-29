@@ -5,8 +5,7 @@
 //! discovery answers `Taken::Keep` and bumps the counter — one Keep per
 //! discovery pass, not per notification slot.
 //!
-//! Deltas only — internal allocator traffic shares the heap, so no assertion
-//! pins an exact total (except the single-pass `== 1` below).
+//! Deltas only.
 #![cfg(all(
     feature = "production",
     feature = "bench-internals",
@@ -19,7 +18,6 @@ use std::alloc::{GlobalAlloc, Layout};
 
 use sefer_alloc::SeferAlloc;
 
-#[global_allocator]
 static GLOBAL: SeferAlloc = SeferAlloc::new(sefer_alloc::CachedPayloadDecommit::Keep);
 
 const LARGE: usize = 5 * 1024 * 1024;
@@ -36,7 +34,6 @@ fn keep_passes() -> u64 {
 fn foreign_large_free_notifies_and_the_owner_counts_keeps() {
     let large_layout = Layout::from_size_align(LARGE, 16).unwrap();
     let live_layout = Layout::from_size_align(LIVE, 16).unwrap();
-    // Preallocated so no Vec growth allocates during the observation window.
     let mut blocks: Vec<*mut u8> = Vec::with_capacity(BLOCKS);
     // 32 live 5 MiB Large blocks: one Keep per discovery call, not per slot.
     // SAFETY: nonzero layouts; ownership moves to the freer thread below.
