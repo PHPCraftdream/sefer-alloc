@@ -1,0 +1,26 @@
+{
+  "commit": "404e5c3fc296e5b20a2852818891b4ef16f54adb",
+  "dirty": false,
+  "features": "production",
+  "rounds": 200,
+  "calls": 2,
+  "regime": "steady",
+  "processes": 3,
+  "exe_sha256": "4f87a2c6344c1dc69d9ad7a0b77b0bd22b332fcdfb184778a786ae64ed93215f",
+  "rustc": [
+    "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "binary: rustc",
+    "commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+    "commit-date: 2026-12-22",
+    "host: x86_64-pc-windows-msvc",
+    "release: 1.101.0",
+    "LLVM version: 23.1.8"
+  ],
+  "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz x4",
+  "os": "Windows Server 2025 Datacenter 10.0.26100 x64",
+  "raw_sha256": [
+    "ba6315a6b57be88ef686efa71c81374ad4b63e6b68f4910f9587fe2c2546d929",
+    "32951ca25e8e7a391e029309855e5b295e921ade16333a71227acfc24dbf8de1",
+    "7ed2acc93b8c636295853d7a5380e709476aff73f66daa9c2fd2af4768735175"
+  ]
+}

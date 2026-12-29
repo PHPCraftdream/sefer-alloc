@@ -1,0 +1,26 @@
+{
+  "commit": "404e5c3fc296e5b20a2852818891b4ef16f54adb",
+  "dirty": false,
+  "features": "production",
+  "rounds": 200,
+  "calls": 2,
+  "regime": "steady",
+  "processes": 3,
+  "exe_sha256": "623730f7852436773c4b36a47266f3d026630a63b872e02a73721afd1041e285",
+  "rustc": [
+    "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "binary: rustc",
+    "commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+    "commit-date: 2026-12-22",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.101.0",
+    "LLVM version: 23.1.8"
+  ],
+  "cpu": "AMD EPYC 7763 64-Core Processor x4",
+  "os": "#25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 7.0.0-1024-azure x64",
+  "raw_sha256": [
+    "4317b2f76624ffe66553cc31ab53dfeed253fb05dbdf4b92fd9b1a6c854d5f9b",
+    "944e945c6fc78a9d7662fd7183d1b53e50bd94eb9f2d270633ea95586d4ab6c2",
+    "c8185c9de391c6ed74a41a110ac137a21e32aaa1bbc915baddd49bd017fa5a69"
+  ]
+}

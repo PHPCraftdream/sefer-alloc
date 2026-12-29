@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### README speed table of the current build, task #725 (2026-12-29)
+
+- [measurement] The README has a table of `production` against mimalloc on three Linux and three Windows CI hosts, small blocks, one thread. SeferAlloc is slower in 7 of 96 host cells, all at 16 or 64 bytes (down to 0.86 of mimalloc's speed: bulk allocation of 16 bytes on Linux). Older tables are marked as earlier builds. No code changes.
+
 ### Versions of the companion crates, task #725 (2026-12-29)
 
 - [build] `aligned-vmem` 0.2.1 (additions and fixes since 0.2.0), `proc-memstat` 0.1.1 (macOS `peak_rss`), `malloc-bench-rs` 0.2.0 (breaking: `A: Sync`), `sefer-region` 0.2.1 (documentation). `sefer-alloc`, `sefer-alloc-core`, `sefer-registry`, `sefer-segment` and `sefer-platform` require `aligned-vmem` 0.2.1: the published 0.2.0 lacks functions they call. No code changes.

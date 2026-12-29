@@ -1418,7 +1418,40 @@ Headings such as "current" mean current **at the cited run**, not this dirty
 snapshot. No throughput, latency or RSS improvement is inferred for the
 new ingress or maintenance worker without a fresh controlled gate.
 
-The main speed tables below were measured on 2026-11-04 (`npm run bench:table`, `production` of PR #201 without `misuse-checks`) and 2026-11-25 (paired tables, commit `8390fee6`), other tables on the dates in their captions; `production` has changed since then, so they do not describe the current build. They are refreshed before a release.
+### Current build (2026-12-29)
+
+`production` on hosted CI machines, nanoseconds for one allocation and one free, lower is better. A time is the
+median of three hosts; "speed-up" is the mimalloc time divided by the SeferAlloc time, lowest and highest of the
+three hosts, so a number below 1 means SeferAlloc is slower. The calls go straight to the allocators, one thread,
+small blocks only. The table comes from `npm run bench:table:paired` through `scripts/t725_table.py`; raw samples
+are in `docs/perf/t725/`. The measured commit adds only the CI job to `5106f0baf` (task #723).
+
+<!-- T725-TABLE:BEGIN -->
+| Work | Size | SeferAlloc, Linux | mimalloc, Linux | Speed-up, Linux | SeferAlloc, Windows | mimalloc, Windows | Speed-up, Windows |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Bulk: 1024 allocations, then 1024 frees | 16 B | 5.2 | 4.8 | 0.86–0.92 | 5.2 | 5.6 | 0.98–1.10 |
+| Bulk: 1024 allocations, then 1024 frees | 64 B | 4.8 | 6.8 | 1.05–1.49 | 4.8 | 6.6 | 1.23–1.57 |
+| Bulk: 1024 allocations, then 1024 frees | 256 B | 5.5 | 9.3 | 1.49–1.76 | 5.5 | 8.7 | 1.52–1.60 |
+| Bulk: 1024 allocations, then 1024 frees | 1024 B | 7.7 | 22.2 | 2.58–2.89 | 6.4 | 15.8 | 2.47–2.63 |
+| Replace one block at a time | 16 B | 4.8 | 6.1 | 1.25–1.40 | 4.2 | 5.8 | 1.00–1.44 |
+| Replace one block at a time | 64 B | 4.8 | 6.9 | 1.45–1.55 | 4.2 | 6.8 | 1.21–1.69 |
+| Replace one block at a time | 256 B | 4.8 | 11.3 | 2.03–2.73 | 4.2 | 8.4 | 1.90–2.18 |
+| Replace one block at a time | 1024 B | 4.8 | 20.0 | 3.98–4.16 | 4.2 | 16.1 | 3.20–4.15 |
+| Replace and write 16 bytes | 16 B | 5.0 | 6.0 | 1.18–1.29 | 4.3 | 5.6 | 0.96–1.31 |
+| Replace and write 16 bytes | 64 B | 5.5 | 6.2 | 1.12–1.44 | 4.4 | 5.9 | 0.98–1.40 |
+| Replace and write 16 bytes | 256 B | 5.1 | 9.9 | 1.90–2.28 | 4.4 | 8.1 | 1.67–1.90 |
+| Replace and write 16 bytes | 1024 B | 5.3 | 20.8 | 3.65–4.07 | 4.5 | 18.2 | 4.01–4.18 |
+| Replace and write, new working sets | 16 B | 5.2 | 6.0 | 1.16–1.35 | 4.5 | 5.7 | 1.02–1.28 |
+| Replace and write, new working sets | 64 B | 5.2 | 8.0 | 1.54–1.75 | 4.4 | 7.8 | 1.56–1.77 |
+| Replace and write, new working sets | 256 B | 5.5 | 10.5 | 1.70–2.09 | 4.5 | 9.2 | 1.58–2.06 |
+| Replace and write, new working sets | 1024 B | 5.6 | 67.6 | 9.43–13.59 | 4.7 | 56.8 | 11.26–13.98 |
+
+SeferAlloc is slower than mimalloc in 7 of 96 host cells: Linux, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.86, 0.91, 0.92; Windows, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.98, 0.99; Windows, "Replace and write 16 bytes", 16 B: 0.96; Windows, "Replace and write 16 bytes", 64 B: 0.98.
+
+Hosts: Linux on AMD EPYC 7763, AMD EPYC 9V74, Intel(R) Xeon(R) Platinum 8370C; Windows on AMD EPYC 9V45, AMD EPYC 9V74, Intel(R) Xeon(R) Platinum 8370C. Commit `404e5c3fc`.
+<!-- T725-TABLE:END -->
+
+The older tables below keep their own dates (2026-11-04 and earlier) and describe earlier builds.
 
 **J13 current state (2026-11-11).** The [registered range-Always/Off study](docs/perf/j13_limited_20261111/J13_LIMITED_ALWAYS_OFF.md)
 measured 960 children across ten cells on source `573cb7c2`; PR #229 published its raw evidence and generated report. The owner accepted

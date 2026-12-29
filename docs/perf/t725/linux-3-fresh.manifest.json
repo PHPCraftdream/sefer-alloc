@@ -1,0 +1,26 @@
+{
+  "commit": "404e5c3fc296e5b20a2852818891b4ef16f54adb",
+  "dirty": false,
+  "features": "production",
+  "rounds": 200,
+  "calls": 2,
+  "regime": "fresh:16",
+  "processes": 3,
+  "exe_sha256": "ef97eea54589c6ad9789a6d4daf931e1c4cf3f61e9a05e73e89712eecbcbcc68",
+  "rustc": [
+    "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "binary: rustc",
+    "commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+    "commit-date: 2026-12-22",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.101.0",
+    "LLVM version: 23.1.8"
+  ],
+  "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz x4",
+  "os": "#25-Ubuntu SMP PREEMPT Wed Dec  2 14:21:04 UTC 2026 7.0.0-1024-azure x64",
+  "raw_sha256": [
+    "dd3b3b3a6e248b260d1aaf4e1d1d61c9f18058f1f6970778757ce8e8045f152e",
+    "bef043b2cd71cc71a521cd4a16660b662ca197d1e9313a43ea6cb6cc277f5617",
+    "2d6f2d3107a36ce444a60f2d7ab254c2eafb5229b78999002a0d8b062a1ec425"
+  ]
+}

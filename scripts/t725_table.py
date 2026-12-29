@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""README speed table of T725 (`production` against mimalloc and the system allocator).
+
+Recomputes every cell from the raw samples in docs/perf/t725 (per process the minimum
+ns/pair over rounds, per host the median of the three processes), checks it against the
+CSV of the run, and writes the table between the T725 markers of README.md.
+A ratio is mimalloc time / SeferAlloc time; its range is the lowest and highest of three hosts.
+
+Usage: python -I scripts/t725_table.py [--check]
+"""
+import csv, gzip, hashlib, json, re, statistics, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / 'docs/perf/t725'
+SUMMARY = ROOT / 'docs/perf/T725_README_TABLE_summary.csv'
+ROWS = [('steady', 'direct', 'Bulk: 1024 allocations, then 1024 frees'),
+        ('steady', 'churn', 'Replace one block at a time'),
+        ('steady', 'churn_write', 'Replace and write 16 bytes'),
+        ('fresh', 'churn_write', 'Replace and write, new working sets')]
+SIZES = [16, 64, 256, 1024]
+ARMS = ['sefer', 'mimalloc', 'system']
+
+
+def load(name):
+    """Cells of one host and regime: {(group, size, arm): ns}, and the CPU name."""
+    man = json.loads((DATA / f'{name}.manifest.json').read_text('utf-8'))
+    assert man['features'] == 'production' and not man['dirty'] and man['processes'] == 3, name
+    mins = {}
+    for p in range(3):
+        raw = gzip.decompress((DATA / f'{name}.p{p + 1}.jsonl.gz').read_bytes())
+        assert hashlib.sha256(raw).hexdigest() == man['raw_sha256'][p], (name, p)
+        best = {}
+        count = {}
+        for line in raw.decode().splitlines():
+            s = json.loads(line)
+            k = (s['group'], s['size'], s['arm'])
+            best[k] = min(best.get(k, float('inf')), s['ns_per_pair'])
+            count[k] = count.get(k, 0) + 1
+        assert set(count.values()) == {man['rounds']}, (name, p, set(count.values()))
+        for k, v in best.items():
+            mins.setdefault(k, []).append(v)
+    assert len(mins) == 36 and all(len(v) == 3 for v in mins.values()), name
+    cells = {k: statistics.median(v) for k, v in mins.items()}
+    with open(DATA / f'{name}.csv', encoding='utf-8', newline='') as f:
+        for r in csv.DictReader(f):
+            k = (r['group'], int(r['size']), r['arm'])
+            assert abs(cells[k] - float(r['median_of_process_min_ns'])) < 0.001, (name, k)
+    return cells, re.sub(r'\s*(\d+-Core Processor|CPU @.*| x\d+$).*', '', man['cpu']), man['commit']
+
+
+def main():
+    hosts = {(o, i, r): load(f'{o}-{i}-{r}') for o in ('linux', 'windows') for i in (1, 2, 3) for r in ('steady', 'fresh')}
+    commits = {h[2] for h in hosts.values()}
+    assert len(commits) == 1, commits
+    out = ['| Work | Size | SeferAlloc, Linux | mimalloc, Linux | Speed-up, Linux | SeferAlloc, Windows | mimalloc, Windows | Speed-up, Windows |',
+           '|---|---:|---:|---:|---:|---:|---:|---:|']
+    summary = [['regime', 'group', 'size', 'os', 'sefer_ns_median', 'mimalloc_ns_median', 'system_ns_median',
+                'mimalloc_over_sefer_low', 'mimalloc_over_sefer_high', 'hosts', 'commit', 'features']]
+    slower = []
+    for reg, grp, title in ROWS:
+        for size in SIZES:
+            line = [title, f'{size} B']
+            for o in ('linux', 'windows'):
+                c = [hosts[o, i, reg][0] for i in (1, 2, 3)]
+                med = {a: statistics.median(x[grp, size, a] for x in c) for a in ARMS}
+                rat = sorted(x[grp, size, 'mimalloc'] / x[grp, size, 'sefer'] for x in c)
+                slower += [(o, reg, grp, size, r) for r in rat if r < 1]
+                line += [f"{med['sefer']:.1f}", f"{med['mimalloc']:.1f}", f'{rat[0]:.2f}–{rat[-1]:.2f}']
+                summary.append([reg, grp, size, o] + [f'{med[a]:.3f}' for a in ARMS] + [f'{rat[0]:.4f}', f'{rat[-1]:.4f}', 3, commits.copy().pop(), 'production'])
+            out.append('| ' + ' | '.join(line) + ' |')
+    total = len(ROWS) * len(SIZES) * 6
+    cpus = {o: ', '.join(sorted({hosts[o, i, 'steady'][1] for i in (1, 2, 3)})) for o in ('linux', 'windows')}
+    groups = {}
+    for o, reg, grp, size, r in slower:
+        title = next(t for g, h, t in ROWS if (g, h) == (reg, grp))
+        groups.setdefault(f'{o.capitalize()}, "{title}", {size} B', []).append(f'{r:.2f}')
+    out += ['', f'SeferAlloc is slower than mimalloc in {len(slower)} of {total} host cells: ' +
+            '; '.join(f"{k}: {', '.join(v)}" for k, v in groups.items()) + '.',
+            '', f"Hosts: Linux on {cpus['linux']}; Windows on {cpus['windows']}. Commit `{commits.pop()[:9]}`."]
+    readme = ROOT / 'README.md'
+    text = readme.read_bytes().decode('utf-8')
+    nl = '\r\n' if '\r\n' in text else '\n'
+    a, b = '<!-- T725-TABLE:BEGIN -->', '<!-- T725-TABLE:END -->'
+    assert text.count(a) == text.count(b) == 1
+    new = text[:text.index(a) + len(a)] + nl + nl.join(out) + nl + text[text.index(b):]
+    s = '\n'.join(','.join(map(str, r)) for r in summary) + '\n'
+    if '--check' in sys.argv:
+        assert new == text, 'README table differs from the raw data'
+        assert SUMMARY.read_text('utf-8') == s, 'summary CSV differs from the raw data'
+        print('t725_table: ok')
+    else:
+        readme.write_bytes(new.encode('utf-8'))
+        SUMMARY.write_bytes(s.encode('utf-8'))
+        print('\n'.join(out))
+
+
+main()
