@@ -42,7 +42,7 @@ jobs:
           mkdir out
           for f in production production-fast; do
             cargo build --locked --release --features "$f" --example t723_align_free
-            for c in 64_a64_live1:64 64_a64_live64:64 128_a128_live64:128 1024_a64_live64:64 4096_a4096_live1:4096 4096_a4096_live64:4096; do
+            for c in 64_a64_live1:64 64_a64_live64:64 256_a256_live64:256 1024_a64_live64:64 4096_a4096_live1:4096 4096_a4096_live64:4096; do
               for a in 16 ${c##*:}; do for n in 20000 40000; do
                 ir=$(valgrind --tool=callgrind --callgrind-out-file=/dev/null ./target/release/examples/t723_align_free ir "${c%%:*}" $a $n 2>&1 | awk '/Collected/{print $NF}')
                 echo "$f,${c%%:*},$a,$n,$ir" | tee -a out/ir.csv

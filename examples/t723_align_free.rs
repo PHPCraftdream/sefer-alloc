@@ -12,7 +12,7 @@ static A: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 const CASES: [(&str, usize, usize, usize); 6] = [
     ("64_a64_live1", 64, 64, 1),
     ("64_a64_live64", 64, 64, 64),
-    ("128_a128_live64", 128, 128, 64),
+    ("256_a256_live64", 256, 256, 64),
     ("1024_a64_live64", 1024, 64, 64),
     ("4096_a4096_live1", 4096, 4096, 1),
     ("4096_a4096_live64", 4096, 4096, 64),
