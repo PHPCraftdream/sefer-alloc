@@ -1136,12 +1136,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   1.74 on Intel ones, level with mimalloc everywhere; formal verdict
     >   UNDECIDED, no allocator change. The 1.24 of T670 came from the store
     >   pattern of the load on AMD. Peak RSS doubles with that option alone, not
-    >   with the whole bundle. `realloc` doubling chain: 1.19 times, spread over
-    >   four features at 2 to 7 % each; those shares were read on the old launch
-    >   order of the P651 slot, which leans against `head` on short scenarios.
-    > - **Next trigger:** the `realloc` doubling chain of `production-fast` on the
-    >   corrected slot.
-    > - **Evidence:** `docs/perf/T711_RESULTS.md`, `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`,
+    >   with the whole bundle. `realloc` doubling chain on the corrected slot
+    >   (T716): NO-GO, 1.12 of `production` on cold and 1.14 on warm memory, 1.17 on
+    >   EPYC 7763. T697 spread the gap over four features at 2 to 7 % each, on the
+    >   old launch order.
+    > - **Next trigger:** `large-realloc-growth-room` in the bundle (card 314),
+    >   which brings the chain to 0.02 and 0.16 of `production-fast`.
+    > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T711_RESULTS.md`, `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`,
     >   `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
 
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
@@ -1170,9 +1171,11 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   on 9V74 (T707, 0.075).
     >   No cost on `realloc_x1p25` on the corrected slot: 0.989 pooled, upper
     >   bound 1.005, too few valid hosts for a verdict (T713).
-    > - **Next trigger:** a measurement of the whole `production-fast` bundle
-    >   with the feature on Linux, if it is to join.
-    > - **Evidence:** `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
+    >   Inside `production-fast` (T716): warm 0.021 and cold 0.156 of the bundle
+    >   without it, G1 scenarios at most 1.004, less peak memory; GO on EPYC 9V74,
+    >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
+    > - **Next trigger:** the owner's decision whether it joins `production-fast`.
+    > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
