@@ -1140,8 +1140,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   (T716): NO-GO, 1.12 of `production` on cold and 1.14 on warm memory, 1.17 on
     >   EPYC 7763. T697 spread the gap over four features at 2 to 7 % each, on the
     >   old launch order.
-    > - **Next trigger:** `large-realloc-growth-room` in the bundle (card 314),
-    >   which brings the chain to 0.02 and 0.16 of `production-fast`.
+    > - **Next trigger:** the merge decision on `production-max` (card 314): it has
+    >   `large-realloc-growth-room`, and the chain takes 0.02 and 0.16 of
+    >   `production-fast` there (T717).
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T711_RESULTS.md`, `docs/perf/T670_LARGE_HANDOFF_RESULTS.md`,
     >   `docs/perf/T697_REALLOC_X2_RESULTS.md`, `docs/perf/T700_STAGGERED_STORE_RESULTS.md`.
 
@@ -1156,7 +1157,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   (T712): `aligned_64k` 0.48 of `production-fast`, no other scenario above
     >   1.007 pooled, formally UNDECIDED. The Linux NO-GO of T712 was the earlier
     >   form, which acted there too.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
+    >   #724 the owner decides whether it is merged into `production-fast`.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
@@ -1174,7 +1177,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   Inside `production-fast` (T716): warm 0.021 and cold 0.156 of the bundle
     >   without it, G1 scenarios at most 1.004, less peak memory; GO on EPYC 9V74,
     >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
+    >   #724 the owner decides whether it is merged into `production-fast`.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 315. **[L] The exchange measurements do not see work left for thread exit.** (Filed 2026-12-29, task #721.)
@@ -1213,7 +1218,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   The longest call there (T715) is GO: worst cell median 0.340 ms on Linux and
     >   0.538 ms on Windows against up to 79 and 106 ms without the option, the one-time copy
     >   of a segment's run records included.
-    > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
+    > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
+    >   #724 the owner decides whether it is merged into `production-fast`.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 
