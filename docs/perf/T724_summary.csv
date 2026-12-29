@@ -1,0 +1,7 @@
+mode,value,hosts,ratio,low,high,fast,room,result
+dense,chain_ns,5,0.8236,0.7736,0.8769,9079809.5,7638840.75,reported
+dense,dense_ns,5,1.0691,1.0232,1.1172,21671051.0,22580402.25,BROKEN
+stopped,chain_ns,6,0.9986,0.9966,1.0006,89096278.0,88878110.25,reported
+stopped,rss,6,1.0000,1.0000,1.0000,1100939264.0,1100942336.0,HOLDS
+stopped,maps,6,1.0014,0.9977,1.0052,58.0,58.0,HOLDS
+stopped,va,6,1.0206,1.0206,1.0206,1422667776.0,1452027904.0,reported

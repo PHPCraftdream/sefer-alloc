@@ -72,7 +72,7 @@ Changed opt-in feature: `aligned-medium-classes` acts on Windows only since `dbb
 | `large-realloc-growth-room` in `production-fast` (#714, card 314) | SHIPPED in `production-max` only | `T716_RESULTS.md` |
 | `aligned-medium-classes` (#713, card 311) | SHIPPED, Windows only; in `production-max` | `T712_RESULTS.md` (round 39) |
 | `production-max` (#716) | SHIPPED opt-in, owner decision of 2026-12-29: a separate bundle, `production-fast` stays as it is | `Cargo.toml`, `README.md` |
-| merge of `production-max` into `production-fast` (#717) | recommended by the rule of T717; proposed to the owner only after T721 (#721) and #724 | `T717_RESULTS.md` |
+| merge of `production-max` into `production-fast` (#717) | not proposed: T717 recommends it, T724 (after the range above) breaks its rule 1, T721 breaks in 2 and leaves open 3 of 28 cells | `T717_RESULTS.md`, `T721_RESULTS.md`, `T724_RESULTS.md` |
 | `globalalloc-model` ran twice per pull request (#710) | INFRASTRUCTURE, fixed in `1fb322472` and `0f4ee9826` | `.github/workflows/` |
 
 ## Corrections and void data

@@ -3,8 +3,6 @@ permissions:
   contents: read
 on:
   workflow_dispatch:
-  push:
-    branches: [t724-room]
 jobs:
   run:
     strategy:

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """T721 verdict (docs/perf/T721_PREREG.md).
 
-usage: t721_derive.py RAW_DIR [--csv FILE] | --selftest
-RAW_DIR holds <system>-<host>.jsonl: the harness line plus "arm" and "round".
+usage: t721_derive.py RAW_DIR [--csv FILE] [--check REPORT] | --selftest
+RAW_DIR holds <system>-<host>.jsonl[.gz]: the harness line plus "arm" and "round".
 """
 import csv
+import gzip
 import json
 import math
 import statistics
@@ -16,6 +17,8 @@ T95 = {4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365}
 MIN_HOSTS, CONTROL, TOTAL_UPPER = 4, (0.97, 1.03), 1.05
 PEAK_RATIO, PEAK_EXCESS = 1.10, 64 << 20
 ROUNDS = 12
+# Reclaimed records that are not among the counted blocks (T721_RESULTS.md, "The check").
+SURPLUS = 2
 
 
 def total(r):
@@ -36,7 +39,7 @@ def activation(diag, segments, calls, mode):
     bad = []
     for r in diag:
         got = r["got_window"] + r["got_exit"] + r["got_next"]
-        if r["got_before"] + got != r["freed"] + r["late"]:
+        if not 0 <= r["got_before"] + got - r["freed"] - r["late"] <= SURPLUS:
             bad.append("records left")
         if (mode, segments, calls) == ("early", 64, 1) and (r["got_exit"] > 0) != r["bounded"]:
             bad.append("exit records of bounded=%s: %d" % (r["bounded"], r["got_exit"]))
@@ -134,6 +137,8 @@ def selftest():
     assert word(data(end_rss=200 << 20)) == "BROKEN"
     assert word(data(end_rss=150 << 20)) == "HOLDS"
     assert word(data(got_exit=989)) == "NO DECISION"
+    assert word(data(got_next=2)) == "HOLDS"
+    assert word(data(got_next=3)) == "NO DECISION"
     assert word(data(got_window=1000, got_exit=0)) == "NO DECISION"
     late = data()
     for r in late:
@@ -147,13 +152,17 @@ def main(argv):
     if argv == ["--selftest"]:
         return selftest()
     rows = []
-    for f in sorted(Path(argv[0]).glob("*.jsonl")):
-        system, host = f.stem.rsplit("-", 1)
-        for line in f.read_text(encoding="utf-8").splitlines():
+    for f in sorted(Path(argv[0]).glob("*.jsonl*")):
+        system, host = f.name.split(".")[0].rsplit("-", 1)
+        raw = f.read_bytes()
+        for line in (gzip.decompress(raw) if f.suffix == ".gz" else raw).decode("utf-8").splitlines():
             rows.append(dict(json.loads(line), system=system, host=int(host)))
     cells = judge(rows)
     print(table(cells))
     print("\noutcome: " + outcome(cells))
+    if "--check" in argv:
+        text = Path(argv[argv.index("--check") + 1]).read_text(encoding="utf-8")
+        assert table(cells) in text and outcome(cells) in text, "the report differs from the data"
     if "--csv" in argv:
         with open(argv[argv.index("--csv") + 1], "w", newline="", encoding="utf-8") as h:
             w = csv.DictWriter(h, cells[0].keys(), lineterminator="\n")

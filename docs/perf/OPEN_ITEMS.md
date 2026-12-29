@@ -1158,8 +1158,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   1.007 pooled, formally UNDECIDED. The Linux NO-GO of T712 was the earlier
     >   form, which acted there too.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
-    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
-    >   #724 the owner decides whether it is merged into `production-fast`.
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
+    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
@@ -1178,19 +1179,25 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   without it, G1 scenarios at most 1.004, less peak memory; GO on EPYC 9V74,
     >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
-    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
-    >   #724 the owner decides whether it is merged into `production-fast`.
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
+    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 315. **[L] The exchange measurements do not see work left for thread exit.** (Filed 2026-12-29, task #721.)
 
     > **Current state**
     > - **Status:** OPEN — a gap of the measurement, no known regression.
-    > - **Current-number-or-verdict:** none. The P651 exchange slot compares `timed_ns`,
-    >   which ends at a barrier before `join`; `full_ns` is printed by the judge and dropped
-    >   by the slot. `bounded-ingress-sweep` postpones work, so its price can lie outside.
-    > - **Next trigger:** T721, before `production-max` may enter `production-fast`.
-    > - **Evidence:** `docs/perf/p651/p651_tools.py` (`KEEP_MT`), `examples/p321_mt_judge/report.rs`.
+    > - **Current-number-or-verdict:** the P651 exchange slot compares `timed_ns`, which
+    >   ends at a barrier before `join`; `full_ns` is printed by the judge and dropped by the
+    >   slot. For `bounded-ingress-sweep`, the one option that postpones work, T721 measured
+    >   the rest: calls and exit together 0.928 to 1.008; two `idle` cells on Linux break the
+    >   rule by their interval (upper 1.081 and 1.061, limit 1.05), three Windows cells are
+    >   open. The exit alone grows from 2.1 to 19.4 ms on Linux after 256 MiB of remote frees.
+    > - **Next trigger:** another option that postpones work, or a wish to merge
+    >   `bounded-ingress-sweep` into `production-fast`.
+    > - **Evidence:** `docs/perf/T721_RESULTS.md`, `docs/perf/p651/p651_tools.py` (`KEEP_MT`),
+    >   `examples/p321_mt_judge/report.rs`.
 
 316. **[L] A free of a block aligned above 16 never takes the short path.** (Filed 2026-12-29, task #723.)
 
@@ -1219,8 +1226,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   0.538 ms on Windows against up to 79 and 106 ms without the option, the one-time copy
     >   of a segment's run records included.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
-    >   three gains intact (`docs/perf/T717_RESULTS.md`). After T721 (card 315) and task
-    >   #724 the owner decides whether it is merged into `production-fast`.
+    >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
+    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
+    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 

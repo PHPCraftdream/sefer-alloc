@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""T724 numbers (docs/perf/T724_PREREG.md). usage: t724_derive.py RAW_DIR | --selftest
-RAW_DIR holds linux-<host>.jsonl: the probe line plus "arm" and "round"."""
+"""T724 numbers (docs/perf/T724_PREREG.md). usage: t724_derive.py RAW_DIR [--csv FILE] [--check REPORT]
+| --selftest. RAW_DIR holds linux-<host>.jsonl[.gz]: the probe line plus "arm" and "round"."""
+import csv
+import gzip
 import json
 import math
 import statistics
@@ -53,9 +55,26 @@ def selftest():
     print("t724_derive selftest: ok")
 
 
+def lines(f):
+    raw = f.read_bytes()
+    return (gzip.decompress(raw) if f.suffix == ".gz" else raw).decode("utf-8").splitlines()
+
+
+def main(argv):
+    if argv == ["--selftest"]:
+        return selftest()
+    cells = judge({f.name.split(".")[0]: [json.loads(x) for x in lines(f)] for f in sorted(Path(argv[0]).glob("*.jsonl*"))})
+    print(table(cells))
+    if "--csv" in argv:
+        with open(argv[argv.index("--csv") + 1], "w", newline="", encoding="utf-8") as h:
+            w = csv.writer(h, lineterminator="\n")
+            w.writerow("mode value hosts ratio low high fast room result".split())
+            w.writerows([m, v, n, *("%.4f" % x for x in ci or ()), *([""] * (0 if ci else 3)), f, r, word]
+                        for m, v, n, ci, f, r, word in cells)
+    if "--check" in argv:
+        text = Path(argv[argv.index("--check") + 1]).read_text(encoding="utf-8")
+        assert table(cells) in text, "the report differs from the data"
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--selftest":
-        selftest()
-    else:
-        print(table(judge({f.stem: [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
-                           for f in sorted(Path(sys.argv[1]).glob("*.jsonl"))})))
+    main(sys.argv[1:])
