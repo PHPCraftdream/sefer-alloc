@@ -253,6 +253,22 @@ export const OPTIN_ROWS = [
     features: 'production-max internals bench-internals batch-api alloc-stats',
     note: 'Task #716: full suite under the opt-in production-max composition.',
   },
+  {
+    id: 'test-production-max-shipped',
+    kind: 'test',
+    features: 'production-max',
+    target: { flag: '--test', name: 'global_alloc' },
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    note: 'Task #722: the bundle as users build it, optimized and without test features.',
+  },
+  {
+    id: 'check-bundles-without-test-features',
+    kind: 'check',
+    features: 'production-max',
+    extraArgs: ['--lib', '--tests'],
+    env: { RUSTFLAGS: '-D warnings' },
+    note: 'Task #722: the library and the tests under the bundle alone.',
+  },
   // A `check` row for the same reason as the memo-lane one above.
   {
     id: 'check-small-lane-batch-warnings',

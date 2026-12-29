@@ -13,8 +13,6 @@ panic hook runs before unwinding reaches this boundary. Rust's non-unwind ABI
 behavior aborts if a panic reaches the boundary. The hook may execute code and
 allocate, and a panic in the hook itself can also abort. OOM may abort in the
 underlying allocator, so `AllocError` is not a guarantee of recoverable OOM.
-Deterministic allocation failure and failure-preserves-old-block behavior are
-not tested because no public deterministic failure control exists.
 
 ## Contract coverage
 
@@ -43,6 +41,10 @@ The integration tests in `tests/contract.rs` cover:
   freeing on the child main thread, drains cross-thread ingress, and checks the
   existing `large_xthread_reclaimed` counter increased. Without foreign-free
   reclamation this counter assertion fails.
+- `a_refusal_is_an_error_and_keeps_the_old_block` (`tests/refusal.rs`, `refusal-test`
+  only): while the allocator's test hook refuses every reservation, `allocate`,
+  `allocate_zeroed`, `grow`, `grow_zeroed` and an aligned `shrink` return `AllocError`,
+  the old block keeps its contents, and the same request succeeds afterwards.
 - `panic_boundary_child` (`panic-test` only): hidden subprocess target. The
   parent launches this exact test with `SEFER_ALLOC_API_PANIC_CHILD`; the marker
   confirms execution reached the deliberate callback panic. It is inert during

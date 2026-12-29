@@ -587,9 +587,8 @@ production-fast = ["production", "small-lane-batch", "peak-retention", "dense-la
 # `production-max` (task #716): `production-fast` plus shorter longest calls after
 # frees by other threads (Linux, Windows), room for doubling `realloc` chains
 # (Linux) and medium classes for over-aligned blocks (Windows). Each was measured
-# alone inside `production-fast` (docs/perf/T712, T714, T715, T716_RESULTS.md);
-# the three together are not. `numa-aware` turns off the first two,
-# `medium-classes` replaces the third.
+# alone (docs/perf/T712, T714, T715, T716_RESULTS.md) and together (T717).
+# `numa-aware` turns off the first two, `medium-classes` replaces the third.
 production-max = ["production-fast", "bounded-ingress-sweep", "large-realloc-growth-room", "aligned-medium-classes"]
 
 # Per-heap density gate (task #592): when fresh Large blocks turn out to be
