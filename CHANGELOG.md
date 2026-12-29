@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Versions of the companion crates, task #725 (2026-12-29)
+
+- [build] `aligned-vmem` 0.2.1 (additions and fixes since 0.2.0), `proc-memstat` 0.1.1 (macOS `peak_rss`), `malloc-bench-rs` 0.2.0 (breaking: `A: Sync`), `sefer-region` 0.2.1 (documentation). `sefer-alloc`, `sefer-alloc-core`, `sefer-registry`, `sefer-segment` and `sefer-platform` require `aligned-vmem` 0.2.1: the published 0.2.0 lacks functions they call. No code changes.
+
 ### Short free path for blocks aligned above 16, task #723 (2026-12-29)
 
 - [change] `perf(runtime)`: a thread that frees its own small block aligned above 16 takes the short path of `free-lane-own-bank` (in `production`; not with `hardened`) instead of the full chain. An allocate and free pair of 64 bytes at alignment 64 takes 114 instructions instead of 132 in `production` and 123 instead of 148 in `production-fast`; other over-aligned small sizes gain 15 to 36. Alignments up to 16 keep their 87 and 96. A Large pair takes 7 to 25 instructions more, at most 1.4 % (`docs/perf/T723_RESULTS.md`).

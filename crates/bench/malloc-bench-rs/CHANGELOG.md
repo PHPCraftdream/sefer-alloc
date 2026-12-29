@@ -2,7 +2,7 @@
 
 All notable changes to `malloc-bench-rs` are documented here.
 
-## Unreleased
+## 0.2.0 (unreleased)
 
 Breaking: `A` must be `Sync`, and the factory is called once per run instead
 of once per thread. Details in the root `CHANGELOG.md` of the repository.

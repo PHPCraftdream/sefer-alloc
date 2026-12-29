@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "aligned-vmem"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bench-scale-tool",
 ]
@@ -659,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "malloc-bench-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mimalloc",
 ]
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "proc-memstat"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "proc-probe"
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "sefer-region"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bench-scale-tool",
  "captrack",

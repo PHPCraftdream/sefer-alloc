@@ -48,7 +48,7 @@ alloc-global = []
 fastbin = []
 
 [dependencies]
-aligned-vmem = { path = "../aligned-vmem", version = "0.2", default-features = false, features = ["lazy-commit"] }
+aligned-vmem = { path = "../aligned-vmem", version = "0.2.1", default-features = false, features = ["lazy-commit"] }
 
 [lints.rust]
 # The moved code carries no hand-rolled build-time cfg (no loom/kani/mock

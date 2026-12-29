@@ -2,7 +2,7 @@
 
 All notable changes to `sefer-platform` are documented here.
 
-## [Unreleased]
+## 0.1.0 (unreleased)
 
 - `Segment::try_disable_transparent_huge_pages_range(offset, length)` — forwarder of the new aligned-vmem range-limited `MADV_NOHUGEPAGE` form (task #701; feature `large-realloc-growth-room`, off by default, forwarded to `aligned-vmem`'s same-named leaf): lets an enlarged reservation pin the no-THP policy on its ordinary usable-span prefix without widening it over the growth tail. Joins the retained whole-span `Segment::try_disable_transparent_huge_pages` forwarder, whose range is the whole usable span (`[0, len())`); the same vmem backend contract and typed errors apply.
 

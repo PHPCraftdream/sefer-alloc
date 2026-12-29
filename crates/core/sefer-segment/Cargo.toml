@@ -60,7 +60,7 @@ small-segment-lazy-commit = ["alloc-core", "aligned-vmem/lazy-commit", "sefer-pl
 virgin-zero-skip = ["alloc-decommit"]
 
 [dependencies]
-aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2", default-features = false, features = ["lazy-commit"] }
+aligned-vmem = { path = "../../platform/aligned-vmem", version = "0.2.1", default-features = false, features = ["lazy-commit"] }
 sefer-platform = { path = "../../platform/sefer-platform", version = "=0.1.0" }
 size-classes = { path = "../../primitives/size-classes", version = "0.1" }
 sefer-ghost = { path = "../../primitives/sefer-ghost", version = "=0.1.0" }
