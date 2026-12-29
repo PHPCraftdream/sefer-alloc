@@ -194,6 +194,13 @@ export const OPTIN_ROWS = [
     env: { RUSTFLAGS: '-D warnings' },
     note: 'The library alone has no unused code with `alloc-stats` and `virgin-zero-skip`.',
   },
+  {
+    id: 'check-aligned-medium-classes-layout',
+    kind: 'check',
+    features: 'production-fast aligned-medium-classes internals bench-internals',
+    extraArgs: ['--test', 'large_region_layout_pin'],
+    note: 'Task #713: off Windows the feature leaves the pinned heap layout alone.',
+  },
   // `small-lane-batch` (grouped free-list links, magazine of up to 128 slots, issue
   // prefetch on top of `free-lane-own-bank`). `--all-features` turns
   // `hardened` on, which compiles the bundle out, so only these rows run it.

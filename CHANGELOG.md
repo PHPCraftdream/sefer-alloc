@@ -28,6 +28,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [measurement] The P651 slot launched the compared build after mimalloc more often than the base, which made it look slower on short Linux scenarios. The arms now trade places over the rounds; a series of one build against itself reads 0.994 (`docs/perf/T713_RESULTS.md`). On the corrected slot `production-fast` takes 1.014 of `production` on `realloc_x1p25`, not 1.09. No code of the allocator changed.
 
+### Windows-only aligned medium classes, task #713 (2026-12-28)
+
+- [change] `perf(opt-in)`: `aligned-medium-classes` acts on Windows only. On other systems a build with it now equals a build without it: on Linux it made its own target load slower and took more memory (`docs/perf/T712_RESULTS.md`). `medium-classes` still wins when both are on. No bundle changes.
+
 ### `aligned-medium-classes` stays out of `production-fast`, task #709 (2026-12-28)
 
 - [measurement] In the whole bundle the option is slower on Linux (`aligned_64k` 1.08 on EPYC 7763, with a peak of 17.7 MiB against 4.0) and takes 0.48 of the time on Windows, where the formal verdict is UNDECIDED (`docs/perf/T712_RESULTS.md`).

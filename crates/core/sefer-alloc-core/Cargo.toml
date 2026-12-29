@@ -90,7 +90,7 @@ large-cache-extended = ["alloc-decommit", "sefer-policy/large-cache-extended", "
 large-reserved-capacity = ["exact-span-large", "dep:aligned-vmem", "aligned-vmem/lazy-commit", "sefer-policy/large-reserved-capacity", "sefer-platform/large-reserved-capacity", "sefer-segment/large-reserved-capacity"]
 lazy-commit-fault-injection = ["primordial-lazy-commit", "small-segment-lazy-commit", "aligned-vmem/fault-injection"]
 medium-classes = ["alloc-core", "sefer-policy/medium-classes", "sefer-segment/medium-classes"]
-# Leaf of the root `aligned-medium-classes` feature; no promotion policy.
+# Leaf of the root `aligned-medium-classes` feature; Windows-only, no promotion.
 aligned-medium-classes = ["alloc-core", "sefer-segment/aligned-medium-classes"]
 misuse-checks = ["sefer-segment/misuse-checks"]
 numa-aware = ["alloc-core", "dep:numa-shim", "sefer-policy/numa-aware", "sefer-platform/numa-aware", "sefer-segment/numa-aware"]

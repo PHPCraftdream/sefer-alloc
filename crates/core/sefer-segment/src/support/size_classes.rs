@@ -34,8 +34,9 @@
 //!   the SAME sorted table via the crate's `extras`, taking `SMALL_CLASS_COUNT`
 //!   from 49 to 55 and `SMALL_MAX` to 1 MiB. See `EXTRAS`.
 //!   `aligned-medium-classes` (without `medium-classes`) builds the same table
-//!   but lets only requests with `align > MIN_BLOCK` reach the medium classes;
-//!   see [`SMALL_ALIGN_SMALL_MAX`].
+//!   only on Windows, but lets only requests with `align > MIN_BLOCK` reach
+//!   the medium classes; elsewhere it is equivalent to the base table.
+//!   `medium-classes` takes precedence; see [`SMALL_ALIGN_SMALL_MAX`].
 //! - **Large:** allocations larger than `SMALL_MAX` get a dedicated
 //!   whole-segment span. Alignment alone does not force Large: `align >
 //!   MIN_BLOCK` is still served by a small class whenever one exists whose
@@ -105,13 +106,17 @@ const GEO_COUNT: usize = 40;
 
 /// The exact 256 B class (task #145) plus the 8 page-aligned classes (task B1,
 /// 512 … 16384) — the sorted, geometric-disjoint `extras` merged into the
-/// table. `#[cfg(feature = "medium-classes")]` additionally appends the six
-/// exact medium classes (256 KiB … 1 MiB, R6-OPT-P0-3a) — all `>` the top of
-/// the 49-entry table, so the combined slice stays strictly increasing and
-/// disjoint from the geometric run.
-#[cfg(not(any(feature = "medium-classes", feature = "aligned-medium-classes")))]
+/// table. `medium-classes` adds the six exact medium sizes on every target;
+/// `aligned-medium-classes` adds them only on Windows.
+#[cfg(not(any(
+    feature = "medium-classes",
+    all(feature = "aligned-medium-classes", target_os = "windows")
+)))]
 const EXTRAS: &[usize] = &[256, 512, 1024, 2048, 4096, 6144, 8192, 12288, 16384];
-#[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))]
+#[cfg(any(
+    feature = "medium-classes",
+    all(feature = "aligned-medium-classes", target_os = "windows")
+))]
 const EXTRAS: &[usize] = &[
     256,
     512,
@@ -224,10 +229,11 @@ pub const SMALL_MAX: usize = SIZE_CLASS_TABLE[TABLE_LEN - 1];
 pub const S2C_LEN: usize = size2class_len(SMALL_MAX, MIN_BLOCK);
 
 /// The largest size a request with `align <= MIN_BLOCK` may be served small.
-/// Below [`SMALL_MAX`] only under `aligned-medium-classes` without
+/// Below [`SMALL_MAX`] only under Windows `aligned-medium-classes` without
 /// `medium-classes`: there the medium classes are for `align > MIN_BLOCK`.
 pub const SMALL_ALIGN_SMALL_MAX: usize = if cfg!(all(
     feature = "aligned-medium-classes",
+    target_os = "windows",
     not(feature = "medium-classes")
 )) {
     SIZE_CLASS_TABLE[BASE_TABLE_LEN - 1]
@@ -242,7 +248,10 @@ pub const SMALL_ALIGN_S2C_LEN: usize = size2class_len(SMALL_ALIGN_SMALL_MAX, MIN
 
 // The base prefix of the table ends below the first medium class.
 const _: () = assert!(SIZE_CLASS_TABLE[BASE_TABLE_LEN - 1] < 256 * 1024);
-#[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))]
+#[cfg(any(
+    feature = "medium-classes",
+    all(feature = "aligned-medium-classes", target_os = "windows")
+))]
 const _: () = assert!(SIZE_CLASS_TABLE[BASE_TABLE_LEN] == 256 * 1024);
 
 /// Sefer's concrete size-class scheme — one const instantiation of the crate's
@@ -395,8 +404,9 @@ impl SizeClasses {
     /// - huge `size`: both paths take `seed_idx >= S2C_LEN - 1 -> None`
     ///   (the crate's own index-space guard; the fast path uses the same
     ///   const, narrowed to [`SMALL_ALIGN_S2C_LEN`]). Under
-    ///   `aligned-medium-classes` alone the narrower bound is the point: the
-    ///   answer equals that of a build without medium classes.
+    ///   `aligned-medium-classes` alone on Windows the narrower bound is the point: the
+    ///   answer equals that of a build without medium classes. On other targets
+    ///   the aligned feature leaves this bound and table unchanged.
     /// - the slow divisibility walk is unreachable: every class block size
     ///   is a multiple of `MIN_BLOCK >= align`, so with
     ///   `align <= (1 << MIN_BLOCK_SHIFT)` the original always returned

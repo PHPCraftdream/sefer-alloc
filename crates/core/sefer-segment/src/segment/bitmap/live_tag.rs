@@ -43,12 +43,36 @@ live_tags! {
     T27 = 27, T28 = 28, T29 = 29, T30 = 30, T31 = 31, T32 = 32, T33 = 33, T34 = 34,
     T35 = 35, T36 = 36, T37 = 37, T38 = 38, T39 = 39, T40 = 40, T41 = 41, T42 = 42,
     T43 = 43, T44 = 44, T45 = 45, T46 = 46, T47 = 47, T48 = 48, T49 = 49,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T50 = 50,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T51 = 51,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T52 = 52,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T53 = 53,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T54 = 54,
-    #[cfg(any(feature = "medium-classes", feature = "aligned-medium-classes"))] T55 = 55,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T50 = 50,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T51 = 51,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T52 = 52,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T53 = 53,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T54 = 54,
+    #[cfg(any(
+        feature = "medium-classes",
+        all(feature = "aligned-medium-classes", target_os = "windows")
+    ))]
+    T55 = 55,
 }
 
 // The variants are exactly `1..=SMALL_CLASS_COUNT`: no class is missing

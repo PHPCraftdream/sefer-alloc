@@ -1148,15 +1148,15 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
 311. **[L] Fresh aligned Large blocks on Windows are about twice mimalloc.** (Filed 2026-12-27, task #698.)
 
     > **Current state**
-    > - **Status:** OPEN — closed by an opt-in only.
+    > - **Status:** OPEN — closed by an opt-in only. The opt-in acts on Windows
+    >   only since task #713; elsewhere it changes nothing.
     > - **Current-number-or-verdict:** `aligned_64k`, against mimalloc: `production-fast`
     >   2.06; with `aligned-medium-classes` 1.01 pooled, `realloc` unchanged; GO on
-    >   EPYC 7763 (T698D) and on 9V45 (T707, 0.99). Not in `production-fast`: in
-    >   the whole bundle (T712) Linux is NO-GO, `aligned_64k` 1.08 on EPYC 7763
-    >   with four times the peak memory; Windows is UNDECIDED, no scenario above
-    >   1.007 pooled.
-    > - **Next trigger:** a form of the feature that acts on Windows only, if the
-    >   owner wants it in the bundle.
+    >   EPYC 7763 (T698D) and on 9V45 (T707, 0.99). In the whole bundle on Windows
+    >   (T712): `aligned_64k` 0.48 of `production-fast`, no other scenario above
+    >   1.007 pooled, formally UNDECIDED. The Linux NO-GO of T712 was the earlier
+    >   form, which acted there too.
+    > - **Next trigger:** the owner's decision whether it joins `production-fast`.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
