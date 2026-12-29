@@ -10,6 +10,8 @@
 
 #[cfg(not(feature = "free-lane-own-bank"))]
 use crate::alloc_core::segment_header::{Layout as SegLayout, SegmentHeader, SegmentKind};
+#[cfg(all(feature = "free-lane-own-bank", not(feature = "hardened")))]
+use crate::alloc_core::size_classes::{SizeClasses, SIZE2CLASS, SIZE_CLASS_TABLE};
 use crate::alloc_core::size_classes::{MIN_BLOCK, MIN_BLOCK_SHIFT, SMALL_ALIGN_S2C_LEN};
 use crate::registry::heap_core::state::tcache::FREE_PARK_CAP;
 use crate::registry::heap_core::HeapCore;
@@ -32,17 +34,27 @@ impl HeapCore {
     /// under `free-lane-own-bank`), or hand the free to the unchanged chain.
     /// Every exit is a tail call.
     #[inline(always)]
-    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
     pub(super) fn dealloc_fast(&mut self, ptr: *mut u8, layout: Layout) {
         let (size, align) = (layout.size(), layout.align());
         // `size - 1` wraps for size 0, which the chain classifies as before.
         let seed = size.wrapping_sub(1) >> MIN_BLOCK_SHIFT;
         // Past the small-align bound `class_for` rejects the size.
         if align > MIN_BLOCK || seed >= SMALL_ALIGN_S2C_LEN - 1 {
+            #[cfg(all(feature = "free-lane-own-bank", not(feature = "hardened")))]
+            return lane_overaligned(ptr, layout, self);
+            #[cfg(not(all(feature = "free-lane-own-bank", not(feature = "hardened"))))]
             return lane_miss(ptr, layout, self);
         }
         // The tag's range bounds `c < SMALL_CLASS_COUNT`.
         let tag = LiveTag::of_seed(seed);
+        self.dealloc_fast_accept(tag, ptr, layout);
+    }
+
+    /// The lane for a block of the class of `tag`.
+    #[inline(always)]
+    #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.
+    fn dealloc_fast_accept(&mut self, tag: LiveTag, ptr: *mut u8, layout: Layout) {
+        let (size, align) = (layout.size(), layout.align());
         let c = tag.class();
         #[cfg(not(feature = "free-lane-own-bank"))]
         let root = {
@@ -223,6 +235,54 @@ fn lane_second_accept(
     // prove an aligned start of this class. The push commits LIVE -> MAG.
     unsafe { bytes.write_granule(g, tag.mag_byte()) };
     heap.tcache.push_at(c, cnt, block);
+}
+
+/// A block aligned above `MIN_BLOCK`: its class as `class_for` finds it, then the
+/// lane. Out of line, so the ordinary path keeps its code (task #723,
+/// `docs/perf/T723_RESULTS.md`).
+#[cfg(all(feature = "free-lane-own-bank", not(feature = "hardened")))]
+#[cold]
+#[inline(never)]
+fn lane_overaligned(ptr: *mut u8, layout: Layout, heap: &mut HeapCore) {
+    let (size, align) = (layout.size(), layout.align());
+    if size == 0 || align <= MIN_BLOCK || ptr.addr() & (MIN_BLOCK - 1) != 0 {
+        return lane_miss(ptr, layout, heap);
+    }
+
+    const MAX_ALIGNED_BLOCK: [usize; usize::BITS as usize] = {
+        let mut max = [0; usize::BITS as usize];
+        let mut i = 0;
+        while i < SIZE_CLASS_TABLE.len() {
+            let block = SIZE_CLASS_TABLE[i];
+            let mut exponent = 0;
+            while exponent <= block.trailing_zeros() as usize {
+                max[exponent] = block;
+                exponent += 1;
+            }
+            i += 1;
+        }
+        max
+    };
+    let mut seed = ((size - 1) | (align - 1)) >> MIN_BLOCK_SHIFT;
+    if seed >= SIZE2CLASS.len() - 1 {
+        return lane_miss(ptr, layout, heap);
+    }
+    let mut searching = false;
+    loop {
+        let tag = LiveTag::of_seed(seed);
+        let block_size = SizeClasses::block_size(tag.class());
+        if block_size & (align - 1) == 0 {
+            return heap.dealloc_fast_accept(tag, ptr, layout);
+        }
+        // Once: no small class at this alignment serves a larger request. Below
+        // the maximum a divisible class remains, so the search ends.
+        if !searching && size > MAX_ALIGNED_BLOCK[align.trailing_zeros() as usize] {
+            return lane_miss(ptr, layout, heap);
+        }
+        searching = true;
+        // One below the next multiple of `align` above this class.
+        seed = (block_size | (align - 1)) >> MIN_BLOCK_SHIFT;
+    }
 }
 
 /// The unchanged chain, out of line so the lane keeps no frame. The heap

@@ -1200,15 +1200,16 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/T721_RESULTS.md`, `docs/perf/p651/p651_tools.py` (`KEEP_MT`),
     >   `examples/p321_mt_judge/report.rs`.
 
-316. **[L] A free of a block aligned above 16 never takes the short path.** (Filed 2026-12-29, task #723.)
+316. **[L] A block aligned above 16 still costs more than one aligned to 16.** (Filed 2026-12-29, task #723.)
 
     > **Current state**
-    > - **Status:** OPEN — hypothesis, not measured.
-    > - **Current-number-or-verdict:** none. `dealloc_fast` hands every `align > MIN_BLOCK`
-    >   to the full chain, although such blocks are issued from the magazine.
-    > - **Next trigger:** the instruction count of an allocate and free pair at alignment
-    >   32, 64 and 4096 against 16 (task #723); closes without code if the share is small.
-    > - **Evidence:** `crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs`.
+    > - **Status:** OPEN — the free side takes the short path since task #723.
+    > - **Current-number-or-verdict:** instructions per allocate and free pair of 64 bytes at
+    >   alignment 64: 114 in `production` (132 before, 87 at alignment 16), 123 in
+    >   `production-fast` (148 before, 96). A short class lookup on the allocation side was
+    >   tried: 3 instructions less there, one more on every ordinary allocation, dropped.
+    > - **Next trigger:** a load where over-aligned small blocks dominate.
+    > - **Evidence:** `docs/perf/T723_RESULTS.md`, `docs/perf/t723/`.
 
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 

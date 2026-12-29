@@ -23,6 +23,10 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use sefer_alloc::alloc_core::{AllocCore, SegmentHashHarness};
+#[cfg(not(miri))]
+use sefer_alloc::global::tls_heap;
+#[cfg(not(miri))]
+use sefer_alloc::registry::segment_route::RouteRegistration;
 use sefer_alloc::registry::{bootstrap, HeapCore, HeapLease, HeapRegistry};
 use sefer_alloc::{CachedPayloadDecommit, SegmentLayout};
 
@@ -124,6 +128,124 @@ fn primordial_free_takes_the_bank_lane() {
     assert_eq!(heap.dbg_p496_route_probe(p.addr()), route);
     assert_eq!(heap.alloc(layout(64)), p);
     release(heap, [p], 64);
+}
+
+#[cfg(not(miri))]
+/// Independent linear class oracle: first block >= max(size, align) divisible by align.
+fn grid_class(size: usize, align: usize) -> Option<usize> {
+    let limit = if cfg!(all(
+        target_os = "windows",
+        feature = "aligned-medium-classes",
+        not(feature = "medium-classes")
+    )) && align <= 16
+    {
+        49
+    } else {
+        SegmentLayout::SIZE_CLASS_TABLE.len()
+    };
+    SegmentLayout::SIZE_CLASS_TABLE[..limit]
+        .iter()
+        .position(|&block| block >= size.max(align) && block % align == 0)
+}
+
+#[cfg(not(miri))]
+/// Mutant: send over-aligned Small frees through the chain or lose a Large free.
+#[test]
+fn mutant_class_grid_frees_take_the_bank_lane() {
+    let _guard = serial();
+    let mut lease = lease();
+    let heap = lease.core();
+    let anchors = spread(heap, 16384, 2, 1);
+    let anchor_ptrs: Vec<*mut u8> = anchors.values().flatten().copied().collect();
+
+    let mut sizes: Vec<usize> = SegmentLayout::SIZE_CLASS_TABLE.to_vec();
+    sizes.extend([
+        48, 80, 100, 300, 600, 1500, 20000, 24576, 30000, 32768, 100000,
+    ]);
+    let shifts: Vec<usize> = (0..=21).collect();
+    let pairs: Vec<(usize, usize)> = sizes
+        .into_iter()
+        .flat_map(|size| shifts.iter().copied().map(move |shift| (size, shift)))
+        .collect();
+
+    for (size, shift) in pairs {
+        let align = 1usize << shift;
+        let l = Layout::from_size_align(size, align).unwrap();
+        let class = grid_class(size, align);
+
+        // Start empty so this single free cannot hit magazine capacity.
+        heap.dbg_flush_all();
+        let p = heap.alloc(l);
+        assert!(!p.is_null(), "size={size} align={align}");
+        assert_eq!(p.addr() & (align - 1), 0, "size={size} align={align}");
+        let kind = heap.dbg_kind_at_tag(p);
+        match class {
+            Some(class) => {
+                assert!(
+                    matches!(kind, 0 | 1),
+                    "size={size} align={align} kind={kind}"
+                );
+                assert_eq!(
+                    RouteRegistration::class_at_global_address_for_test(p.addr()),
+                    Some(u8::try_from(class).expect("class fits in route code")),
+                    "issued class: size={size} align={align}"
+                );
+                let p_base = heap.dbg_segment_base_of_ptr(p);
+                let anchor = anchor_ptrs
+                    .iter()
+                    .copied()
+                    .find(|&anchor| heap.dbg_segment_base_of_ptr(anchor) != p_base)
+                    .expect("an anchor must be in another segment");
+
+                heap.dbg_flush_all();
+                let anchor_base = heap.dbg_segment_base_of_ptr(anchor);
+                assert!(heap.dbg_contains_base(anchor_base));
+                assert!(heap.dbg_contains_base(anchor_base));
+                let route = heap.dbg_p496_route_probe(p.addr());
+                assert!(
+                    !route.0 && route.2,
+                    "size={size} align={align} route={route:?}"
+                );
+
+                let parked = heap.dbg_tcache_count(class);
+                let before = counters();
+                // SAFETY: p is live and freed once with its exact layout.
+                unsafe { heap.dealloc(p, l) };
+                assert_eq!(
+                    heap.dbg_p496_route_probe(p.addr()),
+                    route,
+                    "bank route changed: size={size} align={align}"
+                );
+                assert_eq!(delta(before), (1, 0, 0), "size={size} align={align}");
+                assert_eq!(heap.dbg_tcache_count(class), parked + 1);
+            }
+            None => {
+                assert_eq!(kind, 2, "size={size} align={align}");
+                assert!(!heap.dbg_p496_route_probe(p.addr()).2);
+                let lookups_before = {
+                    let counts = counters();
+                    counts.0 + counts.1
+                };
+                // SAFETY: p is a live Large allocation with its exact layout.
+                unsafe { heap.dealloc(p, l) };
+                let lookups_after = {
+                    let counts = counters();
+                    counts.0 + counts.1
+                };
+                assert_eq!(
+                    lookups_after - lookups_before,
+                    1,
+                    "Large free must perform one canonical lookup: size={size} align={align}"
+                );
+                assert!(
+                    !heap.dbg_segment_registered_for(p),
+                    "Large block survived its free: size={size} align={align}"
+                );
+            }
+        }
+    }
+
+    release(heap, anchor_ptrs, 16384);
 }
 
 /// Frees alternating over several segments, then last-in-first-out reissue.
@@ -430,4 +552,141 @@ fn primordial_payload_edges() {
     assert_eq!(heap.dbg_own_bank_payload(base + SEGMENT), None);
     assert_eq!(heap.dbg_own_bank_payload(0), None);
     release(heap, [p], 64);
+}
+
+#[cfg(all(feature = "alloc-xthread", not(miri)))]
+static T723_REMOTE_ALLOC: sefer_alloc::SeferAlloc =
+    sefer_alloc::SeferAlloc::new(CachedPayloadDecommit::Keep);
+
+#[cfg(all(feature = "alloc-xthread", not(miri)))]
+/// Mutant: drop a foreign-thread free instead of preserving it for owner recovery.
+#[test]
+fn task723_mutant_overaligned_remote_free_recovers_every_address() {
+    use std::collections::HashSet;
+    use std::sync::mpsc;
+    use std::thread;
+    const COUNT: usize = 12;
+    const RECOVERY_LIMIT: usize = COUNT * 32 + 1024;
+    let _guard = serial();
+    let l = Layout::from_size_align(64, 64).unwrap();
+    let (published_tx, published_rx) = mpsc::channel::<Vec<usize>>();
+    let (freed_tx, freed_rx) = mpsc::channel::<()>();
+    let owner = thread::spawn(move || {
+        let mut targets = HashSet::with_capacity(COUNT);
+        let mut addresses = Vec::with_capacity(COUNT);
+        for _ in 0..COUNT {
+            // SAFETY: nonzero layout; each block remains live until transfer.
+            let p = unsafe { T723_REMOTE_ALLOC.alloc(l) };
+            assert!(!p.is_null());
+            let (slot, cell) = tls_heap::dbg_slot_and_cell();
+            assert!(cell > 1, "no heap bound");
+            assert_eq!(
+                slot,
+                if cfg!(all(windows, target_arch = "x86_64")) {
+                    cell
+                } else {
+                    0
+                }
+            );
+            assert_eq!(p.addr() & (l.align() - 1), 0);
+            assert!(targets.insert(p.addr()));
+            addresses.push(p.expose_provenance());
+        }
+        published_tx.send(addresses).expect("publish allocations");
+        freed_rx.recv().expect("remote frees completed");
+        let mut seen = HashSet::with_capacity(RECOVERY_LIMIT);
+        let mut recovered = HashSet::with_capacity(COUNT);
+        let mut live = Vec::with_capacity(RECOVERY_LIMIT);
+        for _ in 0..RECOVERY_LIMIT {
+            // SAFETY: nonzero layout; keep result live through uniqueness check.
+            let p = unsafe { T723_REMOTE_ALLOC.alloc(l) };
+            assert!(!p.is_null());
+            assert!(seen.insert(p.addr()));
+            if targets.contains(&p.addr()) {
+                assert!(recovered.insert(p.addr()));
+            }
+            live.push(p);
+            if recovered.len() == COUNT {
+                break;
+            }
+        }
+        assert_eq!(recovered, targets);
+        for p in live {
+            // SAFETY: every result is live with l.
+            unsafe { T723_REMOTE_ALLOC.dealloc(p, l) };
+        }
+    });
+    let addresses = published_rx.recv().expect("owner allocations published");
+    let freer = thread::spawn(move || {
+        // SAFETY: nonzero layout; local remains live through remote frees.
+        let local = unsafe { T723_REMOTE_ALLOC.alloc(l) };
+        assert!(!local.is_null());
+        let (slot, cell) = tls_heap::dbg_slot_and_cell();
+        assert!(cell > 1, "remote thread has no heap bound");
+        assert_eq!(
+            slot,
+            if cfg!(all(windows, target_arch = "x86_64")) {
+                cell
+            } else {
+                0
+            }
+        );
+        for address in addresses {
+            let p = core::ptr::with_exposed_provenance_mut(address);
+            // SAFETY: transferred live allocation is freed once.
+            unsafe { T723_REMOTE_ALLOC.dealloc(p, l) };
+        }
+        // SAFETY: local is live with l.
+        unsafe { T723_REMOTE_ALLOC.dealloc(local, l) };
+        freed_tx.send(()).expect("notify owner");
+    });
+    freer.join().expect("remote freer panicked");
+    owner.join().expect("owner panicked");
+}
+
+#[cfg(not(miri))]
+/// Mutant: lose accepted frees on full-magazine overflow.
+#[test]
+fn task723_mutant_overaligned_full_magazine_burst_recovers_every_address() {
+    use std::collections::HashSet;
+    const COUNT: usize = 260;
+    const RECOVERY_LIMIT: usize = COUNT * 32 + 1024;
+    let _guard = serial();
+    let mut lease = lease();
+    let heap = lease.core();
+    let l = Layout::from_size_align(64, 64).unwrap();
+    let mut targets = HashSet::with_capacity(COUNT);
+    let mut first = Vec::with_capacity(COUNT);
+    for _ in 0..COUNT {
+        let p = heap.alloc(l);
+        assert!(!p.is_null());
+        assert_eq!(p.addr() & (l.align() - 1), 0);
+        assert!(targets.insert(p.addr()));
+        first.push(p);
+    }
+    for p in first {
+        // SAFETY: live allocation, freed exactly once with l.
+        unsafe { heap.dealloc(p, l) };
+    }
+    let mut seen = HashSet::with_capacity(RECOVERY_LIMIT);
+    let mut recovered = HashSet::with_capacity(COUNT);
+    let mut live = Vec::with_capacity(RECOVERY_LIMIT);
+    for _ in 0..RECOVERY_LIMIT {
+        let p = heap.alloc(l);
+        assert!(!p.is_null());
+        assert_eq!(p.addr() & (l.align() - 1), 0);
+        assert!(seen.insert(p.addr()));
+        if targets.contains(&p.addr()) {
+            assert!(recovered.insert(p.addr()));
+        }
+        live.push(p);
+        if recovered.len() == COUNT {
+            break;
+        }
+    }
+    assert_eq!(recovered, targets);
+    for p in live {
+        // SAFETY: every result is live with l.
+        unsafe { heap.dealloc(p, l) };
+    }
 }
