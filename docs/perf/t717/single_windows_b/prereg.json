@@ -1,0 +1,40 @@
+{
+ "note": "t717 production-max vs production-fast, single, windows, series b",
+ "os": "windows",
+ "kind": "opt-in",
+ "target": [
+  "grow64",
+  "grow1k",
+  "growmix",
+  "regrow",
+  "large",
+  "wild",
+  "phase",
+  "large_dense",
+  "vecgrow",
+  "small_handoff",
+  "frag_mix",
+  "realloc_x2_cold",
+  "realloc_x2_warm",
+  "aligned_64k"
+ ],
+ "target_ratio": "head/base",
+ "target_bound": 1.05,
+ "memory": "guard",
+ "max_runs": 1,
+ "seeded_control": "job-geomean",
+ "seeds": [
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15
+ ],
+ "cpu_classes": [
+  "AMD EPYC 7763 64-Core Processor",
+  "AMD EPYC 9V45 96-Core Processor"
+ ]
+}

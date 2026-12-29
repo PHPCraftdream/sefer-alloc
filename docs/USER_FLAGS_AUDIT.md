@@ -112,7 +112,7 @@ matrix; **note** = named in the README Feature-inventory note;
 | `default` | yes (`= ["std"]`) | row (dedicated row explaining the alias) | none: alias documented |
 | `free-lane-own-bank` | yes | row (in `production` since task #623: one-lookup own-free lane with the compact bank; `hardened` compiles the lane out; measured by P676) | none |
 | `production-fast` | yes | row (opt-in combinator: `production` + `small-lane-batch` + `peak-retention` + `dense-large-huge` + `windows-64k-pages` + `class-run-records` + `large-region` + `windows-large-spans` + `windows-large-64k-pages`, 9 direct members; exact composition pinned by `tests/no_stale_doc_references.rs`) | none |
-| `production-max` | yes | row (opt-in exact composition: `production-fast` + `bounded-ingress-sweep` + `large-realloc-growth-room` + `aligned-medium-classes`, 4 direct members; combined bundle unmeasured; exact composition pinned by `tests/no_stale_doc_references.rs`) | none |
+| `production-max` | yes | row (opt-in exact composition: `production-fast` + `bounded-ingress-sweep` + `large-realloc-growth-room` + `aligned-medium-classes`, 4 direct members; measured as a whole in T717; exact composition pinned by `tests/no_stale_doc_references.rs`) | none |
 | `bounded-ingress-sweep` | yes | row (bounded ordinary-Small ingress discovery; T714 ordinary-load UNDECIDED, T715 longest-call GO on Linux and Windows; only in `production-max`) | none |
 | `large-realloc-growth-room` | yes | row (Linux Large realloc doubling growth room; T716 GO result but formally UNDECIDED; only in `production-max`) | none |
 | `aligned-medium-classes` | yes | row (Windows over-aligned medium classes; T712 formally UNDECIDED; only in `production-max`) | none |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """P668 goal check against mimalloc (docs/perf/P668_PREREG.md), written before
-the data; only the --csv output was added after it.
+the data. After it: the --csv output, and #699, which made every job keep its own
+memory peaks.
 usage: python -B -I p668_goal.py [--csv] <results package>..."""
 import importlib.util
 import pathlib

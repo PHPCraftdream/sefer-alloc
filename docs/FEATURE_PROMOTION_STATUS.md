@@ -39,8 +39,8 @@ land in the index whose scope matches their source.
 `production + small-lane-batch + peak-retention + dense-large-huge + windows-64k-pages + class-run-records + large-region + windows-large-spans + windows-large-64k-pages`.
 `production-max` has 4 direct members:
 `production-fast + bounded-ingress-sweep + large-realloc-growth-room + aligned-medium-classes`.
-The components are opt-in; the combined `production-max` composition is
-not measured as a whole. See the exact composition pin in
+The components are opt-in; the whole of `production-max` is measured in
+`docs/perf/T717_RESULTS.md`. See the exact composition pin in
 `tests/no_stale_doc_references.rs`. Everything outside the `production`
 list below is NOT in that list. The foundational `alloc-core`/`std` and the
 already-in-`production` features are excluded by construction (transitively
@@ -82,7 +82,7 @@ shipped).
 | `experimental` | yes (`Cargo.toml:117`) | no | **deliberately-opt-in** — research/RCU+epoch concurrent tier umbrella ("no semver guarantees, research-tier") | `Cargo.toml:109–117`. |
 | `pinning` | yes (`Cargo.toml:133`) | no | **deliberately-opt-in** — thread-per-core runner over `experimental` | `Cargo.toml:118–133`. |
 | `production-fast` | yes (`["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records", "large-region", "windows-large-spans", "windows-large-64k-pages"]`, 9 direct members) | n/a — combinator | **deliberately-opt-in** (owner decision 2026-12-22: speedups that cost memory are switched on by one feature and do not go into `production`) | `Cargo.toml` `production-fast`; `tests/no_stale_doc_references.rs`. |
-| `production-max` | yes (`["production-fast", "bounded-ingress-sweep", "large-realloc-growth-room", "aligned-medium-classes"]`, 4 direct members) | n/a — combinator | **deliberately-opt-in**; exact requested composition, not a promotion into `production`; combined bundle unmeasured | `Cargo.toml` `production-max`; `tests/no_stale_doc_references.rs`; component evidence only: T712/T714/T715/T716. |
+| `production-max` | yes (`["production-fast", "bounded-ingress-sweep", "large-realloc-growth-room", "aligned-medium-classes"]`, 4 direct members) | n/a — combinator | **deliberately-opt-in**; exact requested composition, not a promotion into `production`; against `production-fast`: no scenario slower than allowed, gains intact (T717); a merge waits for T721 and task #724 | `Cargo.toml` `production-max`; `tests/no_stale_doc_references.rs`; `docs/perf/T717_RESULTS.md`; components: T712/T714/T715/T716. |
 | `bounded-ingress-sweep` | yes | `docs/perf/T714_RESULTS.md`; `docs/perf/T715_RESULTS.md` | **UNDECIDED** ordinary loads (T714) / **GO** longest-call bounded-ingress workload (T715), Linux and Windows; only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 313; `T714_RESULTS.md`; `T715_RESULTS.md`. |
 | `large-realloc-growth-room` | yes | `docs/perf/T716_RESULTS.md` | **UNDECIDED** (T716; Linux; doubling-chain benefit in `production-fast`) — only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 314; `T716_RESULTS.md`. |
 | `aligned-medium-classes` | yes | `docs/perf/T712_RESULTS.md` | **UNDECIDED** (T712; Windows aligned_64k result) — only in `production-max`, not `production` or `production-fast` | `docs/perf/OPEN_ITEMS.md` item 311; `T712_RESULTS.md`. |
