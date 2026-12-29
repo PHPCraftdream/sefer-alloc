@@ -2689,6 +2689,10 @@ name = "t715_ingress"
 required-features = ["production-fast"]
 
 [[example]]
+name = "t721_exit"
+required-features = ["production-fast"]
+
+[[example]]
 name = "p321_mt_judge"
 required-features = ["production"]
 

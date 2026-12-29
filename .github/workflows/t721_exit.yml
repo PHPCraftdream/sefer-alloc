@@ -1,0 +1,65 @@
+name: t721-exit
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    branches: [t721-exit]
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        host: [1, 2, 3, 4, 5, 6]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          mkdir bin raw
+          D="internals bench-internals alloc-stats"
+          build() {
+            cargo build --locked --release --features "$2" --example t721_exit
+            cp "target/release/examples/t721_exit$E" "bin/$1$E"
+          }
+          build fast "production-fast"; cp "bin/fast$E" "bin/again$E"
+          build bounded "production-fast bounded-ingress-sweep"
+          build diag-fast "production-fast $D"
+          build diag-bounded "production-fast bounded-ingress-sweep $D"
+      - name: run
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          E=""; [ "$RUNNER_OS" = Windows ] && E=.exe
+          S=linux; [ "$RUNNER_OS" = Windows ] && S=windows
+          O="raw/$S-${{ matrix.host }}.jsonl"
+          one() { # arm round segments calls mode
+            line=$("./bin/$1$E" "$3" "$4" "$5" | tr -d '\r')
+            echo "{\"arm\":\"$1\",\"round\":$2,${line#\{}" >> "$O"
+          }
+          cells=()
+          for s in 4 64; do
+            for c in 0 1 64 1024 40960; do cells+=("$s $c early"); done
+            cells+=("$s 1024 late" "$s 1024 idle")
+          done
+          arms=(fast bounded again)
+          for cell in "${cells[@]}"; do one diag-fast 0 $cell; one diag-bounded 0 $cell; done
+          for round in 0 1 2 3 4 5 6 7 8 9 10 11; do
+            for cell in "${cells[@]}"; do
+              for j in 0 1 2; do one "${arms[$(((round + j) % 3))]}" "$round" $cell; done
+            done
+          done
+          wc -l "$O"
+          if [ "$RUNNER_OS" = Linux ]; then grep -m1 'model name' /proc/cpuinfo; else powershell -c "(Get-CimInstance Win32_Processor).Name"; fi | tee "raw/$S-${{ matrix.host }}.cpu"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: t721-raw-${{ matrix.os }}-${{ matrix.host }}
+          path: raw/
+          if-no-files-found: error
