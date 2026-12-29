@@ -18,8 +18,10 @@ report names a defect of the allocator itself.
 | 6 | #723 | frees of blocks aligned above 16 always take the long path; measure, then decide | a hypothesis; closes without code if the share is small |
 
 T717 decides whether the bundle is slower somewhere. It does not see the cost named in #721
-and #724, so a merge of `production-max` into `production-fast` is proposed to the owner only
-after those two.
+and #724. Outcome: T724 breaks its rule (Large blocks written after grown buffers take 1.069 of
+the time), T721 finds no added work but leaves five of 28 cells unproven; the merge of
+`production-max` into `production-fast` is off: speedups with a trade-off stay behind their
+own flag (owner, 2026-12-29).
 
 ## Only on the owner's word
 
