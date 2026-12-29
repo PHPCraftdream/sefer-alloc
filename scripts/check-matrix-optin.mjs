@@ -246,6 +246,13 @@ export const OPTIN_ROWS = [
       'The whole test suite with `production-fast`: a test or a check that ' +
       'assumes the 16-slot magazine or plain free-list links fails only here.',
   },
+  {
+    id: 'test-production-max',
+    kind: 'test',
+    env: NEEDS_THP,
+    features: 'production-max internals bench-internals batch-api alloc-stats',
+    note: 'Task #716: full suite under the opt-in production-max composition.',
+  },
   // A `check` row for the same reason as the memo-lane one above.
   {
     id: 'check-small-lane-batch-warnings',

@@ -100,6 +100,7 @@ const PROBE_SIZE: usize = 256;
 /// spill-injection fixtures: tile-mode classes (block size >= 1024, e.g. the
 /// 1024 B reservation fixture) bypass leaf promotion, so their carves can
 /// NEVER hit the spill injector.
+#[cfg(not(feature = "class-run-records"))]
 const LEAF_TARGET_SIZE: usize = 512;
 /// The tracked-fresh probe classes consumed after the first probe.
 const FRESH_PROBE_SIZES: [usize; 3] = [128, 512, 2048];
@@ -116,6 +117,7 @@ const ARMED_BASES: usize = 5;
 /// disjoint from every scenario-1 probe class.
 const DECOY_SIZE: usize = 8192;
 /// Decoy of the spill-recovery fixture, disjoint from every other class.
+#[cfg(not(feature = "class-run-records"))]
 const DECOY_LEAF_SIZE: usize = 4096;
 /// Fresh exact leaf class (256 B) requested by the retry-only scenario
 /// (NEVER allocated in its child process before the single failing call).

@@ -375,14 +375,16 @@ windows-64k-pages = ["alloc-core", "aligned-vmem/windows-64k-pages", "sefer-allo
 # with `exact-span-large`. Part of `production-fast`.
 # See docs/perf/P652_WINDOWS_LARGE_SPANS_RESULTS.md.
 windows-large-spans = ["alloc-core", "sefer-platform?/windows-large-spans", "sefer-alloc-core?/windows-large-spans"]
-# #701, Linux only, opt-in, NOT bundled: a growing `ReallocMove` destination
-# that misses the Large cache reserves `round_up(max(SEGMENT, 2 * size) + header,
-# SEGMENT)` so the NEXT doubling fits in place. Qualified: align < SEGMENT,
-# non-NUMA, `large-reserved-capacity` off, and the Linux THP policy the default
-# (no runtime publication, no nondefault tuple) — otherwise the ordinary
-# reservation is used. The ordinary prefix receives the same advice as before.
-# No advice is issued on the extra tail or on in-place growth.
-# See docs/perf/T701_PREREG.md.
+# #701, Linux only, opt-in; part of `production-max`, not `production` or
+# `production-fast`: a growing `ReallocMove` destination that misses the Large cache
+# reserves `round_up(max(SEGMENT, 2 * size) + header, SEGMENT)` so the NEXT
+# doubling fits in place. Qualified: align < SEGMENT, non-NUMA,
+# `large-reserved-capacity` off, and the Linux THP policy the default (no
+# runtime publication, no nondefault tuple) — otherwise ordinary reservation.
+# The ordinary prefix receives the same advice as before. No advice is issued
+# on the extra tail or on in-place growth. See docs/perf/T701_PREREG.md,
+# docs/perf/T716_RESULTS.md (0.021 warm / 0.156 cold vs bundle without it;
+# GO on EPYC 9V74, formally UNDECIDED overall), and OPEN_ITEMS.md card 314.
 large-realloc-growth-room = ["alloc-core", "sefer-alloc-core?/large-realloc-growth-room", "sefer-registry?/large-realloc-growth-room"]
 # 64-bit Windows: behind the density gate of `dense-large-huge`, a heap whose
 # fresh Large blocks are written densely reserves its Large mappings with
@@ -581,6 +583,14 @@ peak-retention = ["small-pool-adaptive", "large-cache-adaptive", "sefer-policy?/
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
 production-fast = ["production", "small-lane-batch", "peak-retention", "dense-large-huge", "windows-64k-pages", "class-run-records", "large-region", "windows-large-spans", "windows-large-64k-pages"]
+
+# `production-max` (task #716): `production-fast` plus shorter longest calls after
+# frees by other threads (Linux, Windows), room for doubling `realloc` chains
+# (Linux) and medium classes for over-aligned blocks (Windows). Each was measured
+# alone inside `production-fast` (docs/perf/T712, T714, T715, T716_RESULTS.md);
+# the three together are not. `numa-aware` turns off the first two,
+# `medium-classes` replaces the third.
+production-max = ["production-fast", "bounded-ingress-sweep", "large-realloc-growth-room", "aligned-medium-classes"]
 
 # Per-heap density gate (task #592): when fresh Large blocks turn out to be
 # written densely, the heap's fresh Large mappings get huge-page advice at any
@@ -792,7 +802,7 @@ bench-internals = ["aligned-vmem?/bench-internals", "aligned-vmem?/lazy-commit",
 medium-classes = ["alloc-core", "sefer-policy?/medium-classes", "sefer-segment?/medium-classes", "sefer-alloc-core?/medium-classes", "sefer-registry?/medium-classes"]
 # aligned-medium-classes selects the medium table and alignment split only on
 # Windows. Elsewhere its class selection, layout and paths equal feature-off.
-# medium-classes takes precedence. Opt-in, absent from every preset bundle.
+# medium-classes takes precedence. Opt-in; included only in `production-max`.
 aligned-medium-classes = ["alloc-core", "sefer-segment?/aligned-medium-classes", "sefer-alloc-core?/aligned-medium-classes", "sefer-registry?/aligned-medium-classes"]
 # R7-A1: per-class segment directory — a lazily-materialised
 # `class_nonempty` bitmap sidecar that replaces the O(S) linear scan in
@@ -804,8 +814,9 @@ aligned-medium-classes = ["alloc-core", "sefer-segment?/aligned-medium-classes",
 # kept it opt-in). Feature-OFF builds remain byte-for-byte
 # semantically identical.
 alloc-segment-directory = ["alloc-core", "sefer-segment?/alloc-segment-directory", "sefer-alloc-core?/alloc-segment-directory", "sefer-registry?/alloc-segment-directory"]
-# Task #704: opt-in bounded ingress sweep (default OFF, in NO preset bundle; GO on
-# its own load, docs/perf/T706_RESULTS.md). The limit of one slice (512 sidecar
+# Task #704: opt-in bounded ingress sweep (default OFF, absent from
+# `production`/`production-fast`, included by `production-max`; GO on its own
+# load, docs/perf/T706_RESULTS.md). The limit of one slice (512 sidecar
 # words) per allocation or refill applies only to ordinary Small discovery,
 # shared across sites, hit or miss. Retries after OS refusal,
 # post-reclamation retries (including moving realloc), rescue and teardown
@@ -3022,7 +3033,8 @@ name = "p504_compact_prefix_off"
 path = "tests/p504_compact_prefix_off.rs"
 required-features = ["production", "internals", "bench-internals"]
 
-# Task #701 (`large-realloc-growth-room`, opt-in, Linux only, NOT bundled):
+# Task #701 (`large-realloc-growth-room`, opt-in, Linux only; in
+# `production-max`, not in `production`/`production-fast`):
 # the ONLY consumer of the growth-room reservation. After a 64 B -> 2 MiB
 # doubling chain, the final 2 MiB -> 4 MiB leg grows in place: same pointer,
 # frozen reservation counters. A shrink leg and the marker prefix are also

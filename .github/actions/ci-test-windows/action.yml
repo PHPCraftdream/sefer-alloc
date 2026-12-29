@@ -52,7 +52,11 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test heap_slot_binding --test free_lane_own_bank --test small_lane_batch --test deep_magazine --test tcache_heads --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
       shell: bash
-
+    # Task #716: additional production-max coverage; existing Windows rows remain intact.
+    - name: production-max focused allocator tests (Windows)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --no-fail-fast --features "production-max internals bench-internals batch-api alloc-stats" --test global_alloc --test global_alloc_mt --test heap_slot_binding --test free_lane_own_bank --test small_lane_batch --test deep_magazine --test tcache_heads --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity --test windows_large_spans --test windows_large_64k_pages --test large_region_gate --test dense_large_gate_logic --test dense_large_gate_heap --test dense_large_gate_explicit --test dense_large_gate_runtime_policy --test dense_large_gate_thread --test peak_retention --test r34_18_heap_core_stack_pressure_pin --test t704_bounded_ingress_sweep --test t706_bounded_ingress_sweep_resume --test aligned_medium_classes
+      shell: bash
     # P682: the magazine heads array; `batch-api` adds its batch paths.
     - name: magazine heads with batch-api (production-fast, Windows)
       if: ${{ !cancelled() }}
