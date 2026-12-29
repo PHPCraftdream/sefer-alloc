@@ -1,0 +1,10 @@
+sha256 of the full lines (artifacts of fork run 52540176077), size, processor;
+the .jsonl.gz files hold the median of the 60 rounds of each run and case
+a8d5387616b71e16df62489555e66843e450b73d73e1627a9a71e11c46b87e03  linux-1.jsonl  3394038 bytes  AMD EPYC 7763 64-Core Processor
+d7becdff0b660cc5191da2f7793a128edb30b85337bb3313a0a8cd88b1bcfe15  linux-2.jsonl  3391204 bytes  Intel(R) Xeon(R) 6975P-C
+95b6adc535f1c5fc3fa258e375f5bd7cc6e5b24629b96470d3824c2893828503  linux-3.jsonl  3392062 bytes  AMD EPYC 9V45 96-Core Processor
+5a835788114f7e85c6a6a9a88972bd1b74f9bae06f4e28ec8307be6c17bcf3aa  linux-4.jsonl  3392212 bytes  AMD EPYC 9V45 96-Core Processor
+bedb05d323b087c4313fd236cd9a262df25a0e6155a462a5dfc6ced519ca00c3  windows-1.jsonl  3393041 bytes  AMD EPYC 7763 64-Core Processor
+332920bdbcb37c1d8eb287899c143c74303890b72a30baec328ccaf45a1ced3d  windows-2.jsonl  3391542 bytes  AMD EPYC 9V74 80-Core Processor
+3bad794b63bbe53c0a5f9d107feea098f3f7a744d396a78d9a087425a7a7ecd4  windows-3.jsonl  3394845 bytes  AMD EPYC 7763 64-Core Processor
+ecdf562dcbfcdf646ea8a14e60a0e0dc96215363ca6d3ab43fdb530183ce8e9d  windows-4.jsonl  3398237 bytes  INTEL(R) XEON(R) PLATINUM 8573C
