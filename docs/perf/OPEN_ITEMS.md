@@ -1177,6 +1177,26 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Next trigger:** task #717 measures the whole `production-max` bundle against `production-fast`; the owner then decides whether to merge it.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
+315. **[L] The exchange measurements do not see work left for thread exit.** (Filed 2026-12-29, task #721.)
+
+    > **Current state**
+    > - **Status:** OPEN — a gap of the measurement, no known regression.
+    > - **Current-number-or-verdict:** none. The P651 exchange slot compares `timed_ns`,
+    >   which ends at a barrier before `join`; `full_ns` is printed by the judge and dropped
+    >   by the slot. `bounded-ingress-sweep` postpones work, so its price can lie outside.
+    > - **Next trigger:** T721, before `production-max` may enter `production-fast`.
+    > - **Evidence:** `docs/perf/p651/p651_tools.py` (`KEEP_MT`), `examples/p321_mt_judge/report.rs`.
+
+316. **[L] A free of a block aligned above 16 never takes the short path.** (Filed 2026-12-29, task #723.)
+
+    > **Current state**
+    > - **Status:** OPEN — hypothesis, not measured.
+    > - **Current-number-or-verdict:** none. `dealloc_fast` hands every `align > MIN_BLOCK`
+    >   to the full chain, although such blocks are issued from the magazine.
+    > - **Next trigger:** the instruction count of an allocate and free pair at alignment
+    >   32, 64 and 4096 against 16 (task #723); closes without code if the share is small.
+    > - **Evidence:** `crates/core/sefer-registry/src/registry/heap_core/free/dealloc_fast.rs`.
+
 313. **[A] One owner allocation can take milliseconds after remote frees.** (Filed 2026-12-28, task #703.)
 
     > **Current state**
