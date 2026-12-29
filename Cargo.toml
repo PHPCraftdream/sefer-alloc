@@ -2693,6 +2693,10 @@ name = "t721_exit"
 required-features = ["production-fast"]
 
 [[example]]
+name = "t723_align_free"
+required-features = ["production"]
+
+[[example]]
 name = "t724_room"
 required-features = ["production-fast"]
 
