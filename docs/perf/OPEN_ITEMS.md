@@ -1159,8 +1159,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   form, which acted there too.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
     >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
-    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
-    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/P698_ALIGNED_64K_WINDOWS.md`,
     >   `docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`, `docs/perf/T707_RESULTS.md`,
     >   `docs/perf/T712_RESULTS.md`.
@@ -1180,8 +1181,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   formally UNDECIDED because EPYC 7763 lacks valid cold jobs.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
     >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
-    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
-    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/T716_RESULTS.md`, `docs/perf/T701_RESULTS.md`, `docs/perf/T707_RESULTS.md`, `docs/perf/T713_RESULTS.md`.
 
 315. **[L] The exchange measurements do not see work left for thread exit.** (Filed 2026-12-29, task #721.)
@@ -1194,8 +1196,7 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   the rest: calls and exit together 0.928 to 1.008; two `idle` cells on Linux break the
     >   rule by their interval (upper 1.081 and 1.061, limit 1.05), three Windows cells are
     >   open. The exit alone grows from 2.1 to 19.4 ms on Linux after 256 MiB of remote frees.
-    > - **Next trigger:** another option that postpones work, or a wish to merge
-    >   `bounded-ingress-sweep` into `production-fast`.
+    > - **Next trigger:** another option that postpones work.
     > - **Evidence:** `docs/perf/T721_RESULTS.md`, `docs/perf/p651/p651_tools.py` (`KEEP_MT`),
     >   `examples/p321_mt_judge/report.rs`.
 
@@ -1227,8 +1228,9 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     >   of a segment's run records included.
     > - **Next trigger:** T717 found `production-max` nowhere slower than allowed and all
     >   three gains intact (`docs/perf/T717_RESULTS.md`). T724 broke its rule
-    >   (Large blocks after grown buffers, 1.069), so no merge into `production-fast` is
-    >   proposed (`docs/perf/T724_RESULTS.md`); again after a change of the density gate.
+    >   (Large blocks after grown buffers, 1.069, `docs/perf/T724_RESULTS.md`).
+    >   Owner, 2026-12-29: speedups with a trade-off stay behind their own flag, so there is
+    >   no merge into `production-fast`; none pending.
     > - **Evidence:** `docs/perf/T715_RESULTS.md`, `docs/perf/T714_RESULTS.md`, `docs/perf/T706_RESULTS.md`, `docs/perf/T705_RESULTS.md`,
     >   `docs/perf/T704_RESULTS.md`, `docs/perf/T703_RESULTS.md`.
 

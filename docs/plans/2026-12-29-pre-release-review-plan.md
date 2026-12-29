@@ -20,7 +20,8 @@ report names a defect of the allocator itself.
 T717 decides whether the bundle is slower somewhere. It does not see the cost named in #721
 and #724. Outcome: T724 breaks its rule (Large blocks written after grown buffers take 1.069 of
 the time), T721 finds no added work but leaves five of 28 cells unproven; the merge of
-`production-max` into `production-fast` is not proposed.
+`production-max` into `production-fast` is off: speedups with a trade-off stay behind their
+own flag (owner, 2026-12-29).
 
 ## Only on the owner's word
 
