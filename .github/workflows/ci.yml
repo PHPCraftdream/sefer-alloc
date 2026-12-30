@@ -180,6 +180,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
       - run: cargo check -p sefer-alloc-api --all-features
       - run: cargo test -p sefer-alloc-api --all-features --no-fail-fast
+      # Every packed crate, used by a project outside the repository. This crate depends on the
+      # whole allocator chain, so its job is selected by a change of any of them.
+      - uses: dtolnay/rust-toolchain@b957b0ce2af4e5d12bd1b5f9c4201ec3b8b9da96 # 1.93
+      - run: rustup run stable node scripts/foreign-consumer.mjs "$RUNNER_TEMP/foreign-consumer"
   sefer-registry-gates:
     needs: changes
     if: needs.changes.outputs.crate_sefer_registry == 'true'
