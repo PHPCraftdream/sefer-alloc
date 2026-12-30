@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..74e85c2e8e0d4e18b81bc35c29de3526f24d05af` (77 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `ci(evidence)` 23, `docs` 24, `docs(config)` 3, `perf(runtime)` 2, `test` 10). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 29 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..1ec0edef4af50c1cbfa5688f566522be2f5bc73c` (80 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 23, `docs` 24, `docs(config)` 3, `docs(perf)` 1, `perf(runtime)` 2, `test` 11). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 29 merge commits in the range are left out by `--no-merges`.
 
 The range starts where the R40 manifest ends. It ends at the last commit before this manifest.
 
@@ -85,6 +85,9 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 75 | `fec7b9678e55` | 2026-12-30T10:26:22+01:00 | `ci(evidence)` | ci(evidence): EV-1 request for the 8 rows aged by the pre-release wave, task #739 |
 | 76 | `bd6424aa2b96` | 2026-12-30T10:33:13+01:00 | `test` | test: pin the inventory counts of the wave, tasks #729 to #735 |
 | 77 | `74e85c2e8e0d` | 2026-12-30T11:03:57+01:00 | `ci(evidence)` | ci(evidence): receipts of the 8 rows aged by the pre-release wave, task #739 |
+| 78 | `b5bf67cbac8a` | 2026-12-30T11:03:58+01:00 | `docs(perf)` | docs(perf): round 41 manifest with the pre-release wave, task #739 |
+| 79 | `1e0b22f0690c` | 2026-12-30T11:08:15+01:00 | `build(scripts)` | build(scripts): record commit 1811d20 in the prefix lint, its docs: hides a re-export, task #739 |
+| 80 | `1ec0edef4af5` | 2026-12-30T11:12:01+01:00 | `test` | test: keep the temporary folders of two contract tests out of the repository root, task #739 |
 
 ## Default-feature impact
 
