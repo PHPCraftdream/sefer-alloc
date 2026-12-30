@@ -99,7 +99,7 @@ such a call is undefined behaviour, as the `GlobalAlloc` contract allows (debug
 builds keep the checks and abort on a hit).
 
 **Additional opt-in features** (default OFF, NOT part of `production` — see the
-feature table in [README.md](../README.md#feature-flags)):
+feature table in [README.md](../README.md#features-matrix)):
 
 - `hardened` (additive over `fastbin`) — own-thread interior-pointer
   detection. The historical X7 ring-note generation guard was removed with

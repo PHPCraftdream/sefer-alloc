@@ -218,3 +218,4 @@ gate it later".
 - [`NUMA_WINDOWS_DEV_RECIPE.md`](NUMA_WINDOWS_DEV_RECIPE.md) — Phase 3 Hyper-V dev gate
 - [`PHASE_NUMA_DESIGN.md`](PHASE_NUMA_DESIGN.md) — design of the NUMA-aware path itself
 - [`NUMA_GATE_2026-08-23_0.2.0_phase24_waiver.md`](NUMA_GATE_2026-08-23_0.2.0_phase24_waiver.md) — dated owner risk-acceptance record for the queued 0.2.0 release: publishes with Phases 2/4 outstanding (infrastructure unavailable in the dev environment), for that release only
+- [`NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md`](NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md) — owner risk acceptance for `sefer-alloc` 0.3.0: released without Phase 4

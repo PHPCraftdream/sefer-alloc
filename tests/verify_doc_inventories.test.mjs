@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   architectureTestFileCountMatchesReality,
+  bundleTableMatchesCargoToml,
   crateReadmeFeatureListsMatchCargoToml,
   docBuilderMethodsExist,
+  everyFeatureIsDocumentedForUsers,
+  everySettingIsDocumentedForUsers,
   libRsUnsafeInventoryHeaderMatchesReadme,
   productionFeatureBundleDocSitesMatchCargoToml,
   readmeUnsafeInventoryMatchesReality,
@@ -230,10 +233,14 @@ test('doc_builder_methods_exist rejects a method no source defines', () => {
     put('src/lib.rs', 'pub fn budget_bytes() {}');
     put('crates/member/README.md', '`.unwrap()`');
     put('docs/INTEGRATION.md', '');
+    put('docs/CONFIGURATION.md', '');
     put('README.md', '`.budget_bytes(n)`');
     assert.doesNotThrow(() => docBuilderMethodsExist(root));
     put('README.md', '`.decommit_cached_payload(bool)`');
     assert.throws(() => docBuilderMethodsExist(root), /README\.md: \.decommit_cached_payload\(\)/);
+    put('README.md', '');
+    put('docs/CONFIGURATION.md', '`.decommit_cached_payload(bool)`');
+    assert.throws(() => docBuilderMethodsExist(root), /docs\/CONFIGURATION\.md: \.decommit_cached_payload\(\)/);
   });
 });
 
@@ -258,5 +265,44 @@ test('crate_readme_feature_lists_match_cargo_toml rejects a missing feature', ()
     assert.doesNotThrow(() => crateReadmeFeatureListsMatchCargoToml(root));
     put('crates/platform/sefer-platform/README.md', platform.replace('beta-two  empty\n', ''));
     assert.throws(() => crateReadmeFeatureListsMatchCargoToml(root), /sefer-platform\/README\.md feature list differs/);
+  });
+});
+
+const configuration = 'docs/CONFIGURATION.md';
+const mutate = (text, from, to) => {
+  assert.ok(text.includes(from), `mutation target is missing: ${from}`);
+  return text.replaceAll(from, to);
+};
+
+test('every_feature_is_documented_for_users rejects a feature missing from either document', () => {
+  fixture(({ root, put }) => {
+    const docs = [configuration, 'README.md', 'Cargo.toml'];
+    docs.forEach(path => put(path, repo(path)));
+    assert.doesNotThrow(() => everyFeatureIsDocumentedForUsers(root));
+    put('Cargo.toml', mutate(repo('Cargo.toml'), '\n[features]\n', '\n[features]\nbrand-new = []\n'));
+    assert.throws(() => everyFeatureIsDocumentedForUsers(root), error =>
+      /CONFIGURATION\.md: no entry for the feature brand-new/.test(error.message)
+      && /Features matrix: brand-new is not named/.test(error.message));
+  });
+});
+
+test('every_setting_is_documented_for_users rejects a setting the reference never names', () => {
+  fixture(({ root, put }) => {
+    const policy = 'crates/core/sefer-policy/src';
+    cpSync(new URL(`../${policy}`, import.meta.url), join(root, policy), { recursive: true });
+    put(configuration, repo(configuration));
+    assert.doesNotThrow(() => everySettingIsDocumentedForUsers(root));
+    put(configuration, mutate(repo(configuration), 'low_memory', 'removed'));
+    assert.throws(() => everySettingIsDocumentedForUsers(root), /does not mention: low_memory/);
+  });
+});
+
+test('bundle_table_matches_cargo_toml rejects a bundle that changed without the table', () => {
+  fixture(({ root, put }) => {
+    put(configuration, repo(configuration));
+    put('Cargo.toml', repo('Cargo.toml'));
+    assert.doesNotThrow(() => bundleTableMatchesCargoToml(root));
+    put('Cargo.toml', mutate(repo('Cargo.toml'), '\nproduction = [', '\nproduction = ["hardened", '));
+    assert.throws(() => bundleTableMatchesCargoToml(root), /section 3 differs from Cargo\.toml/);
   });
 });

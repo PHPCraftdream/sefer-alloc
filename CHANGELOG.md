@@ -23,6 +23,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### `ghost-lint` becomes a crate of its own, task #728 (2026-12-30)
 
 - [build] `ghost-lint`, the source checker for atomic orderings and step order, is prepared for crates.io as a library and a program (0.1.0). The names of checking macros, their cfg and the directories to read are now settings of the catalog; `docs/verification/ghost-rules.json` states ours, and its rules are unchanged. New CI job `ghost-lint package gates`. No allocator behavior changes.
+### Reference of features and settings, task #727 (2026-12-30)
+
+- [docs] New `docs/CONFIGURATION.md`: every Cargo feature and every setting in plain words, with default, price, platform and what silently switches what off, plus recipes and the memory worst case. It covers settings the README did not explain (`primordial_huge_page`, `large_region`, `low_memory`). The long measurement texts moved from the README to `docs/CONFIGURATION_EVIDENCE.md`. The memory-limit example in `docs/INTEGRATION.md` now limits the pool of small segments too; before, it did not keep its own limit. `scripts/verify-doc-inventories.mjs` fails when a feature or a setting has no entry.
+- [docs] `numa-aware` (opt-in, in no bundle) was not run on a machine with two processor sockets for this release (`docs/NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md`). Check page placement on your own hardware before relying on it. No code changes.
 
 ### README speed table of the current build, task #725 (2026-12-29)
 
