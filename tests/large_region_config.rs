@@ -3,8 +3,8 @@
 #![cfg(feature = "large-region")]
 
 use sefer_alloc::{
-    CachedPayloadDecommit, LargeCacheConfig, LargeRegionConfig, LargeRegionMode, LargeThpMode,
-    ResolvedLargeRegion, SmallSegmentPoolConfig,
+    CachedPayloadDecommit, LargeCacheConfig, LargeCachePolicy, LargeRegionConfig, LargeRegionMode,
+    LargeThpMode, Profile, ResolvedLargeRegion, SmallPoolPolicy, SmallSegmentPoolConfig,
 };
 
 const MIB: usize = 1 << 20;
@@ -197,5 +197,42 @@ fn a_differing_region_config_is_a_conflict() {
         knobs(LargeRegionMode::Always).idle_bytes(0),
     ] {
         assert!(!core.live_config_matches(&with(other)));
+    }
+}
+
+/// Section 5 of `docs/CONFIGURATION.md`: the settings it calls safe leave
+/// `Auto` and its share on. Rejects: one of them counted as an explicit
+/// huge-page, budget or pool setting.
+#[test]
+fn settings_documented_as_safe_leave_auto_on() {
+    for config in [
+        base().huge_page_after_segments(0),
+        base().primordial_huge_page(true),
+        base().depot_budget_bytes(0),
+        base().route_pin_cache_slots(8),
+        base().decay_interval_ms(1).decay_rate_percent(100),
+        base().peak_retention_bytes(64 * MIB),
+        base().headroom_bytes(GIB),
+        LargeCacheConfig::for_profile(Profile::new(), CachedPayloadDecommit::Keep),
+    ] {
+        let got = config.resolved_large_region();
+        assert_eq!(got.mode(), LargeRegionMode::Auto);
+        assert!(got.uses_share());
+    }
+}
+
+/// Section 5 of `docs/CONFIGURATION.md`: the presets it lists switch `Auto`
+/// off. Rejects: a preset that no longer carries the setting named there.
+#[test]
+fn presets_documented_as_unsafe_switch_auto_off() {
+    let profile = |p| LargeCacheConfig::for_profile(p, CachedPayloadDecommit::Keep);
+    for config in [
+        LargeCacheConfig::low_memory(CachedPayloadDecommit::Keep),
+        LargeCacheConfig::large_dense(CachedPayloadDecommit::Keep),
+        profile(Profile::new().small_pool(SmallPoolPolicy::Throughput)),
+        profile(Profile::new().large_cache(LargeCachePolicy::Trimmed64MiB)),
+        profile(Profile::new().large_cache(LargeCachePolicy::LowHeadroom)),
+    ] {
+        assert_eq!(config.resolved_large_region().mode(), LargeRegionMode::Off);
     }
 }

@@ -47,3 +47,44 @@ fn resolved_thp_tuple_has_a_root_name() {
     expected.budget_bytes = 4096;
     assert_eq!(tuple, expected);
 }
+
+/// The recipes of `docs/CONFIGURATION.md` compile as constants and mean what
+/// the text says. The document is compared line by line below.
+#[cfg(all(feature = "production", not(feature = "numa-aware")))]
+#[test]
+fn configuration_recipes_compile_and_resolve() {
+    use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, SmallSegmentPoolConfig};
+
+    const POOL: SmallSegmentPoolConfig = SmallSegmentPoolConfig::new().adaptive_pool_segments(2);
+    const CONTAINER: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Release)
+        .budget_bytes(16 << 20) // address range only: Release gives the pages back
+        .headroom_bytes(8 << 20)
+        .pool(POOL) // at most 8 MiB per thread
+        .route_pin_cache_slots(8)
+        .huge_page_after_segments(0) // Linux: do not ask for huge pages
+        .huge_page_mode(sefer_alloc::LargeThpMode::Off);
+    const SERVER: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
+        .budget_bytes(32 << 20)
+        .headroom_bytes(16 << 20)
+        .pool(SmallSegmentPoolConfig::new().adaptive_pool_segments(8)); // 32 MiB per thread
+
+    assert_eq!(CONTAINER.resolved_budget_bytes(), Some(16 << 20));
+    assert_eq!(CONTAINER.resolved_route_pin_cache_slots(), 8);
+    assert_eq!(CONTAINER.resolved_huge_page_after_segments(), 0);
+    assert_eq!(CONTAINER.pool.resolved_adaptive_pool_segments(), 2);
+    assert_eq!(SERVER.resolved_headroom_bytes(), 16 << 20);
+    assert_eq!(SERVER.pool.resolved_adaptive_pool_segments(), 8);
+
+    let doc = include_str!("../docs/CONFIGURATION.md").replace("\r\n", "\n");
+    let source = include_str!("public_api_root_types.rs").replace("\r\n", "\n");
+    for name in ["CONTAINER", "SERVER"] {
+        let start = format!("    const {name}: LargeCacheConfig");
+        let block = &source[source.find(&start).expect("recipe in this file")..];
+        let block = &block[..=block.find(';').expect("recipe ends")];
+        let block = block.replace("\n    ", "\n").replace(name, "CONFIG");
+        assert!(
+            doc.contains(block.trim_start()),
+            "{name} differs from docs/CONFIGURATION.md"
+        );
+    }
+}
