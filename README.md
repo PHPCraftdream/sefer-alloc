@@ -285,10 +285,11 @@ The performance is honest (numbers from a single Windows dev host with
 criterion `sample_size(10)` — see [Performance](#performance) for the
 disclaimer):
 
-- On **large alloc/free** (`alloc_large` / `dealloc_large`) sefer-alloc is
-  **~12–33× faster than `mimalloc`** (4/16/64 MiB) via the OPT-E large-segment
-  cache — a 4 MiB cycle is ~59 ns vs mimalloc's ~716 ns, and ~302× faster than
-  `System` (measured 2026-07-06, see [docs/ALLOC_BENCH.md](docs/ALLOC_BENCH.md)).
+- On **large alloc/free** (`alloc_large` / `dealloc_large`) sefer-alloc was
+  **~12–33× faster than `mimalloc`** (4/16/64 MiB) on 2026-07-06 via the OPT-E
+  large-segment cache — a 4 MiB cycle took ~59 ns vs mimalloc's ~716 ns, ~302×
+  faster than `System` (one Windows host, an earlier build, the blocks were not
+  written; see [docs/ALLOC_BENCH.md](docs/ALLOC_BENCH.md)).
   Preconditions for these headline ratios: same-size reuse inside the decay
   window with a size factor ≤ 2× (the OPT-E cache holds 8 committed slots) —
   do not extrapolate them to mixed-size or cold-first-touch workloads, where
@@ -769,11 +770,16 @@ current **at the cited run**.
 
 ### Current build (2026-12-29)
 
-`production` on hosted CI machines, nanoseconds for one allocation and one free, lower is better. A time is the
-median of three hosts; "speed-up" is the mimalloc time divided by the SeferAlloc time, lowest and highest of the
-three hosts, so a number below 1 means SeferAlloc is slower. The calls go straight to the allocators, one thread,
-small blocks only. The table comes from `npm run bench:table:paired` through `scripts/t725_table.py`; raw samples
-are in `docs/perf/t725/`. The measured commit adds only the CI job to `5106f0baf` (task #723).
+`production` on hosted CI machines, nanoseconds for one allocation and one free, lower is better. **These are best times,
+not typical ones:** the fastest of 200 short rounds in each process, then the median of three processes, then the median
+of three hosts. "Speed-up" is the mimalloc time divided by the SeferAlloc time on one host, lowest and highest of the
+three hosts, so a number below 1 means SeferAlloc is slower. That range is not a confidence interval, and it is not the
+ratio of the two times shown. One thread, small blocks, mimalloc 0.1.52 (`libmimalloc-sys` 0.1.49); the calls go straight
+to the allocators, not through `#[global_allocator]`. The first three kinds of work run on memory already in use; "new
+working sets" replaces blocks in 16 sets of 256 blocks that were filled before the clock starts. The time includes the
+loop and the write. The table comes from `npm run bench:table:paired` (once as it is, once
+with the regime `fresh:16`) through `scripts/t725_table.py`; raw samples are in `docs/perf/t725/`, all cells in
+[`T725_README_TABLE_summary.csv`](docs/perf/T725_README_TABLE_summary.csv). The measured commit adds only the CI job to `5106f0baf` (task #723).
 
 <!-- T725-TABLE:BEGIN -->
 | Work | Size | SeferAlloc, Linux | mimalloc, Linux | Speed-up, Linux | SeferAlloc, Windows | mimalloc, Windows | Speed-up, Windows |
@@ -795,7 +801,7 @@ are in `docs/perf/t725/`. The measured commit adds only the CI job to `5106f0baf
 | Replace and write, new working sets | 256 B | 5.5 | 10.5 | 1.70–2.09 | 4.5 | 9.2 | 1.58–2.06 |
 | Replace and write, new working sets | 1024 B | 5.6 | 67.6 | 9.43–13.59 | 4.7 | 56.8 | 11.26–13.98 |
 
-SeferAlloc is slower than mimalloc in 7 of 96 host cells: Linux, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.86, 0.91, 0.92; Windows, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.98, 0.99; Windows, "Replace and write 16 bytes", 16 B: 0.96; Windows, "Replace and write 16 bytes", 64 B: 0.98.
+Of the 96 host cells SeferAlloc is faster than mimalloc in 88, equal in 1 and slower in 7: Linux, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.86, 0.91, 0.92; Windows, "Bulk: 1024 allocations, then 1024 frees", 16 B: 0.98, 0.99; Windows, "Replace and write 16 bytes", 16 B: 0.96; Windows, "Replace and write 16 bytes", 64 B: 0.98.
 
 Hosts: Linux on AMD EPYC 7763, AMD EPYC 9V74, Intel(R) Xeon(R) Platinum 8370C; Windows on AMD EPYC 9V45, AMD EPYC 9V74, Intel(R) Xeon(R) Platinum 8370C. Commit `404e5c3fc`.
 <!-- T725-TABLE:END -->
@@ -1312,9 +1318,11 @@ cargo run   --release --example malloc_macro --features "alloc-global alloc-xthr
 The comparisons in this section are older than the table "Current build" above; where they differ, that table is right.
 
 - **Where sefer-alloc wins big:**
-  - **Large alloc/free OPT-E:** 12–33× faster than `mimalloc`, ~237–302× faster
-    than `System` (measured 2026-07-06 post-X-arc, see
-    [docs/ALLOC_BENCH.md](docs/ALLOC_BENCH.md)). The headline.
+  - **Large blocks served from the cache and not written:** 12–33× faster than
+    `mimalloc`, ~237–302× faster than `System` on one Windows host on 2026-07-06
+    ([docs/ALLOC_BENCH.md](docs/ALLOC_BENCH.md)). Filled blocks are another
+    matter: `production-fast` took 1.01 of mimalloc's time on Linux and 0.79 on
+    Windows ([P668](docs/perf/P668_RESULTS.md), `large_dense`).
   - **Real-world churn (the common shape) — leads at 256 B and above.** On the
     realistic writing pattern: **1.57× on
     256 B**, **8.59× on 1024 B** (measured 2026-07-23 via `npm run bench:table`,
@@ -1653,8 +1661,8 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
 - **Some single-thread small-object scenarios are behind `mimalloc`.** In
   `wild` `production` takes 1.1457 [1.0886; 1.2057] of its time on Linux and 1.1513
   [1.1161; 1.1877] on Windows (`docs/perf/P676_OWN_BANK_PRODUCTION.md`, four machines
-  each); `production-fast` takes 1.0454 [1.0402; 1.0506] on Windows on EPYC 7763, the class
-  that failed before, and 1.0559 [1.0388; 1.0732] on EPYC 9V45, three machines
+  each); `production-fast` takes 1.0454 [1.0402; 1.0506] on Windows on EPYC 7763, eight machines,
+  the class that failed before, and 1.0559 [1.0388; 1.0732] on EPYC 9V45, three machines
   (`docs/perf/P683_P684_SPLIT.md`). The older
   flamegraph at [`docs/PROFILE_FLAMEGRAPHS.md §1`](docs/PROFILE_FLAMEGRAPHS.md)
   shows where the time went when it was taken.

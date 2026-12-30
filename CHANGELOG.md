@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### What the comparison tables say, task #733 (2026-12-30)
+
+- [docs] The README states that the times of its table are best times (the fastest of 200 rounds, then medians), how the range is computed and what is measured; the old Large numbers carry their date, host and condition. CI recomputes the table from the raw samples and refuses samples of another regime. No numbers changed.
+
 ### Corrections of the configuration reference, task #729 (2026-12-30)
 
 - [docs] `docs/CONFIGURATION.md`: with several configurations the largest `peak_retention_bytes` decides, not the first; zero conflict counters do not prove that a second static got its settings; `resolved_large_region()` needs `large-region`; a feature of another system added by hand can turn on one that acts on yours; `huge_page_mode(Off)` is a request to the kernel; the cache budget does not count address space reserved for growth; which damaged free-list links each build stops on. README and the module comment of `SeferAlloc` agree with `SECURITY.md` on the last point. No code changes.
@@ -47,7 +51,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### Short free path for blocks aligned above 16, task #723 (2026-12-29)
 
-- [change] `perf(runtime)`: a thread that frees its own small block aligned above 16 takes the short path of `free-lane-own-bank` (in `production`; not with `hardened`) instead of the full chain. An allocate and free pair of 64 bytes at alignment 64 takes 114 instructions instead of 132 in `production` and 123 instead of 148 in `production-fast`; other over-aligned small sizes gain 15 to 36. Alignments up to 16 keep their 87 and 96. A Large pair takes 7 to 25 instructions more, at most 1.4 % (`docs/perf/T723_RESULTS.md`).
+- [change] `perf(runtime)`: a thread that frees its own small block aligned above 16 takes the short path of `free-lane-own-bank` (in `production`; not with `hardened`) instead of the full chain. An allocate and free pair of 64 bytes at alignment 64 takes 114 instructions instead of 132 in `production` and 123 instead of 148 in `production-fast`; other over-aligned small sizes gain 15 to 36. Alignments up to 16 keep their 87 and 96. A Large pair takes 7 to 25 instructions more, at most 1.4 %. In time every over-aligned case is faster; of 24 control cells at alignment 16 two are open and one, 256 bytes in `production-fast` on Linux, takes 1.034 of the time, above the limit of 1.03. The time of Large blocks and of `production-max` was not measured (`docs/perf/T723_RESULTS.md`).
 
 ### Opt-in `production-max` composition, task #716 (2026-12-29)
 
