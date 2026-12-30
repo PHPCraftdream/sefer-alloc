@@ -1,0 +1,1542 @@
+E0_METADATA {"id":"R6a-EX3","head":"325be5842e587d121d63dedafac6bc517d61d6cb","tree":"52b7030510486f489e32b6b333c1c16c3d81ccfc","setup":""}
+E0_METADATA {"id":"R6a-EX3","head":"325be5842e587d121d63dedafac6bc517d61d6cb","tree":"52b7030510486f489e32b6b333c1c16c3d81ccfc","os":"linux x64","toolchain":"rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\nLLVM version: 23.1.8","profile":"debug","recipe":"docs/evidence/reverify-recipes/R6a-EX3.json","recipe_sha256":"dfca6981493cae0127147efdca73d39a21c6005b98ec2cc95187bb4a025f1a0d","registry_activation_hash":"b1931384797e57d2414cc96dfe4f8853344f0058da640548949d0d9f2934dec3"}
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 01/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 02/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 03/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 04/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 05/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 06/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 07/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 08/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 09/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 10/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 11/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 12/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 13/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 14/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 15/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 16/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 17/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 18/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 19/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
+
+E0_STEP {"id":"R6a-EX3","kind":"baseline","name":"Run 20/20: current Linux NUMA mock unknown-bucket test","argv":["cargo","test","--locked","--all-features","--test","r6_fix_p3_numa_unknown_bucket","--","--format","pretty"],"env":{"RUSTFLAGS":"--cfg numa_shim_mock","CARGO_TERM_COLOR":"never","CARGO_TERM_QUIET":"true"},"expect":{"exit":0,"stdoutRegex":["test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket [.][.][.] ok"]}}
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-memstat/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+27 ~ harness = false
+28 + [lints]
+29 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+27 ~ harness = false
+28 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/platform/proc-probe/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+32 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+30 ~ proc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+31 + [lints]
+   |
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/bench/malloc-bench-rs/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+25 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+23 ~ mimalloc = "0.1"
+24 + [lints]
+   |
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:13:12
+   |
+12 | repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   |              ----------------------------------------------
+13 | homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/verify/globalalloc-model/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+75 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+73 ~ proptest = { version = "1" }
+74 + [lints]
+   |
+
+running 1 test
+test unknown_bucket_bit_is_cleared_after_node_gets_dedicated_bucket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+E0_STEP_END {"code":0,"signal":null,"error":null}
+E0_STDOUT d2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICA9IG5vdGU6IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICB8CjI3IH4gaGFybmVzcyA9IGZhbHNlCjI4ICsgW2xpbnRzXQoyOSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjcgfiBoYXJuZXNzID0gZmFsc2UKMjggKyBbbGludHNdCiAgIHwKd2FybmluZzogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gCiAgLS0+IGNyYXRlcy9wbGF0Zm9ybS9wcm9jLXByb2JlL0NhcmdvLnRvbWwKICAgPSBub3RlOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdApoZWxwOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgfAozMCB+IHByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9CjMxICsgW2xpbnRzXQozMiArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMzAgfiBwcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQozMSArIFtsaW50c10KICAgfAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL2JlbmNoL21hbGxvYy1iZW5jaC1ycy9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQoyNSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKMjMgfiBtaW1hbGxvYyA9ICIwLjEiCjI0ICsgW2xpbnRzXQogICB8Cndhcm5pbmc6IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YAogIC0tPiBDYXJnby50b21sOjEzOjEyCiAgIHwKMTIgfCByZXBvc2l0b3J5ID0gImh0dHBzOi8vZ2l0aHViLmNvbS9QSFBDcmFmdGRyZWFtL3NlZmVyLWFsbG9jIgogICB8ICAgICAgICAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCjEzIHwgaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIHwgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCiAgIHwKICAgPSBub3RlOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0CmhlbHA6IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAp3YXJuaW5nOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAKICAtLT4gY3JhdGVzL3ZlcmlmeS9nbG9iYWxhbGxvYy1tb2RlbC9DYXJnby50b21sCiAgID0gbm90ZTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKaGVscDogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQo3NSArIHdvcmtzcGFjZSA9IHRydWUKICAgfApoZWxwOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIHwKNzMgfiBwcm9wdGVzdCA9IHsgdmVyc2lvbiA9ICIxIiB9Cjc0ICsgW2xpbnRzXQogICB8CgpydW5uaW5nIDEgdGVzdAp0ZXN0IHVua25vd25fYnVja2V0X2JpdF9pc19jbGVhcmVkX2FmdGVyX25vZGVfZ2V0c19kZWRpY2F0ZWRfYnVja2V0IC4uLiBvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDAuMDFzCgo=
