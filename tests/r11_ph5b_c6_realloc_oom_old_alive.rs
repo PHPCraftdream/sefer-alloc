@@ -26,9 +26,10 @@ fn assert_failed_realloc_preserves_old(size: usize, align: usize) {
     );
     // SAFETY: null realloc result preserves the original live allocation.
     let bytes = unsafe { core::slice::from_raw_parts(old_ptr, size) };
+    // The first changed byte, not the slices: a failure would print megabytes.
     assert_eq!(
-        bytes,
-        &vec![0xA7; size][..],
+        bytes.iter().position(|&byte| byte != 0xA7),
+        None,
         "old allocation pattern changed after failed realloc"
     );
     // SAFETY: old_ptr remains live with its original exact layout.
