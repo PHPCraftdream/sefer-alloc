@@ -132,7 +132,7 @@ trigger below).
 
   `LargeCacheMode` is `#[non_exhaustive]`; the other variant, `IdleRelease`,
   needs the feature `large-cache-idle-release`; with `production` it is
-  accepted and resolves to `Lazy`. A future background-scavenger mode (e.g. a dedicated thread
+  accepted and resolves to `Lazy`. (`start_maintenance()` is something else: it serves the heaps of exited threads only.) A future background-scavenger mode (e.g. a dedicated thread
   visiting idle shards on a timer so a quiescent shard still gets decay)
   may be added as a non-breaking change, but it does not exist today —
   earlier `Background`/`Both` placeholders were never implemented and have
@@ -144,66 +144,16 @@ continuous. A thread that goes quiet after a burst keeps its cache, because no
 later call runs a step: call `trim_current_thread()` there. Only `budget_bytes`
 limits the cache; `headroom_bytes` does not.
 
-### 3.4 Large-block THP selectors (Linux, task #332 stage A)
+### 3.4 Huge pages for Large blocks (Linux)
 
-Two additional `LargeCacheConfig` knobs refine the existing Large-block
-THP policy (see the README section "Large-block THP advice" for the full
-policy: supported ordinary Linux fresh Large path only, `align < SEGMENT`,
-non-NUMA, `alloc-decommit`). The **defaults are unchanged**: an unset config behaves exactly as
-before these knobs existed.
-
-| Builder method | Default | Meaning |
-|---|---|---|
-| `.huge_page_extent(e)` | `ThpExtent::PayloadPrefix` | Which byte range of an eligible fresh Large mapping the positive `MADV_HUGEPAGE` advice covers. `PayloadPrefix` ends at the 2 MiB floor of the requested block's end (last huge page's rounding slack untouched); `UsablePrefix` covers the whole usable (rounded-up) prefix, slack included. The advised range always clamps to the usable span and the budget remainder, rounds down to the 2 MiB granule, and never extends into the mapping's `reserved_capacity`. Ignored by mode `Off`. |
-| `.huge_page_origins(o)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy. Every fresh Large mapping's origin is threaded explicitly through the advice call — never inferred from size or pointer: ordinary allocations (including `alloc_zeroed`, batch, aligned) are `Alloc`; destinations of a realloc move (own move leg, foreign move leg, Small/medium→Large promotion) are `ReallocMove`. `AllocOnly` and `ReallocMoveOnly` restrict policy to one origin. A denied origin attempts neither the positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect (no ledger change, no diagnostics). Cache hits and in-place growth never advise regardless. |
-
-Both knobs share the existing policy rules: process-wide, first config
-wins (the first heap materialised with any of the seven large-THP knobs
-publishes the whole write-once tuple; later differing configs are ignored
-and counted in `AllocStats::thp_tuple_conflicts`), explicit-only (a
-knobless config publishes nothing), and a no-op under `numa-aware`.
-Scope: the policy applies on the Linux/Android policy scope, but the
-`MADV_NOHUGEPAGE` (no-THP) branch itself runs only on the supported
-ordinary Linux path; denied-origin filtering works on every
-advice-capable path. The first-config tuple remains process-wide and write-once: its first
-publishing config fixes that tuple, and later config conflicts are still
-counted in `AllocStats::thp_tuple_conflicts`. Separately, the Stage B runtime
-setter can change policy, including extent and origins, for **new fresh Large
-reservations**. It does not rebind the first-config tuple itself or revisit
-existing mappings; a version-zero reservation continues to use the
-`ThpRuntime::current()` first-config tuple.
-
-```rust
-use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, ThpExtent, ThpOrigins};
-
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
-    .huge_page_extent(ThpExtent::UsablePrefix) // advise the rounded-up prefix too
-    .huge_page_origins(ThpOrigins::AllocOnly); // realloc moves never advise
-```
-
-`ThpExtent` and `ThpOrigins` are re-exported from the crate root
-(`sefer_alloc::{ThpExtent, ThpOrigins}`) and from
-`sefer_alloc::alloc_core`, behind `alloc-core` + `alloc-decommit`, like
-the other THP types; the `sefer_alloc::alloc_core` path additionally needs
-the `internals` feature, the crate-root path does not.
-
-**Source compatibility:** `LargeCacheConfig` gained two new public
-fields (`huge_page_extent`, `huge_page_origins`). This is a **source
-break for one construction style only**: field-complete struct literals
-naming every field (without `..base` struct update) stop compiling until
-the two new fields are added to the literal; a literal ending in
-`..LargeCacheConfig::new(CachedPayloadDecommit::Keep)` keeps compiling.
-`LargeCacheConfig::new(choice)` and the builder setters (including the two
-above) are unaffected; `LargeCacheConfig::DEFAULT` no longer exists (task
-#544 / P623) — the mandatory `CachedPayloadDecommit` choice is passed to
-`new(choice)` instead. The same
-does not apply to the public `ThpTuple` struct, which is
-`#[non_exhaustive]`: outside its crate start from `ThpTuple::DEFAULT` and
-assign fields, a struct literal does not compile. The doc-hidden
-low-level `AllocCore::alloc_large` gained an `origin` parameter
-(hidden path only — ordinary `alloc`/`realloc` callers are unaffected).
-The internal origin tag `ReservationOrigin` stays internal: it is not
-re-exported from the crate root and none is intended.
+New Large blocks of 8 MiB and more ask for huge pages by default. Seven settings
+change that, and
+[`CONFIGURATION.md` section 6.6](CONFIGURATION.md#66-huge-pages-for-large-blocks-linux)
+explains each one. Two things to know before you touch any of them: the first
+configuration that sets one fixes all seven for the process, and setting any of
+them, even to its default, switches off the automatic huge pages of
+`production-fast` and `production-max` (on Windows its 64 KiB pages for Large
+blocks). Only programs on plain `production` should set them, after measuring.
 
 ---
 
@@ -245,8 +195,8 @@ async fn main() {
 What this means in practice:
 - No heap caches more than 24 MiB of Large blocks and 16 MiB of empty small
   segments; the main thread and four workers together at most 200 MiB. Smaller
-  items (parked blocks, lookup cache, the first segment of a heap) add up to about
-  15 MiB per thread, so about 235 MiB remain for live data. For less, see the
+  items (lists of small blocks, lookup cache, the first segment of a heap) add up to about
+  17 MiB per thread, so about 225 MiB remain for live data. For less, see the
   recipe "Small container" in [`CONFIGURATION.md`](CONFIGURATION.md#small-container).
 - Below 8 MiB the Large cache is left alone.
 - For every 200 ms that passed, a large alloc or free gives back 25 % of the excess

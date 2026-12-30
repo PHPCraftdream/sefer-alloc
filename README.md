@@ -86,7 +86,8 @@ fn main() {
 
 The argument is a required choice about freed Large blocks (above about 253 KiB) that the allocator keeps for reuse:
 `CachedPayloadDecommit::Keep` keeps their memory, so the next use is fast; `CachedPayloadDecommit::Release` gives the
-memory back at once and keeps only the address range. Take `Keep` if you do not know.
+memory back at once and keeps only the address range (Linux and Windows; no effect on macOS). Take `Keep` if you do not
+know.
 
 ### Memory policy — read this before you deploy `SeferAlloc::new(choice)`
 
@@ -96,8 +97,8 @@ memory back at once and keeps only the address range. Take `Keep` if you do not 
 - **Nothing is given back while the program does nothing.** Release steps run inside later allocations and frees. Call
   `SeferAlloc::trim_current_thread()` on a thread before it goes idle.
 - **To bound it with `production`,** set `budget_bytes` (Large blocks) and `adaptive_pool_segments` (small segments); both
-  count per thread. `headroom_bytes` is not a limit. With `production-fast` and `production-max` these two settings also
-  switch parts of the bundle off; there set `peak_retention_bytes` instead.
+  count per thread. `headroom_bytes` is not a limit. With `production-fast` and `production-max` the same two settings
+  give the limit, but switch parts of the bundle off; `peak_retention_bytes` there reduces only the extra 768 MiB.
 - **A Large block takes whole 4 MiB steps** of address space, on Windows also of commit: 260 KiB takes 4 MiB. On Windows
   the feature `windows-large-spans` (in `production-fast`) avoids that: 260 KiB takes 320 KiB.
 
@@ -261,7 +262,7 @@ to you (cross-compilation, audit perimeter, supply-chain surface),
 `unsafe` smeared across their hot paths and ask auditors to trust the
 narrative. `sefer-alloc` makes the claim compiler-enforced: the default
 build is `#![forbid(unsafe_code)]` at the top;
-the moment any allocator feature (`experimental`, `alloc-core` and
+the moment one of the features with own `unsafe` code (`experimental`, `alloc-core` and
 above) is on, the crate switches to `#![deny(unsafe_code)]` and the
 confined seams lift it with `#![allow(unsafe_code)]` only inside named
 files. The compiler enforces it — a stray `unsafe` outside a named seam is
@@ -921,7 +922,7 @@ growing or densely written blocks.)
 The cache is byte-budget'd (per-shard, default unbounded — set via
 `LargeCacheConfig::new(CachedPayloadDecommit::Keep).budget_bytes(n)` in `SeferAlloc::with_config` to cap
 it, where `budget_bytes(0)` disables caching), with lazy 10 %/sec exponential
-decay back to `live + headroom`. There is no per-span size cap — a 30 GB
+decay back to its level (`headroom_bytes`, or more once the heap has learned that it needs it). There is no per-span size cap — a 30 GB
 segment on a 64 GB box is cacheable now. The 0.3.0 `span_usable` fix (#134)
 keeps this win without unbounded RSS amplification across cache reuse.
 
@@ -1140,7 +1141,8 @@ real cost was a stale per-heap key stamped into the freed block's **body**
 the key survived the free and forced a slow-path scan plus a cold/conflict cache
 line touch at the 256 B stride. **Э6 removed the key entirely**: the two exact
 oracles (in-magazine scan + the `BinTable` `is_free` bitmap, both hot metadata)
-now run unconditionally and **the own-thread magazine free path does not
+ran unconditionally at that time (since then they are compiled
+in only with `misuse-checks`: `production` does not detect double frees) and **the own-thread magazine free path does not
 touch the block body**. The later-added remote spill was removed by the
 terminal-sidecar cutover. On the historical realistic writing pattern
 sefer-alloc now **leads at every size** (256 B
@@ -1306,6 +1308,8 @@ cargo run   --release --example malloc_macro --features "alloc-global alloc-xthr
 ```
 
 ### Honest verdict
+
+The comparisons in this section are older than the table "Current build" above; where they differ, that table is right.
 
 - **Where sefer-alloc wins big:**
   - **Large alloc/free OPT-E:** 12–33× faster than `mimalloc`, ~237–302× faster
@@ -1477,17 +1481,17 @@ price, conflicts and when to use it. All allocator features need a 64-bit target
 | [`windows-large-64k-pages`](docs/CONFIGURATION.md#windows-large-64k-pages) | 64 KiB pages for Large blocks that prove to be filled | `production-fast` and larger | Windows |
 | [`bounded-ingress-sweep`](docs/CONFIGURATION.md#bounded-ingress-sweep) | No long pause when other threads freed many of your blocks | `production-max` | every system |
 | [`large-realloc-growth-room`](docs/CONFIGURATION.md#large-realloc-growth-room) | A doubling buffer grows in place | `production-max` | Linux |
-| [`aligned-medium-classes`](docs/CONFIGURATION.md#aligned-medium-classes) | Blocks of 256 KiB to 1 MiB with an alignment above 16 share segments | `production-max` | Windows |
+| [`aligned-medium-classes`](docs/CONFIGURATION.md#aligned-medium-classes) | Blocks of 253 KiB to 1 MiB with an alignment above 16 share segments | `production-max` | Windows |
 | [`misuse-checks`](docs/CONFIGURATION.md#misuse-checks) | Most wrong and double frees are ignored and counted; without it they are undefined behaviour | none | every system |
 | [`hardened`](docs/CONFIGURATION.md#hardened) | `misuse-checks`, and the process stops on damaged free lists; slower | none | every system |
 | [`alloc-stats`](docs/CONFIGURATION.md#alloc-stats) | Counts cache hits in `stats()` | none | every system |
 | [`numa-aware`](docs/CONFIGURATION.md#numa-aware) | Memory near the processor on machines with several sockets; switches many other features off; not verified on such a machine | none | Linux, Windows |
-| [`medium-classes`](docs/CONFIGURATION.md#medium-classes) | Blocks of 256 KiB to 1 MiB share segments; `realloc` of them is much slower | none | every system |
+| [`medium-classes`](docs/CONFIGURATION.md#medium-classes) | Blocks of 253 KiB to 1 MiB share segments; `realloc` of them is much slower | none | every system |
 | [`virgin-zero-skip`](docs/CONFIGURATION.md#virgin-zero-skip) | Zeroed small blocks that were never used are not zeroed again | none | every system |
 | [`large-cache-idle-release`](docs/CONFIGURATION.md#large-cache-idle-release) | A Large block goes back after a pause; no effect with any bundle | none | every system |
 | [`small-segment-lazy-commit`](docs/CONFIGURATION.md#small-segment-lazy-commit) | Every small segment is committed as it is used; many more system calls | none | Windows |
 | [`exact-span-large`](docs/CONFIGURATION.md#exact-span-large-experimental) | Experimental: Large blocks take whole pages instead of whole 4 MiB; growing is slower | none | every system |
-| [`large-reserved-capacity`](docs/CONFIGURATION.md#large-reserved-capacity-experimental) | Experimental: room to grow for `exact-span-large` | none | mainly Windows |
+| [`large-reserved-capacity`](docs/CONFIGURATION.md#large-reserved-capacity-experimental) | Experimental: room to grow for `exact-span-large` | none | every system |
 | [`experimental`](docs/CONFIGURATION.md#experimental) | Older handle containers for many readers; deprecated | none | every system |
 | [`pinning`](docs/CONFIGURATION.md#pinning) | `PinnedRunner`: one worker thread per processor core | none | every system |
 | [`batch-api`](docs/CONFIGURATION.md#batch-api) | Allocate or free many blocks in one call; no stability promise | none | every system |
@@ -1731,8 +1735,9 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   cap above, a single-threaded async server holding one 260 KiB buffer
   per connection hits the cap after 4095 connections with up to
   ~16 GiB committed for ~1 GiB requested — and the next request returns
-  null → `handle_alloc_error` (abort) in a `GlobalAlloc` consumer. The
-  experimental, opt-in `exact-span-large` feature sizes the reservation
+  null → `handle_alloc_error` (abort) in a `GlobalAlloc` consumer. On Windows
+  `windows-large-spans` (in `production-fast`) avoids most of this: 260 KiB
+  takes 320 KiB. The experimental, opt-in `exact-span-large` feature sizes the reservation
   to the page-exact request instead (260 KiB → ~264 KiB); it is
   CONDITIONAL-GO, not promoted, with a known realloc-growth regression —
   see item 28 in [`docs/perf/OPEN_ITEMS.md`](docs/perf/OPEN_ITEMS.md).

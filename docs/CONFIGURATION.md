@@ -100,7 +100,9 @@ A feature that does not act on your system is harmless there: it compiles and ch
 - **Price:** up to 768 MiB more freed memory kept per process (`peak-retention`); about 34 KiB more bookkeeping per
   heap and up to eight times as many small blocks cached per thread (`small-lane-batch`); more resident memory for
   blocks that are allocated and only partly written (huge pages on Linux, 64 KiB pages on Windows). On Windows a buffer
-  that doubles by `realloc` in fresh memory is about 8 % slower.
+  that doubles by `realloc` in fresh memory is about 8 % slower. On Linux, once Large blocks prove to be filled, they live
+  in shared areas (`large-region`): `realloc` of a block below 32 MiB then always copies, and each area counts with
+  256 MiB where address space is limited.
 - **One load that can get slower:** handing 1 MiB blocks from thread to thread took 1.13 to 1.74 times as long on Intel
   processors and 0.87 to 0.93 on AMD, with about double the peak memory; measured with `production` plus
   `dense-large-huge` alone ([T711](perf/T711_RESULTS.md)).
@@ -151,6 +153,9 @@ Cargo builds one copy of `sefer-alloc` with the union of all features anybody in
 dependency enables `sefer-alloc/hardened`, your program gets `hardened`. `default-features = false` in your own
 `Cargo.toml` does not undo that; only changing the dependency does. See what you really get with
 `cargo tree -e features -i sefer-alloc`.
+
+**If you write a library:** do not enable allocator features and do not declare a `#[global_allocator]`. Both decisions
+belong to the application.
 
 ---
 
@@ -287,7 +292,8 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
   them in larger groups and loads the next block into the processor cache early. Larger blocks keep 16.
 - **In:** `production-fast`, `production-max`. **Acts on:** every system. **Off under:** `hardened`.
 - **Price:** about 34 KiB per heap and up to eight times as many cached small blocks. One corruption check is weaker:
-  a write after free that adds 1 to 7 to the first word of a block can go unnoticed. 64-bit processors of the Pentium 4
+  every build stops the process when it meets a damaged link between free blocks, but with this feature a write after free
+  that adds 1 to 7 to the first word of a block is not recognised as damage. 64-bit processors of the Pentium 4
   family stop with an illegal instruction.
 
 #### `class-run-records`
@@ -316,14 +322,16 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
   because the system delivers such memory already zeroed. Reused blocks are still zeroed.
 - **In:** none. **Acts on:** every system.
 - **Use it when** your program allocates many zeroed small buffers and writes only part of them, or writes them much
-  later. In other programs no gain was found. Memory that went back to the system and was taken again counts as new.
+  later. In other programs no gain was found. Memory that went back to the system and was taken again counts as new:
+  it is a new mapping, which every system delivers zeroed.
 - **Large blocks** do not need it: a new Large block is never zeroed a second time in any build.
 - **Price:** the guarantee "this memory is zero" then rests on the allocator's own record of unused blocks.
 
 #### `small-segment-lazy-commit`
 
 - **Does:** on Windows all small segments are committed as they are used, not only the first one of a heap.
-- **In:** none. **Acts on:** Windows. **Off under:** `numa-aware`. It switches `windows-64k-pages` off.
+- **In:** none. **Acts on:** Windows. **Off under:** `numa-aware`. It switches `windows-64k-pages` off, but not
+  `windows-large-64k-pages`.
 - **Price:** 50 to 75 times as many system calls when a heap repeatedly empties and refills segments.
 - **Use it when** commit is scarce and heaps do not shrink and grow all the time.
 
@@ -335,7 +343,8 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
   [`huge_page_mode`](#huge_page_mode)). This feature adds the smaller Large blocks, if they are worth it: it watches
   whether your Large blocks are really filled. After two blocks with at least half of their pages written, new Large
   blocks of any size get huge pages. When more than half of the last eight checked blocks were not filled, the smaller
-  blocks go back to 4 KiB pages.
+  blocks go back to 4 KiB pages. The request covers the block's whole span, so a 300 KiB block, whose span is 4 MiB, can
+  get a huge page too.
 - **In:** `production-fast`, `production-max`. **Acts on:** Linux with THP mode `madvise` and 4 KiB pages. On Windows it
   does nothing by itself; `windows-large-64k-pages` uses the same detector.
 - **Gain:** filling Large blocks took 0.43 of the time ([P650](perf/P650_DENSE_GATE_RESULTS.md)).
@@ -412,14 +421,14 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Gain** against `production`, 16 such blocks in use at once: allocating about 31 times and freeing about 211 times
   faster. A heap can also hold many more of them, see [limits](#limits-worth-knowing).
 - **Price:** growing such a block with `realloc` copies it and was about 2100 times slower than growing a Large block in
-  place. In that test (allocate 16 blocks, resize them, free them) the feature paid off up to about 200 `realloc` calls
-  in total per round
+  place: about 82 µs per call. Rule of thumb from that test: worthwhile if a block is resized at most about
+  ten times in its life, not if it grows step by step
   ([R22-18](perf/R22_18_MEDIUM_CLASSES_FATE_DECISION.md)).
 - **Use it for** many buffers of 256 KiB to 1 MiB that keep their size.
 
 #### `aligned-medium-classes`
 
-- **Does:** the same sizes, but only for requests of 253 KiB to 1 MiB that ask for an alignment above 16 bytes, for
+- **Does:** the same as `medium-classes`, with all its consequences, but only for requests of 253 KiB to 1 MiB that ask for an alignment above 16 bytes, for
   example 64 KiB. Other requests are untouched. Allocating, writing and freeing such blocks took 0.48 of the time of
   `production-fast` ([T712](perf/T712_RESULTS.md)).
 - **In:** `production-max`. **Acts on:** Windows (on Linux it was slower, so it does nothing there).
@@ -437,7 +446,7 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 
 #### `large-reserved-capacity` (experimental)
 
-- **Does:** repairs part of that price: a Large block reserves four times its address space (at most 64 MiB) and grows
+- **Does:** repairs part of that price: a Large block reserves four times its address space (64 MiB in all at most) and grows
   into it without moving. It turns on `exact-span-large`.
 - **In:** none. **Acts on:** every system. The reserve costs no RAM until it is written; on Windows it costs no commit
   either, on Linux with strict overcommit it counts in full. Blocks of 64 MiB and more get no reserve. **Off under:**
@@ -472,6 +481,8 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Switches off:** the short path of `free-lane-own-bank`, all of `small-lane-batch`, `large-region` and
   `compact-segment-prefix`. Everything else in the bundles keeps working.
 - **Price:** the lost speedups and 256 KiB more per small segment.
+- **Damaged lists without this feature:** every build stops when a link points outside the segment or between two
+  16-byte steps. `hardened` also recognises links that look possible but lead to a wrong place, and loops.
 - **`misuse-checks` or `hardened`?** The first ignores and counts a bad free; the second also stops the process on
   damage. Both are aids for finding bugs, not a guarantee that every bad free is harmless.
 
@@ -489,7 +500,8 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Switches off:** all huge-page requests on Linux, `dense-large-huge`, `large-region`, `windows-64k-pages`,
   `windows-large-64k-pages`, `primordial-lazy-commit`, `small-segment-lazy-commit`, `large-realloc-growth-room`,
   `bounded-ingress-sweep`, the reserve of `large-reserved-capacity` and the mode of `large-cache-idle-release`.
-  `SeferAlloc::set_huge_page_policy` returns an error. No message tells you so.
+  `SeferAlloc::set_huge_page_policy` returns an error. No message tells you so, and it happens on every system, on macOS
+  too.
 - **Not verified** on a machine with two sockets, and no speedup was measured
   ([record](NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md)). Use it only on such a machine, after measuring with and
   without it.
@@ -499,7 +511,8 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 #### `experimental`
 
 - **Does:** adds three older handle containers for many readers, `LockFreeRegion`, `EpochRegion` and `ShardedRegion`.
-  They are deprecated; use `SyncRegion` in new code. It does not change the allocator and works without it.
+  They are deprecated; use `SyncRegion` in new code. It is not an allocator feature: it neither needs nor changes the
+  allocator.
 - **In:** none. **Needs** `std` and 64-bit atomics.
 
 #### `pinning`
@@ -609,14 +622,17 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 - All settings need `alloc-decommit`, which every bundle has. A setting that needs one more feature says so.
 - All methods are `const`; the values are fixed when the program is compiled. The allocator reads no environment
   variables. The one exception is [`set_huge_page_policy`](#changing-them-while-the-program-runs).
-- No value is rejected and none panics: out-of-range values are rounded or limited as described.
+- No value is rejected and none panics: out-of-range values are rounded or limited as described. Where no range is
+  given, every number is allowed.
 - **Scope.** *Per heap* settings belong to the heap of a thread. *Per process* settings exist once.
 - **If two configurations disagree.** With one `#[global_allocator]` this cannot happen. With several `SeferAlloc`
   statics in one program, a per-heap setting is fixed for a heap by the static that created that heap, also when a later
   thread takes the heap over; a per-process setting is fixed by the first static used in the process, its defaults
-  included. A different later value is ignored and counted: `stats().config_conflicts` per heap,
+  included (exception: the seven huge-page settings of Large blocks are fixed by the first static that sets one of them).
+  A different later value is ignored and counted, once each time it is asked for: `stats().config_conflicts` per heap,
   `stats().process_config_conflicts` per process, `stats().thp_tuple_conflicts` for the huge-page settings of Large
-  blocks.
+  blocks. Such a count is harmless for memory safety, but a limit you rely on may not be in force: give all statics the
+  same configuration.
 
 ### 6.1 Overview
 
@@ -652,9 +668,9 @@ the Large cache.
 | Next use of the block | fast, no page faults | Linux: page faults again; Windows: one more system call and page faults |
 | Choose it when | speed matters, or you do not know | memory matters more than the speed of Large blocks |
 
-- `Release` changes nothing on macOS and the BSDs.
+- On macOS and the BSDs `Release` gives no memory back; there it only has the side effect named below.
 - Without `alloc-decommit` there is no Large cache; the argument is still required and has no effect.
-- **Also changes:** `Release` switches off `peak-retention` and the default mode of `large-region`.
+- **Also changes:** `Release` switches off `peak-retention` (on every system) and the default mode of `large-region`.
 
 #### `budget_bytes`
 
@@ -685,13 +701,15 @@ hold more, and only later Large calls bring it down to this level.
 
 How often one release step becomes due.
 
-- **Default:** 1000 ms. **`0`:** one step at every Large allocation and free.
+- **Default:** 1000 ms.
 - Steps are not run by a timer. They run inside Large allocations and frees of the same thread, and only while the cache
-  is above its level. To stay cheap the clock is read at every 64th such call. So a thread that makes only a few Large
+  is above its level. To stay cheap the clock is read only at every 64th such call. So a thread that makes only a few Large
   calls after a burst gives back little or nothing: use [`trim_current_thread()`](#8-giving-memory-back) there.
 - How much one check gives back: the share [`decay_rate_percent`](#decay_rate_percent) of the excess for each interval
   that has passed, at most 8 intervals. The work is spread out: one call stops after about 16 MiB (a single larger span
   goes back whole), and the next Large calls do the rest.
+- **`0`:** no clock at all; every single Large allocation and free runs one step. That is the way to shrink the cache in a
+  thread that makes few Large calls.
 - The same interval paces the pool: at most one empty small segment is given back per interval.
 - **Lower:** memory goes back sooner, more page faults. **Higher:** the reverse.
 
@@ -729,7 +747,8 @@ To save memory, set the upper limit. Few programs need the lower one.
 **The upper limit in every bundle.** The pool follows the program: it starts at the lower limit, grows up to the number
 of small segments the heap recently had in use, and never beyond this limit.
 
-- **Default:** 64 segments and 256 MiB per heap. The smaller of the two counts (a segment is 4 MiB).
+- **Default:** 64 segments and 256 MiB per heap. The smaller of the two counts (a segment is 4 MiB; a rest below 4 MiB is
+  cut off), so raise both together if you want more. At most 4095 segments.
 - **`0`:** no pool; every emptied small segment goes straight back to the system.
 - **Lower:** less memory, more system calls when a heap shrinks and grows again.
 - **Needs** `small-pool-adaptive` (every bundle has it); without it the methods do not exist.
@@ -743,7 +762,8 @@ What they mean depends on the build:
 | every bundle (`small-pool-adaptive` on) | the **lower** limit. Not set: 1 segment. It does not limit the pool from above |
 | `alloc-decommit` without `small-pool-adaptive` | the fixed size of the pool. Not set: 4 segments (16 MiB) |
 
-- The smaller of the two counts, and a value you leave out counts as 4 segments or 16 MiB. So **set both together**:
+- If you set neither, the "not set" value of the table holds. If you set at least one, the smaller of the two counts, and
+  the one you left out counts as 4 segments or 16 MiB. So **set both together**:
   `.pool_segments(8)` alone gives `min(8, 16 MiB / 4 MiB)` = 4. In a bundle that raises the lower limit from 1 to 4; in
   the fixed build it changes nothing.
 - **`.pool_segments(0)` or `.pool_byte_cap(0)`:** no pool at all, whatever the adaptive limits say.
@@ -860,7 +880,7 @@ alignment of 4 MiB or more; not on Windows or macOS.
 
 #### `huge_page_realloc_min_bytes`
 
-- **Default:** not set; then `huge_page_block_min_bytes` applies.
+- **Default:** not set; then `huge_page_block_min_bytes` applies. **`0`:** every such block.
 - A separate minimum for blocks created when a growing buffer moves. With 1 MiB a doubling buffer took about 0.55 of the
   time ([P410](perf/P410_REALLOC_MOVE_THP_MIN_RESULTS.md)).
 
@@ -904,7 +924,7 @@ const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Ke
 | `region_bytes` | 256 MiB | size of one shared area; 64 MiB to 1 GiB, rounded down to a power of two |
 | `max_bytes` | 4 GiB | most address space of areas per heap; at least one area and at most 64; `0` switches the feature off |
 | `max_block_bytes` | 32 MiB | larger blocks get their own mapping; 1 MiB to half an area |
-| `idle_bytes` | same as `headroom_bytes`; with `peak-retention` up to the heap's recent peak, counted against `peak_retention_bytes` | free memory inside the areas that stays resident; `0` gives it back at once |
+| `idle_bytes` | same as `headroom_bytes`, never more than `budget_bytes` if that is set (this matters for the mode `Always`); with `peak-retention` up to the heap's recent peak, counted against `peak_retention_bytes` | free memory inside the areas that stays resident; `0` gives it back at once |
 
 None of these methods switches another feature off.
 
@@ -947,25 +967,30 @@ Per heap, that is per thread that allocates, in the bundle `production` with def
 | Large cache, right after a burst | the last **8** freed spans, whatever their size; more spans (up to 256) only while all together stay below 256 MiB or, once the heap has learned that it needs more, below its recent peak | `budget_bytes` |
 | Large cache, after enough later Large calls | 256 MiB, or the recent peak once learned | `headroom_bytes`, `budget_bytes` |
 | Pool of empty small segments | 256 MiB, and not more than the heap recently had in use | `adaptive_pool_segments` |
+| The thread's own lists of small blocks, if it uses every size | about 2.3 MiB (2.6 with `small-lane-batch`) | no setting |
 | Parked small blocks | about 1.2 MiB | `depot_budget_bytes` |
 | Lookup cache of a thread that frees other threads' blocks | about 9.3 MiB | `route_pin_cache_slots` |
 | First segment of the heap | up to 4 MiB, also after the thread has exited; the next new thread uses it | number of threads at one time |
 
 `production-fast` and `production-max` add at most 768 MiB for the whole process (`peak_retention_bytes`) and, with
-`large-region`, free memory inside the shared areas up to `headroom_bytes` per heap.
+`large-region`, free memory inside the shared areas up to `headroom_bytes` per heap (what goes beyond that, up to the
+recent peak, is part of the 768 MiB). `peak_retention_bytes` limits only this extra part, not the rows above.
 
 These are limits, not typical values: a thread never keeps memory it did not use. On Linux and macOS only memory that
 was written counts as resident. To plan for a limit, add up:
 
 ```text
-threads × (budget_bytes + adaptive_pool_segments × 4 MiB + depot_budget_bytes + 0.3 MiB
+threads × (budget_bytes + adaptive_pool_segments × 4 MiB + depot_budget_bytes + 3 MiB
            + route_pin_cache_slots × 0.29 MiB + 4 MiB)  +  live data
 ```
 
-With `Release` (on Linux and Windows) `budget_bytes` counts as 0 here: it is only address space.
+The formula needs `budget_bytes` to be set. Without it put in the larger of 256 MiB, your eight largest Large blocks and
+the thread's peak of Large blocks. With `Release` (on Linux and Windows) `budget_bytes` counts as 0: it is only address
+space.
 
 **Example.** 32 threads that each now and then free blocks of 10 MB (spans of 12 MiB) under default settings. Each thread
-keeps at most the larger of 8 × 12 = 96 MiB and 256 MiB, so the process up to 32 × 256 MiB = 8 GiB. With
+keeps at most the larger of 8 × 12 = 96 MiB and 256 MiB, so the process up to 32 × 256 MiB = 8 GiB; more only if a
+thread has more than 256 MiB of such blocks in use at once and learns to keep them. With
 `.budget_bytes(16 << 20)` every thread keeps one such span, the process at most 32 × 12 = 384 MiB.
 
 ### Limits worth knowing
@@ -987,7 +1012,7 @@ to give memory back:
 |---|---|---|
 | `GLOBAL.trim_current_thread()` (safe, returns nothing; needs `alloc-global`) | everything the calling thread keeps: its lists and parked groups, the pool, the whole Large cache, free shared areas | call it on **each** thread, before it goes idle. The next burst pays page faults again: 25 to 100 ms per GiB on Linux. Not the lookup cache for other threads' blocks. Do not call it in a loop |
 | the thread exits | the same, and the lookup cache; not the heap's first segment | |
-| the thread keeps allocating and freeing | gradually, down to the levels of [section 7](#7-how-much-freed-memory-can-stay) | see [`decay_interval_ms`](#decay_interval_ms) |
+| the thread keeps working | gradually: Large allocations and frees shrink the Large cache; those and requests that need a new small segment shrink the pool. Ordinary small allocations give nothing back | see [`decay_interval_ms`](#decay_interval_ms) |
 | `SeferAlloc::start_maintenance()` | memory in heaps whose thread has exited, when other threads free blocks into them later | see below; never touches the heap of a living thread |
 | keep less from the start | | `budget_bytes`, `adaptive_pool_segments`, `Release`, `low_memory` |
 
@@ -1024,7 +1049,7 @@ const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Re
 static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 ```
 
-Freed memory kept: 5 × (8 + 1.3 + 2.3 + 4) MiB, about 78 MiB at most; the rest is for live data. On macOS `Release` does
+Freed memory kept: 5 × (8 + 2.3 + 1.2 + 2.3 + 4) MiB, about 90 MiB at most; the rest is for live data. On macOS `Release` does
 nothing, so add 5 × 16 MiB there or set `budget_bytes(0)`. If the system's THP mode is `always`, small segments get huge
 pages in spite of the settings; ask for `madvise` on the host. Even smaller:
 `LargeCacheConfig::low_memory(CachedPayloadDecommit::Release).depot_budget_bytes(0)` with the last three settings above.
@@ -1045,7 +1070,7 @@ Threads that wait for work for a long time call `GLOBAL.trim_current_thread()` b
 ### Speed first
 
 `production-fast`, `SeferAlloc::new(CachedPayloadDecommit::Keep)` and **no other setting**. If 768 MiB more memory is too
-much, set only `.peak_retention_bytes(n)`; it switches nothing else off.
+much, set only `.peak_retention_bytes(n)` with `n` of at least 32 MiB; then nothing else is switched off.
 
 ### Windows: the commit size is too large
 
@@ -1054,7 +1079,9 @@ you accept its price. 260 KiB then commits 320 KiB instead of 4 MiB.
 
 ### Buffers that double, Linux
 
-`production-max`, no huge-page settings.
+`production-max`, no huge-page settings. If the same threads also fill many other Large blocks, `large-region` can take the
+gain away; then try `production` + `large-realloc-growth-room`, or switch `large-region` off as shown in
+[section 6.7](#67-large_region).
 
 ### Finding a wrong free
 
