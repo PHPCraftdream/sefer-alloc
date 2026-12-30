@@ -103,8 +103,9 @@ use crate::{Handle, Region};
 /// In an async context (e.g. `tokio`), this has concrete hazards:
 ///
 /// - **A guard held across `.await` keeps the lock while the task sleeps.**
-///   The worker can run other tasks meanwhile, but every task that asks for
-///   the lock then blocks its whole worker thread. If the sleeping task needs
+///   The worker can run other tasks meanwhile, but a task that asks for the
+///   lock in a conflicting way (anything against a writer, a writer against
+///   readers) blocks its whole worker thread. If the sleeping task needs
 ///   such a worker to go on, nothing moves any more. The guard is not `Send`
 ///   either, so a runtime that moves tasks between threads rejects the code.
 ///   Finish the work with the guard before the `.await`.

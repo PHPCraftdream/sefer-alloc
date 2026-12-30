@@ -764,8 +764,8 @@ check page placement on your own hardware before relying on this feature. See
 
 ## Performance
 
-The tables in this section are dated. The first one describes the current build;
-the later ones describe earlier builds, and "current" in their headings means
+The tables in this section are dated. The first one was measured at commit `404e5c3fc`,
+shortly before release 0.3.0 and not repeated on the release itself; the later ones describe earlier builds, and "current" in their headings means
 current **at the cited run**.
 
 ### Current build (2026-12-29)
@@ -930,7 +930,8 @@ The cache is byte-budget'd (per-shard, default unbounded — set via
 it, where `budget_bytes(0)` disables caching), with lazy 10 %/sec exponential
 decay back to its level (`headroom_bytes`, or more once the heap has learned that it needs it). There is no per-span size cap — a 30 GB
 segment on a 64 GB box is cacheable now. The 0.3.0 `span_usable` fix (#134)
-keeps this win without unbounded RSS amplification across cache reuse.
+stops one cached block from growing with each reuse; it does not limit the memory
+of the process. Only `budget_bytes` limits what the cache keeps.
 
 ### Realloc grow under neighbour pressure
 

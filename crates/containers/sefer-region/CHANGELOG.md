@@ -12,7 +12,8 @@ All notable changes to `sefer-region` are documented here.
   or behaviour change.
 - Documentation: creating a region may already allocate (it said the opposite);
   what a lock guard held across `.await` really blocks; the iteration ratios in
-  the README are 1.7 and 7.4, as its own table gives them.
+  the README are 1.7 and 7.4, as its own table gives them. The numbers for
+  creating regions from eight threads are those of the cited report.
 
 ## 0.2.0
 

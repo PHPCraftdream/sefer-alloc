@@ -207,14 +207,16 @@ history — same ~5 ns/op order of magnitude).
 `Region::new()` mints its `region_id` from one process-wide `AtomicUsize` counter
 (`NEXT_REGION_ID`, `fetch_update` — a CAS retry loop since task #813's exhaustion fix) —
 the only state the F2 redesign added that is shared across threads. Measured with a
-barrier-aligned fixed-work harness (5 samples, 200k iterations/thread):
+barrier-aligned fixed-work harness (5 samples, 200k iterations/thread) on one development
+machine in August 2026; means of the samples, medians in brackets:
 
-- **8 threads:** **6.68M `Region::new()` calls/sec (median)**, **~85% throughput penalty**
+- **8 threads:** **5.48M `Region::new()` calls/sec** (6.11M), **~87% throughput penalty**
   vs. a no-contention baseline (see `docs/perf/R827_REGION_NEW_CONTENTION_GATE.md` for full
-  methodology and all thread counts). The baseline arm (which isolates the SlotMap allocation
-  and handle-minting work from the shared atomic) scales near-linearly to 43.4M ops/sec at 8
-  threads, while the real `Region::new()` arm stays flat (6.6M-7.0M ops/sec) regardless of
-  thread count — the `NEXT_REGION_ID` contention bottleneck saturates almost immediately.
+  methodology and all thread counts). The baseline arm creates and drops the same `SlotMap`
+  and counts on an atomic of its own thread; it scales near-linearly to 40.97M ops/sec
+  (44.07M) at 8 threads, while the real `Region::new()` arm stays flat (5.36M-6.99M ops/sec)
+  regardless of thread count — the `NEXT_REGION_ID` contention bottleneck saturates almost
+  immediately.
 - The historical pre-#813 harness (measuring the old `fetch_add` mechanism) reported ~13.9M
   ops/sec at 8 threads, but that measurement had fidelity gaps (no barrier-aligned start,
   no baseline, `Instant::elapsed()` inside the hot loop — see

@@ -10,7 +10,9 @@ runs:
     - name: aligned-vmem, all tests
       if: ${{ !cancelled() }}
       run: |
-        echo "page size: $(getconf PAGESIZE)"
+        page=$(getconf PAGESIZE)
+        [[ "$page" =~ ^[1-9][0-9]*$ ]]
+        echo "$(uname -m), base page of $page bytes" | tee -a "$GITHUB_STEP_SUMMARY"
         cargo test --locked -p aligned-vmem --all-features --no-fail-fast
       shell: bash
     - name: allocator and cross-thread tests (production)

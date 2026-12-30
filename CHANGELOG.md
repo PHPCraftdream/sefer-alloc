@@ -20,9 +20,18 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Second review before the release, tasks #740 to #745 (2026-12-30)
+
+- [process fix] The release workflow installs Rust 1.100.0: `sefer-alloc-api` needs it and could not be released with 1.97.0. `scripts/verify-release-crates.mjs` refuses a crate that needs a newer Rust than the workflow installs.
+- [CI] `production` and `production-fast` are tested optimized and without test features on Windows too. `sefer-platform` is checked on the Rust 1.93 it declares. The ARM64 job refuses an unreadable page size and reports it. The feature matrix no longer prints `OK` for a row that failed.
+- [CI] The foreign project checks for each of its programs that every crate of ours came from the right place.
+- [process fix] The check of the README speed table reads the regime, the number of pairs, the order and the completeness of the published samples, not only their times. No number changed.
+- [correctness fix] `ghost-lint`: `source_dirs` written `src/` or `./src` find the files of the rules; only files named `mutant_*.rs` are mutants.
+- [docs] `sefer-region`: the numbers for creating regions from several threads are those of the cited report, and its README examples are compared with the tests together with their imports. The README says which commit its speed table measured.
+
 ### What CI builds and where, tasks #732, #734 and #735 (2026-12-30)
 
-- [CI] `production`, `production-fast` (Linux) and `production-max` (Linux, Windows) are tested optimized and without test features, as users build them. `aligned-vmem` runs its tests on an ARM64 Linux machine. `malloc-bench-rs`, `proc-memstat`, `sefer-policy` and `sefer-concurrent` are checked on the Rust 1.88 they declare. `aligned-vmem` and the README state what is tested on ARM64 and what is not. All crates are packed, unpacked outside the repository and used by a small foreign project with the default features, without `std`, and with each bundle on Rust 1.93, and by one with `sefer-alloc-api` on Rust 1.100 (`scripts/foreign-consumer.mjs`).
+- [CI] `production`, `production-fast` (Linux) and `production-max` (Linux, Windows) are tested optimized and without test features, as users build them. `aligned-vmem` runs its tests on an ARM64 Linux machine. `malloc-bench-rs`, `proc-memstat`, `sefer-policy` and `sefer-concurrent` are checked on the Rust 1.88 they declare. `aligned-vmem` and the README state what is tested on ARM64 and what is not. All crates are packed and the content of each archive is checked. Small foreign projects outside the repository then use the archives of `sefer-alloc` and everything it depends on: with the default features, without `std`, and with each bundle on Rust 1.93, and through `sefer-alloc-api` on Rust 1.100 (`scripts/foreign-consumer.mjs`). One of them takes the four crates that are not released again from crates.io.
 
 ### Handle containers: exact documentation and all types at the root, task #731 (2026-12-30)
 

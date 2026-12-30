@@ -604,3 +604,91 @@ fn spans_prints_the_protected_function_lines() {
     assert_eq!(status_code(&result), 0, "{}", stderr(&result));
     assert_eq!(stdout(&result).trim(), "cli/order 3 5");
 }
+
+/// Rejects: a directory name used as a text prefix, so that `src/` or `./src`
+/// gives `src//lib.rs` or `./src/lib.rs` and no rule finds its file.
+#[test]
+fn every_spelling_of_a_source_directory_gives_the_same_file_names() {
+    for dirs in [
+        r#"["src"]"#,
+        r#"["src/"]"#,
+        r#"["./src"]"#,
+        r#"["."]"#,
+        r#"["src", "./src/"]"#,
+    ] {
+        let project = Project::new();
+        write_catalog(
+            &project,
+            &format!(
+                r#"{{"settings":{{"source_dirs":{dirs}}},"rules":[
+                {{"id":"by/file","kind":"R1","file":"src/lib.rs","fn":"Work::check","site":{{"name":"load","receiver":"^cell$"}},"orderings":["Acquire"],"count":1}},
+                {{"id":"by/pattern","kind":"R5","files":["src/**"],"target":{{"name":"load"}},"allowed":["Work::other"]}}]}}"#
+            ),
+        );
+        project.write("src/lib.rs", &passing_source("check", "Relaxed"));
+        let result = project.run(&["check"]);
+        let text = stdout(&result);
+        assert_eq!(status_code(&result), 1, "{dirs}: {text}{}", stderr(&result));
+        assert!(text.contains("2 violation(s)"), "{dirs}: {text}");
+        for id in ["by/file", "by/pattern"] {
+            assert!(
+                text.lines()
+                    .any(|l| l.starts_with("src/lib.rs:") && l.contains(&format!("[{id}]"))),
+                "{dirs}: {text}"
+            );
+        }
+    }
+}
+
+fn write_fixture(project: &Project, root: &str, fixture: &Fixture, mutant_file: &str) {
+    let dir = format!("{root}/{}", fixture.id);
+    project.write(&format!("{dir}/rule.json"), &fixture_rule(fixture.id));
+    project.write(&format!("{dir}/ok.rs"), fixture.ok);
+    project.write(&format!("{dir}/{mutant_file}"), fixture.mutant);
+}
+
+const ONE_RULE: &str = r#"{"rules":[{"id":"r1","kind":"R1","file":"$SRC","fn":"Work::r1","site":{"name":"load","receiver":"^cell$"},"orderings":["Acquire"],"count":1}]}"#;
+
+/// Rejects: another default than the documented `tests/fixtures` of the
+/// current directory, and a `--fixtures` that does not win over it.
+#[test]
+fn selftest_without_options_reads_the_documented_directory() {
+    let project = Project::new();
+    write_catalog(&project, ONE_RULE);
+    write_fixture(&project, "tests/fixtures", &FIXTURES[0], "mutant_a.rs");
+    let selftest = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ghost-lint"))
+            .current_dir(&project.0)
+            .arg("selftest")
+            .args(args)
+            .output()
+            .expect("run ghost-lint CLI")
+    };
+    let default = selftest(&[]);
+    assert_eq!(status_code(&default), 0, "{}", stderr(&default));
+    assert!(stdout(&default).contains("1 case(s), 1 mutant(s), 0 failure(s)"));
+
+    write_fixture(&project, "other", &FIXTURES[0], "mutant_a.rs");
+    project.write("other/r1/mutant_b.rs", FIXTURES[0].mutant);
+    let chosen = selftest(&["--fixtures", "other"]);
+    assert_eq!(status_code(&chosen), 0, "{}", stderr(&chosen));
+    assert!(stdout(&chosen).contains("1 case(s), 2 mutant(s), 0 failure(s)"));
+}
+
+/// Rejects: anything whose name only begins with `mutant_` taken for a mutant.
+#[test]
+fn only_rust_files_are_mutants() {
+    let project = Project::new();
+    write_catalog(&project, ONE_RULE);
+    write_fixture(&project, "tests/fixtures", &FIXTURES[0], "mutant_a.rs.bak");
+    project.write("tests/fixtures/r1/mutant_dir.rs/note.txt", "a directory");
+    let none = project.run(&["selftest"]);
+    assert_eq!(status_code(&none), 1, "{}{}", stdout(&none), stderr(&none));
+    assert!(stdout(&none).contains("no mutant"), "{}", stdout(&none));
+
+    project.write("tests/fixtures/r1/mutant_a.rs", FIXTURES[0].mutant);
+    project.write("tests/fixtures/r1/mutant_a.rs.bak", FIXTURES[0].ok);
+    let one = project.run(&["selftest"]);
+    assert_eq!(status_code(&one), 0, "{}{}", stdout(&one), stderr(&one));
+    assert!(stdout(&one).contains("1 case(s), 1 mutant(s), 0 failure(s)"));
+}

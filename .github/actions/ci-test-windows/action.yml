@@ -52,6 +52,14 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked --no-fail-fast --features "production-fast internals bench-internals" --test heap_slot_binding --test free_lane_own_bank --test small_lane_batch --test deep_magazine --test tcache_heads --test heap_core_depot --test g1_k7_depot_overflow --test g1_k7_depot_overflow_config --test g1_k7_depot_overflow_max --test g1_k7_depot_overflow_order --test class_run_records_real --test class_run_records_core --test class_run_records_bad_free --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl7_safe_large_realloc_integrity
       shell: bash
+    - name: production as users build it (Windows, optimized, no test features)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --release --features production --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
+      shell: bash
+    - name: production-fast as users build it (Windows, optimized, no test features)
+      if: ${{ !cancelled() }}
+      run: cargo test --locked --release --features production-fast --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
+      shell: bash
     - name: production-max as users build it (Windows, optimized, no test features)
       if: ${{ !cancelled() }}
       run: cargo test --locked --release --features production-max --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
