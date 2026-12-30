@@ -180,9 +180,10 @@
 //! before any metadata mutation is a no-op or null return, counted where a
 //! counter exists. Detected corruption of allocator-owned state aborts: a null
 //! would be indistinguishable from OOM and leave the class permanently
-//! degraded. Under `hardened`, Small free-list head/continuation validation
-//! and cycle detection abort after a one-line stderr diagnostic; production
-//! does not validate free-list links. A repeatable resource shortage (OOM)
+//! degraded. Every build aborts on a Small free-list link that leaves the
+//! carved part of the segment or is not 16-aligned; `small-lane-batch` checks
+//! its grouped links less. `hardened` also validates the head and the target
+//! of a link and detects cycles, with a one-line stderr diagnostic. A repeatable resource shortage (OOM)
 //! returns null. All abort sites now share the single `platform::fatal`
 //! helper and carry a static one-line diagnostic; the helper itself is no
 //! longer `hardened`-gated.

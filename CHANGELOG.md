@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Corrections of the configuration reference, task #729 (2026-12-30)
+
+- [docs] `docs/CONFIGURATION.md`: with several configurations the largest `peak_retention_bytes` decides, not the first; zero conflict counters do not prove that a second static got its settings; `resolved_large_region()` needs `large-region`; a feature of another system added by hand can turn on one that acts on yours; `huge_page_mode(Off)` is a request to the kernel; the cache budget does not count address space reserved for growth; which damaged free-list links each build stops on. README and the module comment of `SeferAlloc` agree with `SECURITY.md` on the last point. No code changes.
+
 ### Release statements, task #725 (2026-12-30)
 
 - [docs] README and `docs/ARCHITECTURE.md` no longer call the build unaccepted: a crate is published only from a commit of `main` whose full CI run is green. The known defect P1-box stays described.

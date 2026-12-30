@@ -85,7 +85,9 @@ A bundle is a Cargo feature that turns on other features. `production-fast` cont
 | `large-realloc-growth-room` | no | no | yes | Linux |
 | `aligned-medium-classes` | no | no | yes | Windows |
 
-A feature that does not act on your system is harmless there: it compiles and changes nothing.
+A bundle feature that does not act on your system changes nothing there. That is true for the bundles, not always for a
+feature you add by hand, because it also turns on the features it needs, and those may act: `windows-large-64k-pages` on
+Linux turns on `dense-large-huge`, and `large-region` on Windows turns on `peak-retention`.
 
 ### `production`
 
@@ -140,7 +142,9 @@ features = [
 ]
 ```
 
-These names turn on `std`, `alloc-core` and `large-cache-extended` by themselves.
+These names turn on `std`, `alloc-core` and `large-cache-extended` by themselves. Some also turn on others of the list:
+as long as `large-cache-adaptive` or `small-pool-adaptive` is there, leaving out `alloc-decommit` changes nothing. After an
+edit, look at the result with `cargo tree -e features -i sefer-alloc`.
 
 ### Adding one feature to a bundle
 
@@ -149,8 +153,9 @@ combination compiles. The bundles are what the project tests most, so test your 
 
 ### Features of your dependencies count too
 
-Cargo builds one copy of `sefer-alloc` with the union of all features anybody in the dependency graph asks for. If a
-dependency enables `sefer-alloc/hardened`, your program gets `hardened`. `default-features = false` in your own
+Your program gets one copy of `sefer-alloc` 0.3 with all features that you and your dependencies ask for together. (Build
+scripts and dependencies for other systems may be counted separately; see "features" in the Cargo book.) If a dependency
+enables `sefer-alloc/hardened`, your program gets `hardened`. `default-features = false` in your own
 `Cargo.toml` does not undo that; only changing the dependency does. See what you really get with
 `cargo tree -e features -i sefer-alloc`.
 
@@ -169,7 +174,7 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 #### `std` (and `default`)
 
 - **Does:** lets the crate use the standard library and adds `SyncRegion`, the thread-safe handle container.
-  `default` is another name for `std`.
+  `default` contains only `std`.
 - **In:** on by default. **Acts on:** every target, 32-bit included.
 - **Turn off** (`default-features = false`) only for the plain handle containers in a `no_std` program that has
   `alloc`. The allocator needs `std`: any allocator feature turns it on again.
@@ -373,9 +378,11 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
   about every second step is free.
 - **In:** `production-max`. **Acts on:** Linux.
 - **Gain:** a buffer doubling to 4 MiB took 0.02 (memory reused) to 0.16 (fresh memory) of the time
-  ([T716](perf/T716_RESULTS.md)). Larger final sizes were not measured.
-- **Price:** a buffer that stops growing holds twice the address space (not twice the RAM); Large blocks written after
-  such buffers took 7 % longer in one test ([T724](perf/T724_RESULTS.md)).
+  ([T716](perf/T716_RESULTS.md)). Buffers filled completely and growing to 16 MiB took 0.82 of the time
+  ([T724](perf/T724_RESULTS.md)).
+- **Price:** a buffer that got such room and stops growing holds up to about twice the address space (not twice the RAM),
+  also later in the Large cache. A buffer placed in a cached block or in a shared area gets no new room. Large blocks
+  written after such buffers took 7 % longer in one test ([T724](perf/T724_RESULTS.md)).
 - **Off under:** `numa-aware`, `large-reserved-capacity`, and any `huge_page_*` value of Large blocks that differs from
   the default; also after any call of `set_huge_page_policy`. In `production-max` it works next to `dense-large-huge` and
   `large-region`, and the gain was measured there; only a heap that has switched to the shared areas of `large-region`
@@ -481,8 +488,10 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Switches off:** the short path of `free-lane-own-bank`, all of `small-lane-batch`, `large-region` and
   `compact-segment-prefix`. Everything else in the bundles keeps working.
 - **Price:** the lost speedups and 256 KiB more per small segment.
-- **Damaged lists without this feature:** every build stops when a link points outside the segment or between two
-  16-byte steps. `hardened` also recognises links that look possible but lead to a wrong place, and loops.
+- **Damaged lists without this feature:** a build without `hardened` stops when a link that it follows points outside the
+  used part of the segment or between two 16-byte steps. With `small-lane-batch` (in `production-fast` and
+  `production-max`) links of blocks freed in groups are checked less: damage that adds 1 to 7 to a link is not noticed.
+  `hardened` also recognises links that look possible but lead to a wrong place, and loops.
 - **`misuse-checks` or `hardened`?** The first ignores and counts a bad free; the second also stops the process on
   damage. Both are aids for finding bugs, not a guarantee that every bad free is harmless.
 
@@ -598,8 +607,8 @@ Features that switch off other features:
 
 System settings: with THP mode `never` no huge-page request has any effect, and `dense-large-huge` and `large-region`
 stay off. With `always` the kernel uses huge pages without being asked: `dense-large-huge` and `large-region` stay off
-too, requests add nothing, and only `huge_page_mode(Off)` still changes something: it forbids huge pages for new Large
-blocks. Small segments then get huge pages whatever you set.
+too, requests add nothing, and only `huge_page_mode(Off)` still changes something: it asks the kernel not to use huge pages
+for new Large blocks. Small segments then get huge pages whatever you set.
 
 ---
 
@@ -620,19 +629,24 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 - All settings are methods of `LargeCacheConfig`, also those that have nothing to do with the Large cache. Only the four
   pool settings belong to `SmallSegmentPoolConfig`, and those of section 6.7 to `LargeRegionConfig`.
 - All settings need `alloc-decommit`, which every bundle has. A setting that needs one more feature says so.
-- All methods are `const`; the values are fixed when the program is compiled. The allocator reads no environment
-  variables. The one exception is [`set_huge_page_policy`](#changing-them-while-the-program-runs).
+- All methods are `const`, so a `static` like the one above has its values from the moment the program is compiled. The
+  allocator reads no environment variables. The one exception is [`set_huge_page_policy`](#changing-them-while-the-program-runs).
 - No value is rejected and none panics: out-of-range values are rounded or limited as described. Where no range is
   given, every number is allowed.
 - **Scope.** *Per heap* settings belong to the heap of a thread. *Per process* settings exist once.
+  `peak_retention_bytes` is in between: all heaps share one count of memory, but each heap compares it with its own limit.
+- **When a setting is read.** Settings go to a heap when a thread allocates for the first time. A thread that already has a
+  heap keeps it, whatever static it uses later.
 - **If two configurations disagree.** With one `#[global_allocator]` this cannot happen. With several `SeferAlloc`
   statics in one program, a per-heap setting is fixed for a heap by the static that created that heap, also when a later
   thread takes the heap over; a per-process setting is fixed by the first static used in the process, its defaults
   included (exception: the seven huge-page settings of Large blocks are fixed by the first static that sets one of them).
-  A different later value is ignored and counted, once each time it is asked for: `stats().config_conflicts` per heap,
-  `stats().process_config_conflicts` per process, `stats().thp_tuple_conflicts` for the huge-page settings of Large
-  blocks. Such a count is harmless for memory safety, but a limit you rely on may not be in force: give all statics the
-  same configuration.
+  A different later value is ignored. It is counted when a thread takes over an existing heap or a per-process value is
+  announced again: `stats().config_conflicts` per heap, `stats().process_config_conflicts` per process,
+  `stats().thp_tuple_conflicts` for the huge-page settings of Large blocks, and
+  `GLOBAL.fallback_config_conflicts()` for the shared reserve heap. **Zeros do not prove that every static got its
+  settings:** a thread that already has a heap ignores the second static without counting. None of this is a memory safety
+  problem, but a limit you rely on may not be in force: give all statics the same configuration.
 
 ### 6.1 Overview
 
@@ -646,7 +660,7 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 | [`mode`, `release_after_idle`](#mode-and-release_after_idle) | `Lazy` | heap | `large-cache-idle-release` |
 | [`pool_segments`, `pool_byte_cap`](#pool_segments-and-pool_byte_cap) | not set (see there) | heap | |
 | [`adaptive_pool_segments`, `adaptive_pool_byte_cap`](#adaptive_pool_segments-and-adaptive_pool_byte_cap) | 64 segments, 256 MiB | heap | `small-pool-adaptive` |
-| [`peak_retention_bytes`](#peak_retention_bytes) | 768 MiB | process | `peak-retention` |
+| [`peak_retention_bytes`](#peak_retention_bytes) | 768 MiB | one count for the process, limit per heap | `peak-retention` |
 | [`depot_budget_bytes`](#depot_budget_bytes) | 1 MiB | heap | `fastbin` |
 | [`route_pin_cache_slots`](#route_pin_cache_slots) | 32 | process | `alloc-xthread` |
 | [`huge_page_after_segments`](#huge_page_after_segments) | 1 | process | Linux |
@@ -681,6 +695,8 @@ The most bytes of freed Large blocks one heap may cache. This is the only hard l
 - **`0`:** cache nothing; every freed Large block goes straight back to the system.
 - **Counts** whole spans, not requested sizes: a 10 MB block counts 12 MiB. A block larger than the budget is never
   cached.
+- **Does not count** address space reserved behind a span for growth (`large-realloc-growth-room`,
+  `large-reserved-capacity`): it stays reserved with the cached block. So this is no limit for `ulimit -v`.
 - **Total** for the process: this value times the number of threads that use Large blocks.
 - **Lower:** less memory, more system calls and page faults when blocks are allocated again. **Higher:** the reverse.
 - **Also changes:** any value switches off `peak-retention` and the default mode of `large-region`.
@@ -776,8 +792,10 @@ What they mean depends on the build:
 How much freed memory all heaps together may keep above the limits of the Large cache and the pool, with
 `peak-retention`.
 
-- **Default:** 768 MiB for the process. Rounded down to a multiple of 32 MiB; at most 8160 MiB. **`0`** and everything
-  below 32 MiB: off.
+- **Default:** 768 MiB. Rounded down to a multiple of 32 MiB; at most 8160 MiB. **`0`** and everything below 32 MiB: off.
+- **With several configurations** the largest value decides: the memory held is counted once for the process, but every
+  heap checks the count against its own limit. One heap with 32 MiB does not hold back another with 768 MiB. Use the same
+  value everywhere.
 - **Lower** it if the process has a tight limit; **raise** it if the peak your program frees and allocates again is
   larger. Without the feature it does nothing.
 
@@ -848,7 +866,8 @@ alignment of 4 MiB or more; not on Windows or macOS.
 
 - `LargeThpMode::Always` (default on Linux): every new Large block of at least `huge_page_block_min_bytes` asks for huge
   pages.
-- `LargeThpMode::Off` (default elsewhere): none does; on Linux huge pages are also forbidden for them.
+- `LargeThpMode::Off` (default elsewhere): none does; on Linux the kernel is also asked not to use huge pages for them. If
+  the kernel refuses, the allocation still succeeds and nothing reports it.
 - `LargeThpMode::Auto`: the allocator measures how fully blocks of each size range are written and asks for a matching
   share of them.
 - **`Off` or `Auto`** help programs that allocate Large blocks and write little of them: less resident memory and less
@@ -1093,20 +1112,21 @@ damage.
 ## 10. Checking what is in force
 
 - **What did I compile?** `cargo tree -e features -i sefer-alloc`.
-- **What does my configuration mean?** `CONFIG.resolved_budget_bytes()`, `resolved_headroom_bytes()`, `resolved_mode()`,
-  `resolved_large_region()` and the other `resolved_*` methods return the values after rounding and after features are
-  taken into account. They need no extra feature.
+- **What does my configuration mean?** `CONFIG.resolved_budget_bytes()`, `resolved_headroom_bytes()`, `resolved_mode()` and
+  the other `resolved_*` methods return the values after rounding and after features are taken into account. A method of a
+  feature exists only with that feature: `resolved_large_region()` needs `large-region`. They tell what you asked for, not
+  what works on this machine: `large-region` can still be off because of the system, the page size or `hardened`.
 - **What does this thread's heap use?** `GLOBAL.current_retention_limits()` returns the Large-cache limit and the
   `pool_segments` value.
 - **What is happening?** `GLOBAL.stats()` returns process-wide counters:
 
 | Field | Meaning |
 |---|---|
-| `segments_reserved_total` − `segments_released_total` | segments and Large spans the process holds now |
+| `segments_reserved_total` − `segments_released_total` | segments and Large spans the process holds now (the two are read one after the other, so it is approximate while threads run) |
 | `tcache_hits`, `large_cache_hits` | need the feature `alloc-stats`, otherwise 0 |
 | `rejected_frees` | wrong frees found by `misuse-checks`; should be 0 |
 | `foreign_or_unroutable_frees` | frees that matched no block; should be 0 |
-| `config_conflicts`, `process_config_conflicts`, `thp_tuple_conflicts` | ignored settings, see [section 6](#6-settings-in-code); should be 0 |
+| `config_conflicts`, `process_config_conflicts`, `thp_tuple_conflicts` | ignored settings, see [section 6](#6-settings-in-code); should be 0, but 0 is no proof if the program has several statics |
 
 - **How much memory do I really use?** Measure resident memory from outside (`ps`, the container's statistics). Compare
   runs with and without a change on your own load; every number in this document comes from a particular test.

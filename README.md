@@ -1894,8 +1894,8 @@ of the entire build — including for your binary. Features outside
   explicit zero fill for a genuinely virgin block; the zeroing guarantee then
   rests on the allocator's virgin-bit invariant.
 - `hardened` — adds own-thread interior-pointer and layout-consistency
-  guards; detected Small free-list corruption aborts the process instead of
-  returning null (new abort paths).
+  guards, and aborts on more kinds of Small free-list corruption than
+  `production` does (see [`SECURITY.md`](SECURITY.md)).
 - `bench-internals` — measurement-only counters on hot paths plus additional
   `unsafe` diagnostic hooks; allocation results do not change, but the
   shipped code does.
