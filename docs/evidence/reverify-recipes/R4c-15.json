@@ -1,0 +1,82 @@
+{
+  "id": "R4c-15",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "config conflict regression baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "regression_r4_3_config_conflict"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test config_conflict_detected_on_recycled_slot \\.\\.\\. ok",
+          "test matching_config_does_not_trigger_conflict_signal \\.\\.\\. ok",
+          "test slot_not_leaked_after_config_conflict_panic \\.\\.\\. ok",
+          "test result: ok\\. 3 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_registry/claim.rs",
+    "find": "        Self::claim_lease_with_config(config)",
+    "replace": "        Self::claim_lease(crate::alloc_core::CachedPayloadDecommit::Keep)",
+    "steps": [
+      {
+        "name": "compile mutant 7 config-aware debug hook ignores requested config",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "regression_r4_3_config_conflict",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
+      },
+      {
+        "name": "run mutant 7 and require config-conflict counter assertion failure",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals bench-internals",
+          "--test",
+          "regression_r4_3_config_conflict"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test config_conflict_detected_on_recycled_slot \\.\\.\\. FAILED",
+            "config conflict was not counted",
+            "test result: FAILED\\. 2 passed; 1 failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "config conflict was not counted"
+      ]
+    }
+  }
+}

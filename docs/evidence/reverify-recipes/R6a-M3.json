@@ -1,0 +1,62 @@
+{
+  "id": "R6a-M3",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "Cross-thread Small-free route baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals",
+        "--test",
+        "regression_r5_01_alloc_global_cross_thread"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test .*cross_thread_small_free_does_not_hit_foreign_or_unroutable_frees.* ok",
+          "test result: ok\\. 5 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core_xthread/routing.rs",
+    "find": "let published = unsafe { pin.publish_small_borrowed(offset) };",
+    "replace": "let published = false;",
+    "steps": [
+      {
+        "name": "Foreign Small publication forced false (R6a-M3)",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals",
+          "--test",
+          "regression_r5_01_alloc_global_cross_thread",
+          "cross_thread_small_free_does_not_hit_foreign_or_unroutable_frees",
+          "--",
+          "--exact",
+          "--nocapture"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test .*cross_thread_small_free_does_not_hit_foreign_or_unroutable_frees.* FAILED|R5-01 regression: [1-9][0-9]* of 400 cross-thread Small frees"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test .*cross_thread_small_free_does_not_hit_foreign_or_unroutable_frees.* FAILED|R5-01 regression: [1-9][0-9]* of 400 cross-thread Small frees"
+      ]
+    }
+  }
+}

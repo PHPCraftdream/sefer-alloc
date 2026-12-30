@@ -1,0 +1,24 @@
+{
+  "id": "R6a-C6b",
+  "registryActivationHash": "e2db2c7433bd4a78db9eb4efc1d822cd33d6a6bc83e48ffce5a4af893cff5096",
+  "steps": [
+    {
+      "name": "Current installed-allocator narrow Box witness (Miri TB)",
+      "env": {
+        "MIRIFLAGS": "-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5 -Zmiri-tree-borrows"
+      },
+      "argv": [
+        "cargo", "+nightly", "miri", "test", "--locked",
+        "--features", "production internals bench-internals", "-j", "1",
+        "--test", "miri_global_box_acceptance", "--", "narrow"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[miri_global_box_acceptance\\] COMPLETE narrow_two_rounds"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

@@ -1,0 +1,38 @@
+{
+  "id": "R6a-C2",
+  "registryActivationHash": "0eba9717be1f2bac4c6ec8bba276c533487b31448e5da403c9acca868042923f",
+  "steps": [
+    {
+      "name": "P1-box paused witness must remain KNOWN-DEFECT (Miri SB strict)",
+      "env": {
+        "MIRIFLAGS": "-Zmiri-strict-provenance -Zmiri-disable-isolation"
+      },
+      "argv": [
+        "cargo",
+        "+nightly",
+        "miri",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "-j",
+        "1",
+        "--test",
+        "miri_global_box_acceptance",
+        "--",
+        "paused"
+      ],
+      "expect": {
+        "exit": 1,
+        "stdoutRegex": [
+          "Undefined Behavior: not granting access to tag .*weakly protected",
+          "sefer_segment::support::node_impl::Node::write_next",
+          "crates/core/sefer-segment/src/support/node\\.rs:[0-9]+:[0-9]+",
+          "reclaim_sidecar_record|flush_run|dealloc_small",
+          "^(?![\\s\\S]*\\[miri_global_box_acceptance\\] COMPLETE paused_terminal_owner_retirement)[\\s\\S]*$"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

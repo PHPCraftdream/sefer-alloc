@@ -1,0 +1,11 @@
+{
+  "id": "R5c-08",
+  "registryActivationHash": "683cc7ffcb974e5a3c81dfbec61122fc4edbd4cfb1ebf367063534966a5dbaef",
+  "steps": [{
+    "name": "Linux Miri TB Box narrow-reborrow only",
+    "env": {"MIRIFLAGS": "-Zmiri-tree-borrows"},
+    "argv": ["cargo", "+nightly", "miri", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_narrow_reborrow_box_vec_string", "--", "--exact", "narrow_reborrow_box_arrays_n1_to_n7"],
+    "expect": {"exit": 0, "stdoutRegex": ["test narrow_reborrow_box_arrays_n1_to_n7 \\.\\.\\. ok", "test result: ok\\. 1 passed; 0 failed"]}
+  }],
+  "mutant": null
+}

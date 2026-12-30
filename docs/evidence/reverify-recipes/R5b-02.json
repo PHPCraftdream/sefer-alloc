@@ -1,0 +1,11 @@
+{
+  "id": "R5b-02",
+  "registryActivationHash": "fc7b6dbf0cae1156ce565c3adc1ff8cda9afc3fad77097c94a046966a7904a0c",
+  "steps": [{
+    "name": "C2 join zeroed reuse baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production alloc-stats bench-internals internals", "--test", "r11_ph5b_c2_reuse_after_join"],
+    "expect": {"exit": 0, "stdoutRegex": ["test allocation_after_worker_join_has_clean_contents .+ ok", "test result: ok"]}
+  }],
+  "mutant": null
+}

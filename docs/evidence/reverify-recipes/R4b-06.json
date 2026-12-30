@@ -1,0 +1,29 @@
+{
+  "id": "R4b-06",
+  "registryActivationHash": "175b7e54461ab2aba2b76e41b0047e7efb401ef33595aae65470f55b7d57617b",
+  "steps": [
+    {
+      "name": "no-worker pending publications remain pending baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals",
+        "--test",
+        "r11_ph4b_no_worker_pending_stays",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test no_worker_pending_stays \\.\\.\\. ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

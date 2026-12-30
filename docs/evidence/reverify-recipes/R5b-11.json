@@ -1,0 +1,26 @@
+{
+  "id": "R5b-11",
+  "registryActivationHash": "5d11c7c755a26e664072873accc1b56ab94d6ca3384fb4dc66ca3d0938024dcf",
+  "steps": [
+    {
+      "name": "Linux x86_64 batch lost-publication baseline",
+      "env": {},
+      "argv": ["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu", "--features", "production batch-api internals", "--test", "r11_ph5b_c2_batch_reuse_after_join", "--", "--nocapture"],
+      "expect": {"exit": 0, "stdoutRegex": ["running 1 test", "owner_batch_reuses_after_worker_batch_free_and_join \\.\\.\\. ok", "test result: ok\\. 1 passed; 0 failed"]}
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core_xthread/routing.rs",
+    "find": "        if ptr.is_null() {",
+    "replace": "        return;\n        if ptr.is_null() {",
+    "steps": [
+      {
+        "name": "Linux x86_64 lost-publication mutant",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu", "--features", "production batch-api internals", "--test", "r11_ph5b_c2_batch_reuse_after_join", "--", "--nocapture"],
+        "expect": {"exitNonZero": true, "stdoutRegex": ["running 1 test", "owner did not reuse a freed block"]}
+      }
+    ],
+    "expect": {"exitNonZero": true, "stdoutRegex": ["running 1 test", "owner did not reuse a freed block"]}
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "id": "R6a-M6",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "Realloc OOM leaves old Small and Large allocation intact",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals",
+        "--test",
+        "r11_ph5b_c6_realloc_oom_old_alive",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test .*small_realloc_oom_keeps_old_allocation_alive.* ok",
+          "test .*large_realloc_oom_keeps_old_allocation_alive.* ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core/free/realloc.rs",
+    "find": "                    return core::ptr::null_mut();\n                }\n                let copy = old_layout.size().min(new_size);",
+    "replace": "                    unsafe { Node::zero(block, old_layout.size()) };\n                    return core::ptr::null_mut();\n                }\n                let copy = old_layout.size().min(new_size);",
+    "steps": [
+      {
+        "name": "Zero old block on realloc OOM mutant (R6a-M6)",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals",
+          "--test",
+          "r11_ph5b_c6_realloc_oom_old_alive"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "test small_realloc_oom_keeps_old_allocation_alive \\.\\.\\. FAILED",
+            "test large_realloc_oom_keeps_old_allocation_alive \\.\\.\\. FAILED",
+            "old allocation pattern changed after failed realloc",
+            "test result: FAILED\\. 0 passed; 2 failed"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "test small_realloc_oom_keeps_old_allocation_alive \\.\\.\\. FAILED",
+        "test large_realloc_oom_keeps_old_allocation_alive \\.\\.\\. FAILED",
+        "old allocation pattern changed after failed realloc",
+        "test result: FAILED\\. 0 passed; 2 failed"
+      ]
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "id": "R5b-20",
+  "registryActivationHash": "c4c0a81f9c26bd30ca575bfcdbe75b592de31d3e6a21787ba4a9f913c7a0f473",
+  "steps": [
+    {
+      "name": "Linux x86_64 dealloc System allocation-counter baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--features",
+        "production alloc-stats",
+        "--test",
+        "r11_ph5b_c6_dealloc_system_count",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test deallocations_do_not_call_system_alloc_or_realloc \\.\\.\\. ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    },
+    {
+      "name": "Linux x86_64 dealloc System allocation-counter baseline (diagnostic feature set)",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--features",
+        "production alloc-stats bench-internals internals",
+        "--test",
+        "r11_ph5b_c6_dealloc_system_count",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test deallocations_do_not_call_system_alloc_or_realloc \\.\\.\\. ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

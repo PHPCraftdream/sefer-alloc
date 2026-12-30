@@ -1,0 +1,62 @@
+{
+  "id": "R5b-21",
+  "registryActivationHash": "90cd8bc4e69ac6d5b59ab82d7404f9f9004e165f863a60999fcfc27a003a06e0",
+  "steps": [
+    {
+      "name": "Linux x86_64 dealloc System allocation-counter mutant baseline",
+      "env": {},
+      "argv": [
+        "cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+        "--features", "production alloc-stats",
+        "--test", "r11_ph5b_c6_dealloc_system_count", "--", "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test deallocations_do_not_call_system_alloc_or_realloc \\.\\.\\. ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "src/global/sefer_alloc/global_alloc.rs",
+    "find": "    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {\n",
+    "replace": "    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {\n        let _ = Vec::<u8>::with_capacity(1);\n",
+    "steps": [
+      {
+        "name": "Linux x86_64 Vec-in-dealloc mutant compile",
+        "env": {},
+        "argv": [
+          "cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+          "--features", "production alloc-stats",
+          "--test", "r11_ph5b_c6_dealloc_system_count", "--no-run"
+        ],
+        "expect": { "exit": 0, "stdoutRegex": ["Finished"] }
+      },
+      {
+        "name": "Linux x86_64 Vec-in-dealloc mutant runtime",
+        "env": {},
+        "argv": [
+          "cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+          "--features", "production alloc-stats",
+          "--test", "r11_ph5b_c6_dealloc_system_count", "--", "--nocapture"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "running 1 test",
+            "System\\.alloc during dealloc"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "running 1 test",
+        "System\\.alloc during dealloc"
+      ]
+    }
+  }
+}

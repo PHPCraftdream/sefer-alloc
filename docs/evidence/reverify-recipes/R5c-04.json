@@ -1,0 +1,11 @@
+{
+  "id": "R5c-04",
+  "registryActivationHash": "8fecdc2976e451b05fcd132fe9a4fa4846912bea0c348c64122aec35abb6e231",
+  "steps": [{
+    "name": "Linux Miri SB high-alignment realloc baseline",
+    "env": {"MIRIFLAGS": "-Zmiri-strict-provenance"},
+    "argv": ["cargo", "+nightly", "miri", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_global_realloc_high_align"],
+    "expect": {"exit": 0, "stdoutRegex": ["test global_realloc_high_align_small_large_roundtrip \\.\\.\\. ok", "test global_realloc_large_grow_then_shrink_to_small_high_align \\.\\.\\. ok", "test result: ok\\. 2 passed; 0 failed"]}
+  }],
+  "mutant": null
+}

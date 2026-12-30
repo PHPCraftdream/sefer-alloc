@@ -1,0 +1,19 @@
+{
+  "id": "R5b-03",
+  "registryActivationHash": "e25431aaf71f5eac6d0e9c33a384754abca28d52eb6e8a7df349b512eb52a9fb",
+  "steps": [
+    {
+      "name": "C2 batch join baseline: production batch-api internals",
+      "env": {},
+      "argv": ["cargo", "test", "--locked", "--features", "production batch-api internals", "--test", "r11_ph5b_c2_batch_reuse_after_join"],
+      "expect": {"exit": 0, "stdoutRegex": ["test owner_batch_reuses_after_worker_batch_free_and_join .+ ok", "test result: ok"]}
+    },
+    {
+      "name": "C2 batch join baseline: production batch-api diagnostic internals",
+      "env": {},
+      "argv": ["cargo", "test", "--locked", "--features", "production batch-api alloc-stats bench-internals internals", "--test", "r11_ph5b_c2_batch_reuse_after_join"],
+      "expect": {"exit": 0, "stdoutRegex": ["test owner_batch_reuses_after_worker_batch_free_and_join .+ ok", "test result: ok"]}
+    }
+  ],
+  "mutant": null
+}

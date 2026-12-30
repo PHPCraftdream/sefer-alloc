@@ -1,0 +1,34 @@
+{
+  "id": "R0-04",
+  "registryActivationHash": "0af03057fbfcb25adde23bbc8d06b1d0950eb2934677bb4b92566d5544355a54",
+  "steps": [
+    {
+      "name": "installed SeferAlloc narrow Box witness under Miri Stacked Borrows",
+      "env": {
+        "MIRIFLAGS": "-Zmiri-strict-provenance -Zmiri-disable-isolation -Zmiri-report-progress=10000000"
+      },
+      "argv": [
+        "cargo",
+        "+nightly",
+        "miri",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "-j",
+        "1",
+        "--test",
+        "miri_global_box_acceptance",
+        "--",
+        "narrow"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[miri_global_box_acceptance\\] COMPLETE narrow_two_rounds"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

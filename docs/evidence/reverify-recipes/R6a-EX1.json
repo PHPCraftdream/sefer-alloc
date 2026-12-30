@@ -1,0 +1,72 @@
+{
+  "id": "R6a-EX1",
+  "registryActivationHash": "b50e6b8aeb12c62e4a2f0129b02a89fdeeb3655349b001e6e8c42a75b8ca9c5f",
+  "steps": [
+    {
+      "name": "Linux: current r1_04 small-stack children (all-features, numa mock cfg)",
+      "env": {
+        "RUSTFLAGS": "--cfg numa_shim_mock"
+      },
+      "argv": [
+        "cargo", "test", "--locked", "--all-features",
+        "--test", "r1_04_alloc_core_drop_stack_pressure", "--", "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test drop_on_small_stack_bare.*ok",
+          "test drop_on_small_stack_with_many_segments.*ok",
+          "test result: ok\\. 2 passed; 0 failed; 1 ignored"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/platform/numa-shim/src/lib.rs",
+    "find": "    pub const CALLS_CAP: usize = 256;",
+    "replace": "    pub const CALLS_CAP: usize = 4096;",
+    "steps": [
+      {
+        "name": "compile CALLS_CAP=4096 stack-overflow mutant",
+        "env": {
+          "RUSTFLAGS": "--cfg numa_shim_mock"
+        },
+        "argv": [
+          "cargo", "test", "--locked", "--all-features",
+          "--test", "r1_04_alloc_core_drop_stack_pressure", "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": ["Finished"]
+        }
+      },
+      {
+        "name": "CALLS_CAP=4096 small-stack runtime abort mutant",
+        "env": {
+          "RUSTFLAGS": "--cfg numa_shim_mock"
+        },
+        "argv": [
+          "cargo", "test", "--locked", "--all-features",
+          "--test", "r1_04_alloc_core_drop_stack_pressure", "--", "--nocapture"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "running [1-9][0-9]* test",
+            "(?:bare|many-segments): child did not exit cleanly: status=signal: 6 \\(SIGABRT\\)",
+            "stack overflow",
+            "test drop_on_small_stack_(?:bare|with_many_segments) \\.\\.\\. FAILED"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "(?:bare|many-segments): child did not exit cleanly: status=signal: 6 \\(SIGABRT\\)",
+        "stack overflow",
+        "test drop_on_small_stack_(?:bare|with_many_segments) \\.\\.\\. FAILED"
+      ]
+    }
+  }
+}

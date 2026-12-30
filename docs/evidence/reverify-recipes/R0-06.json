@@ -1,0 +1,27 @@
+{
+  "id": "R0-06",
+  "registryActivationHash": "7ee37ad7faf269879daa58c0c79fcf3afbd1a9766385b4e5ebcf3468bf6c4cf1",
+  "steps": [
+    {
+      "name": "native installed SeferAlloc narrow Box provenance witness",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "--test",
+        "r8_global_box_provenance"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test installed_box_drop_narrow_transfer_and_reissue \\.\\.\\. ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

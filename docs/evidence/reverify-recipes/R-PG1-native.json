@@ -1,0 +1,163 @@
+{
+  "id": "R-PG1-native",
+  "registryActivationHash": "eba2166ea3d1165e875adeab7b955b610f754fa024645c839e4e4b875e7e3acc",
+  "steps": [
+    {
+      "name": "Native Linux W0 by-value Box reuse while consume frame is live (set A)",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0 .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0"
+        ]
+      }
+    },
+    {
+      "name": "Native Linux W0-after reuse after by-value frame returns (set A)",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0-after"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0-after .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0-after"
+        ]
+      }
+    },
+    {
+      "name": "Native Linux same-frame control reuse (set A)",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0-same-frame"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0-same-frame .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0-same-frame"
+        ]
+      }
+    },
+    {
+      "name": "Native Linux W0 by-value Box reuse while consume frame is live",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0 .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0"
+        ]
+      }
+    },
+    {
+      "name": "Native Linux W0-after reuse after by-value frame returns",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0-after"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0-after .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0-after"
+        ]
+      }
+    },
+    {
+      "name": "Native Linux same-frame control reuse",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "alloc-global internals bench-internals",
+        "--test",
+        "r11_w0_box_reuse",
+        "--",
+        "w0-same-frame"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[r11_w0_box_reuse\\] w0-same-frame .*N=1 match=8/8",
+          "N=7 match=8/8",
+          "N=16 match=8/8",
+          "N=17 match=8/8",
+          "N=32 match=8/8",
+          "\\[r11_w0_box_reuse\\] COMPLETE w0-same-frame"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

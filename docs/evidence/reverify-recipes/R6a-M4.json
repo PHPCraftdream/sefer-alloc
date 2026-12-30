@@ -1,0 +1,55 @@
+{
+  "id": "R6a-M4",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "Registry-saturation fallback baseline",
+      "env": {},
+      "argv": [
+        "cargo", "test", "--locked", "--features", "production internals",
+        "--test", "r11_ph5c_registry_saturation_fallback", "registry_saturation_routes_to_fallback_and_back", "--", "--exact", "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "running 1 test",
+          "test .*registry_saturation_routes_to_fallback_and_back.* ok",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "src/global/tls_heap.rs",
+    "find": "        // Registry exhausted or primordial OOM: fall back, never null.\n        return CurrentHeap::Fallback;",
+    "replace": "        // Registry exhausted or primordial OOM: fall back, never null.\n        return CurrentHeap::Own(core::ptr::null_mut());",
+    "steps": [
+      {
+        "name": "Failed bind returns Own(null) mutant (R6a-M4)",
+        "env": {},
+        "argv": [
+          "cargo", "test", "--locked", "--features", "production internals",
+          "--test", "r11_ph5c_registry_saturation_fallback", "registry_saturation_routes_to_fallback_and_back", "--", "--exact", "--nocapture"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "running 1 test",
+            "null pointer.*dereference",
+            "thread caused non-unwinding panic",
+            "aborting"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "running 1 test",
+        "null pointer.*dereference",
+        "thread caused non-unwinding panic",
+        "aborting"
+      ]
+    }
+  }
+}
