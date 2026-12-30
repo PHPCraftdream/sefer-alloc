@@ -564,17 +564,8 @@ const GRANDFATHERED = new Map([
       '`perf(opt-in):`, exactly the case that slot exists for. PUSHED (it ' +
       'reached origin/main in the d62f766 push), hence recorded rather than ' +
       'amended, per R30-12\'s own non-retroactive posture and sub-cards ' +
-      '1/5/11\'s precedent for landed entries. Two process notes worth ' +
-      'keeping, because they are the actual lesson: (1) `npm run check` DOES ' +
-      'run this lint over `@{u}..HEAD`, so the local gate would have caught ' +
-      'this before the push -- it never reached the step, because the run ' +
-      'fail-fasted earlier on the environment-sensitive ' +
-      'tests/r14_7_max_segments_ceiling.rs failure (correctness item 143, ' +
-      'Windows commit limit), so a known flake concretely masked a real ' +
-      'defect; (2) the commit was written in the same session that later ' +
-      'pushed it, and its own zero-trust review checked the diff\'s ' +
-      'CONTENT but never re-read its own subject line against the ' +
-      'taxonomy. Durable record: docs/correctness-open-items/' +
+      '1/5/11\'s precedent for landed entries. How it slipped through: ' +
+      'docs/correctness-open-items/' +
       'TRACKED_process_record.md item 78, sub-card 15.',
   ],
   [
@@ -656,6 +647,13 @@ const GRANDFATHERED = new Map([
       'The lint treats attributes as non-code. Unpushed when caught; not ' +
       'amended because later commits and docs cite the follow-on SHAs. ' +
       'Durable record: docs/perf/OPEN_ITEMS.md Ph3a closure (commits faf253e9 + 3962933b).',
+  ],
+  [
+    '1811d20',
+    'docs: prefix on a commit that also re-exports four sefer-region types ' +
+      'from src/lib.rs; the honest slot is feat:. Pushed, and evidence ' +
+      'receipts name later commits of the branch, so not amended. ' +
+      'Durable record: docs/correctness-open-items/TRACKED_process_record.md item 78, sub-card 19.',
   ],
 ]);
 
