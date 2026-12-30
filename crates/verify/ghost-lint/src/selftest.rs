@@ -1,6 +1,6 @@
 //! `ghost-lint selftest`: every fixture case proves its rule is not empty.
 //!
-//! A case is a directory under `tests/ghost_lint_fixtures/` holding `rule.json`,
+//! A case is a directory under the fixture directory holding `rule.json`,
 //! `ok.rs` and one or more `mutant_*.rs`. `rule.json` is either a full rule or
 //! `{"catalog": "<rule id>"}` (the catalog rule, retargeted at the fixture).
 //! Every path in the rule that equals `$SRC` is replaced by the file under
@@ -8,8 +8,9 @@
 //! one, all from this rule, and — if its first line is `// expect: <text>` —
 //! one whose message contains `<text>`. Every catalog rule needs a case.
 
+use crate::catalog::{validate_rule, CatalogSettings};
 use crate::repo::Repo;
-use crate::rules::check;
+use crate::rules::{check, Violation};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -28,21 +29,32 @@ fn retarget(v: &Value) -> Value {
     }
 }
 
+/// Result of a fixture run.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Outcome {
+    /// Fixture directories read.
     pub cases: usize,
+    /// Mutant files read.
     pub mutants: usize,
+    /// One message per failed expectation; empty when every case holds.
     pub failures: Vec<String>,
 }
 
-fn run_one(rule: &Value, src: &str, rules: &[Value]) -> Vec<crate::rules::Violation> {
+fn run_one(rule: &Value, src: &str, rules: &[Value], settings: &CatalogSettings) -> Vec<Violation> {
     let repo = Repo::from_memory(
         BTreeMap::from([(FIXTURE_PATH.to_string(), src.to_string())]),
         rules.to_vec(),
+        settings,
     );
     check(rule, &repo)
 }
 
-pub fn run(fixtures: &Path, catalog: &[Value]) -> Result<Outcome, String> {
+pub fn run(
+    fixtures: &Path,
+    catalog: &[Value],
+    settings: &CatalogSettings,
+) -> Result<Outcome, String> {
     let mut out = Outcome {
         cases: 0,
         mutants: 0,
@@ -84,8 +96,15 @@ pub fn run(fixtures: &Path, catalog: &[Value]) -> Result<Outcome, String> {
                 }
                 retarget(&r)
             }
-            None => retarget(&raw),
+            None => {
+                let mut r = raw.clone();
+                if let Some(fields) = r.as_object_mut() {
+                    fields.remove("catalog_rules");
+                }
+                retarget(&r)
+            }
         };
+        validate_rule(&rule).map_err(|e| format!("{name}/rule.json: {e}"))?;
         let id = rule
             .get("id")
             .and_then(Value::as_str)
@@ -102,7 +121,7 @@ pub fn run(fixtures: &Path, catalog: &[Value]) -> Result<Outcome, String> {
                 .cloned()
                 .unwrap_or_default(),
         );
-        let vs = run_one(&rule, &ok, &lookup);
+        let vs = run_one(&rule, &ok, &lookup, settings);
         if !vs.is_empty() {
             out.failures.push(format!(
                 "{name}: ok.rs flagged: {}",
@@ -134,7 +153,7 @@ pub fn run(fixtures: &Path, catalog: &[Value]) -> Result<Outcome, String> {
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
             let text = std::fs::read_to_string(&m).map_err(|e| format!("{name}/{mname}: {e}"))?;
-            let vs = run_one(&rule, &text, &lookup);
+            let vs = run_one(&rule, &text, &lookup, settings);
             if vs.is_empty() {
                 out.failures.push(format!(
                     "{name}/{mname}: accepted (the rule did not reject the mutant)"

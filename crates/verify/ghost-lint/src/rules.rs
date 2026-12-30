@@ -1,18 +1,23 @@
-//! Rule kinds R1–R10 (docs/GHOST_CHECKS_PLAN.md §4.2) evaluated over [`FileFacts`].
+//! Rule kinds R1–R10 evaluated over [`FileFacts`].
 //! A rule names its place by file and fn path (`Owner::name`); a path that
 //! matches no fn, or more than one without a `cfg` selector, is itself a
 //! violation — an ambiguous catalog entry must not match silently.
 
-use crate::facts::{Event, EventKind, FileFacts, FnFacts, GHOST_MACROS, ORDERINGS};
+use crate::facts::{Event, EventKind, FileFacts, FnFacts, ORDERINGS};
 use regex::Regex;
 use serde_json::Value;
 
 /// One finding: the rule that produced it, where, and why.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Violation {
+    /// Id of the rule that is broken.
     pub rule: String,
+    /// File path relative to the checked root.
     pub file: String,
+    /// Line number, starting at 1; 0 when the finding has no line.
     pub line: usize,
+    /// What the rule expected and what the source has.
     pub message: String,
 }
 
@@ -24,6 +29,14 @@ pub trait Sources {
     fn glob(&self, pattern: &str) -> Vec<String>;
     /// A catalog rule by id (R8 binds a model to the orderings of an R1 rule).
     fn rule(&self, id: &str) -> Option<&Value>;
+    /// Macro names considered ghost-only, with repo defaults for other sources.
+    fn ghost_macros(&self) -> &[String] {
+        &[]
+    }
+    /// Regex matching cfg expressions which permit direct ghost paths.
+    fn ghost_cfg(&self) -> &str {
+        r"ghost"
+    }
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -383,22 +396,28 @@ fn check_inner(rule: &Value, src: &dyn Sources) -> Result<Vec<Violation>, String
             let f = target(src, file, rule)?;
             let gid = s(rule, "ghost").ok_or("R6 needs ghost")?;
             let lit = format!("\"{gid}\"");
+            let macros = src.ghost_macros();
             let found = f
                 .events
                 .iter()
                 .filter(|e| {
                     e.kind == EventKind::Macro
-                        && GHOST_MACROS.contains(&e.name.as_str())
+                        && macros.iter().any(|name| name == &e.name)
                         && e.args.first() == Some(&lit)
                 })
                 .count();
             if found == 0 {
-                out.push(v(
-                    rule,
-                    file,
-                    f.start,
-                    format!("{}: no ghost_assert!/ghost_event! with id {gid}", f.path),
-                ));
+                let macro_names = macros
+                    .iter()
+                    .map(|name| format!("{name}!"))
+                    .collect::<Vec<_>>()
+                    .join("/");
+                let detail = if macro_names.is_empty() {
+                    format!("no configured ghost macros with id {gid}")
+                } else {
+                    format!("no {macro_names} with id {gid}")
+                };
+                out.push(v(rule, file, f.start, format!("{}: {detail}", f.path)));
             } else if let Some(n) = rule.get("count").and_then(Value::as_u64) {
                 if found as u64 != n {
                     out.push(v(
@@ -645,8 +664,11 @@ fn check_inner(rule: &Value, src: &dyn Sources) -> Result<Vec<Violation>, String
         // `ghost::` outside macros only under a ghost cfg.
         "R9" => {
             let writes = re(s(rule, "write_methods").unwrap_or(r"^(store|swap|fetch_\w+|compare_exchange\w*|write\w*|set_\w+|push\w*|insert|remove|take|replace|clear)$"))?;
-            let ghost_cfg = re(s(rule, "ghost_cfg").unwrap_or(r"loom|miri|kani|sefer_ghost"))?;
+            let ghost_cfg = re(s(rule, "ghost_cfg").unwrap_or(src.ghost_cfg()))?;
             let files = scoped_files(rule, src);
+            if files.is_empty() {
+                return Err("R9 scope matches no file".into());
+            }
             for fl in &files {
                 let facts = src.facts(fl)?;
                 for fd in facts

@@ -39,6 +39,7 @@ export const CRATE_GROUPS = {
   'sefer-alloc-api': 'crate_sefer_alloc_api',
   'sefer-alloc-core': 'crate_sefer_alloc_core',
   'sefer-concurrent': 'crate_sefer_concurrent',
+  'ghost-lint': 'crate_ghost_lint',
   'sefer-ghost': 'crate_sefer_ghost',
   'sefer-platform': 'crate_sefer_platform',
   'sefer-policy': 'crate_sefer_policy',
@@ -419,6 +420,7 @@ function selftest() {
   // workspace crates: own gates + root dependents (+os for platform crates).
   eq(on(P(['crates/containers/sefer-concurrent/src/lib.rs'])), 'always,crate_sefer_concurrent,fast,seam', 'container crate');
   eq(on(P(['crates/containers/sefer-region/src/lib.rs'])), 'always,crate_sefer_region,fast,seam', 'crate');
+  eq(on(P(['crates/verify/ghost-lint/src/main.rs'])), 'always,crate_ghost_lint,fast,seam', 'ghost-lint crate');
   eq(on(P(['crates/primitives/sefer-ghost/src/lib.rs'])), 'always,crate_sefer_ghost,fast,seam', 'crate');
   eq(on(P(['crates/core/sefer-policy/src/lib.rs'])), 'always,crate_sefer_policy,fast,seam', 'crate');
   eq(on(P(['crates/platform/aligned-vmem/src/lib.rs'])), 'always,crate_aligned_vmem,fast,os,seam', 'platform crate');
