@@ -522,6 +522,9 @@ Tier context: ordinary main push suppresses heavy seam/OS work; weekly-only jobs
 
 Static exact command rows only; no multiline/YAML inference. Key retains cargo/cross, verb, package, features, explicit target scope, profile, toolchain, runner OS. This conservative inventory can miss continuations; a match is not proof of artifact/cache reuse.
 
+- --locked -q -p ghost-lint (2 occurrences)
+  - ghost-guard .github/actions/ci-ghost-guard/action.yml:10 [ubuntu-latest]
+  - ghost-lint-gates .github/actions/ci-ghost-lint-gates/action.yml:7 [ubuntu-latest]
 - -p sefer-alloc-core --all-targets -- -D warnings (4 occurrences)
   - sefer-alloc-core-gates .github/actions/ci-sefer-alloc-core-gates/action.yml:9 [ubuntu-latest]
   - sefer-alloc-core-gates .github/actions/ci-sefer-alloc-core-gates/action.yml:12 [ubuntu-latest]
@@ -546,8 +549,9 @@ Static exact command rows only; no multiline/YAML inference. Key retains cargo/c
 - -p aligned-vmem --all-features (2 occurrences)
   - aligned-vmem-gates .github/actions/ci-aligned-vmem-gates/action.yml:210 [ubuntu-latest]
   - msrv .github/actions/ci-msrv/action.yml:82 [ubuntu-latest]
-- 2>&1 | tee "$RUNNER_TEMP/tagged-index-stack-packaged-repository-cfg.log" (3 occurrences)
+- 2>&1 | tee "$RUNNER_TEMP/tagged-index-stack-packaged-repository-cfg.log" (4 occurrences)
   - tagged-index-stack-gates .github/actions/ci-tagged-index-stack-gates/action.yml:48 [ubuntu-latest]
+  - ghost-lint-gates .github/actions/ci-ghost-lint-gates/action.yml:21 [ubuntu-latest]
   - test-gated-bodies .github/actions/ci-test-gated-bodies/action.yml:67 [ubuntu-latest]
   - msrv .github/actions/ci-msrv/action.yml:10 [ubuntu-latest]
 - --message-format=json >"$loom_check_json" 2>"$loom_check_stderr" (2 occurrences)
