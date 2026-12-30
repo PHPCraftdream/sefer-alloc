@@ -16,9 +16,8 @@
 > `#[global_allocator]` and an independent typed handle store.
 > Compiler-enforced `unsafe` confinement, **no C / C++ libraries
 > pulled in** (no `libnuma`, no `mimalloc`, no `jemalloc`, no `snmalloc` /
-> `tcmalloc`). Historical single-host cached-large measurements are in
-> [Performance](#performance); the terminal-sidecar snapshot has no new
-> performance or release GO.
+> `tcmalloc`). Measurements, with their dates and builds, are in
+> [Performance](#performance).
 
 ---
 
@@ -35,8 +34,7 @@ Or via cargo:
 cargo add sefer-alloc@0.3 --features production
 ```
 
-The `production` feature is the intended long-running bundle, pending
-terminal-sidecar acceptance. It is shorthand for
+The `production` feature is the bundle for long-running programs. It is shorthand for
 `alloc-global + alloc-xthread + alloc-decommit + fastbin + alloc-segment-directory + primordial-lazy-commit + large-cache-adaptive + small-pool-adaptive + compact-segment-prefix + free-lane-own-bank` — the drop-in
 `GlobalAlloc` face, terminal-sidecar cross-thread free, OS page decommit, the
 per-thread fast-bin magazine, learned large-cache retention, adaptive
@@ -755,17 +753,18 @@ local-node segments with foreign-node fallback. The OS syscalls live in
 `syscall(2)`, no `libnuma` dependency; Windows `VirtualAllocExNuma`;
 macOS / miri no-op). Honest caveat: a QEMU `-numa` topology verifies
 correctness, not latency-asymmetry — that needs real 2-socket hardware
-(AWS `*.metal`, Graviton, dual-socket dev box). See
+(AWS `*.metal`, Graviton, dual-socket dev box). **0.3.0 was not run on a
+two-socket machine** ([record](docs/NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md)):
+check page placement on your own hardware before relying on this feature. See
 [`docs/PHASE_NUMA_DESIGN.md`](docs/PHASE_NUMA_DESIGN.md).
 
 ---
 
 ## Performance
 
-The tables in this section are dated, pre-terminal-sidecar measurements.
-Headings such as "current" mean current **at the cited run**, not this dirty
-snapshot. No throughput, latency or RSS improvement is inferred for the
-new ingress or maintenance worker without a fresh controlled gate.
+The tables in this section are dated. The first one describes the current build;
+the later ones describe earlier builds, and "current" in their headings means
+current **at the cited run**.
 
 ### Current build (2026-12-29)
 
@@ -1397,15 +1396,16 @@ free one live allocation twice. Mapped foreign-pointer rejection is
 best-effort, not a promise for arbitrary dangling or unmapped addresses.
 The former ring↔magazine residual and `hardened` generation-wrap discussion
 in older reports describes removed code, not the current production path.
-The terminal-sidecar cutover still needs full feature, Miri/Loom and platform
-acceptance; the historical throughput tables above are not a fresh GO verdict.
+The throughput tables above are dated; each describes the build it names.
 
 ---
 
 ## Verification evidence
 
-This is a verification-first project, but the terminal-sidecar snapshot still
-needs its acceptance run. The present tree contains **613 integration test files**
+This is a verification-first project. The release workflow publishes a crate only
+from a commit of `main` whose full CI run is green: the feature matrix on Linux,
+Windows and macOS, Miri, loom, ThreadSanitizer and the evidence registry
+(`docs/evidence/`). The present tree contains **613 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **119 example binaries**, **31 benches**, and **29 root Loom models**
@@ -1422,9 +1422,9 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (31 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |
 | `loom` | Bounded protocol interleavings; see `scripts/loom.mjs` for selected configurations | **Root (29 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`, `tests/loom_class_run_records.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |
-| `miri` | Selected provenance/aliasing checks, not a whole-project proof | `scripts/miri-matrix.mjs` is the single manifest of Miri targets (GREEN, EXPECTED-RED with its card, WAIVED); `scripts/miri.mjs` runs it and `scripts/verify-miri-target-wiring.mjs` checks that every Miri test file is classified and wired in CI; it includes terminal `r8_global_box_provenance` cases and existing bounded regressions, including tagged-index-stack `narrow_domain_unchecked_storage`; execution for this snapshot is pending |
+| `miri` | Selected provenance/aliasing checks, not a whole-project proof | `scripts/miri-matrix.mjs` is the single manifest of Miri targets (GREEN, EXPECTED-RED with its card, WAIVED); `scripts/miri.mjs` runs it and `scripts/verify-miri-target-wiring.mjs` checks that every Miri test file is classified and wired in CI; it includes terminal `r8_global_box_provenance` cases and existing bounded regressions, including tagged-index-stack `narrow_domain_unchecked_storage` |
 | Safe-surface stress (pure-safe API) | In one multi-threaded load with `SeferAlloc` installed, the live blocks it tracks never overlap and keep their contents. It does not cover every interleaving and does not exclude the P1-box defect above | `tests/stress_safe_surface_no_aliasing.rs` (6 threads × 1500 iters × 6 size classes; zero `unsafe`; 30+ runs) |
-| ThreadSanitizer | Real cross-thread races in selected binaries | `scripts/tsan.mjs` / CI; old ring-era results are not cutover acceptance |
+| ThreadSanitizer | Real cross-thread races in selected binaries | `scripts/tsan.mjs` / CI; results of the removed ring design do not describe the current code |
 | Valgrind `memcheck` | UAF, leaks, invalid reads at the process level | Manual: clean on all three cross-thread test binaries. Note: `helgrind` / `DRD` are inapplicable to lock-free atomic code (Valgrind doesn't model Rust atomics) — TSan is the right concurrency detector here. |
 | aarch64 via `qemu-user` | Code-gen + relaxed-memory smoke on ARM | CI job + manual 13/13 tests pass. Honest caveat: TCG translation does not fully model ARM's weak-memory; only the `test-arm-native` job (selected allocator tests) runs on real arm64 Linux. |
 | libFuzzer | Op-stream invariants under random input | `fuzz/fuzz_targets/region_ops.rs`, `global_alloc_ops.rs`, `heap_core_ops.rs` (fastbin magazine), `safe_global_alloc_ops.rs` (safe std code on the installed allocator), `large_realloc_ops.rs` (sizes up to 12 MiB) |

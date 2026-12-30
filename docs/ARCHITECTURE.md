@@ -13,9 +13,9 @@ does). The only C dependency in the repository is the optional `mimalloc`
 dev-dependency used as a baseline in benchmarks — never on a consumer's
 runtime path.
 
-**Current-path update:** 2026-09-30 dirty terminal-sidecar snapshot.
-Historical phase/performance measurements below are not acceptance evidence
-for this cutover. No release GO or new performance verdict is implied.
+**Current path:** foreign frees go through terminal route sidecars (since
+2026-09-30). Phase and performance measurements below that predate this change
+describe the removed design.
 
 ---
 
@@ -79,9 +79,8 @@ OS-backed segment allocator with its own Cartographer/Hand tiers:
   `alloc-global` implies `alloc-xthread`; foreign frees now publish to a
   pinned route sidecar, not a segment/heap ring. `production` bundles
   `alloc-global`, `alloc-xthread`, `alloc-decommit`, `fastbin`,
-  `alloc-segment-directory` and `primordial-lazy-commit`. Its terminal
-  cutover still needs full acceptance; autonomous ownerless progress is
-  opt-in through fallible `SeferAlloc::start_maintenance()`.
+  `alloc-segment-directory` and `primordial-lazy-commit`. Autonomous
+  ownerless progress is opt-in through fallible `SeferAlloc::start_maintenance()`.
 
 Full safety invariants for both APIs: [INVARIANTS.md](INVARIANTS.md)
 (I1-I7 for `Region`/`Handle`, M1-M8 for `SeferAlloc` -- the M-series
