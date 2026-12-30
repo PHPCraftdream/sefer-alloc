@@ -1,65 +1,9 @@
-E0_METADATA {"id":"R4c-06","head":"617656477ccb046c2dd46267852cbabdebffde20","tree":"707e0a1187826ac8cb501280d2f699501affd82d","setup":"\n  nightly-x86_64-unknown-linux-gnu installed - rustc 1.102.0-nightly (995a63205 2026-12-14)\n\ninfo: syncing channel updates for nightly-x86_64-unknown-linux-gnu\ninfo: latest update on 2026-12-15 for version 1.102.0-nightly (995a63205 2026-12-14)\ninfo: downloading 4 components\n"}
-E0_METADATA {"id":"R4c-06","head":"617656477ccb046c2dd46267852cbabdebffde20","tree":"707e0a1187826ac8cb501280d2f699501affd82d","os":"linux x64","toolchain":"rustc 1.102.0-nightly (995a63205 2026-12-14)\nbinary: rustc\ncommit-hash: 995a63205eff9820d50bcdd66137a222c8f67cc2\ncommit-date: 2026-12-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.102.0-nightly\nLLVM version: 23.1.7","profile":"Miri SB strict-provenance","recipe":"docs/evidence/reverify-recipes/R4c-06.json","recipe_sha256":"f65276a78a940551e6ade2b40f97970dbde86a0d63d50f4ff1ec3c2b9204f6b2","registry_activation_hash":"53f53751b32ca5f9936efc00a3edb053bce145a980ec7be0b119ade4f042f964"}
+E0_METADATA {"id":"R4c-06","head":"90b4408063a91f0f63ada37cd60ba06d1febe299","tree":"14c8adae1e5c1a40ca276c71a654b2d2c3480169","setup":"\n  nightly-x86_64-unknown-linux-gnu installed - rustc 1.103.0-nightly (86e1353db 2026-12-29)\n\ninfo: syncing channel updates for nightly-x86_64-unknown-linux-gnu\ninfo: latest update on 2026-12-30 for version 1.103.0-nightly (86e1353db 2026-12-29)\ninfo: downloading 4 components\n"}
+E0_METADATA {"id":"R4c-06","head":"90b4408063a91f0f63ada37cd60ba06d1febe299","tree":"14c8adae1e5c1a40ca276c71a654b2d2c3480169","os":"linux x64","toolchain":"rustc 1.103.0-nightly (86e1353db 2026-12-29)\nbinary: rustc\ncommit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6\ncommit-date: 2026-12-29\nhost: x86_64-unknown-linux-gnu\nrelease: 1.103.0-nightly\nLLVM version: 23.1.8","profile":"Miri SB strict-provenance","recipe":"docs/evidence/reverify-recipes/R4c-06.json","recipe_sha256":"f65276a78a940551e6ade2b40f97970dbde86a0d63d50f4ff1ec3c2b9204f6b2","registry_activation_hash":"53f53751b32ca5f9936efc00a3edb053bce145a980ec7be0b119ade4f042f964"}
 
 E0_STEP {"id":"R4c-06","kind":"baseline","name":"strict provenance expected scaffold red","argv":["cargo","+nightly","miri","test","--locked","--features","alloc-global alloc-xthread alloc-decommit internals bench-internals","--test","regression_xthread_small_ring_miri"],"env":{"MIRIFLAGS":"-Zmiri-strict-provenance -Zmiri-disable-isolation"},"expect":{"exit":1,"stdoutRegex":["unsupported operation: integer-to-pointer casts","ptr::with_exposed_provenance","tests[/\\\\]regression_xthread_small_ring_miri\\.rs:\\d+:\\d+"]}}
 [1m[33mwarning[0m: crates/primitives/tagged-index-stack/Cargo.toml: `lints.clippy.incompatible-msrv` is deprecated in favor of `lints.clippy.incompatible_msrv` and will not work in a future edition
 [1m[33mwarning[0m: `tagged-index-stack` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/platform/proc-memstat/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m27[0m [92m~ [0mharness = false
-[1m[94m28[0m [92m+ [lints][0m
-[1m[94m29[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m27[0m [92m~ [0mharness = false
-[1m[94m28[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `proc-memstat` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/platform/proc-probe/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
-[1m[94m31[0m [92m+ [lints][0m
-[1m[94m32[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
-[1m[94m31[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `proc-probe` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/bench/malloc-bench-rs/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
-[1m[94m24[0m [92m+ [lints][0m
-[1m[94m25[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
-[1m[94m24[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `malloc-bench-rs` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.repository`[0m
-  [1m[94m--> [0mCargo.toml:13:12
-   [1m[94m|[0m
-[1m[94m12[0m [1m[94m|[0m repository = "https://github.com/PHPCraftdream/sefer-alloc"
-   [1m[94m|[0m              [1m[94m----------------------------------------------[0m
-[1m[94m13[0m [1m[94m|[0m homepage = "https://github.com/PHPCraftdream/sefer-alloc"
-   [1m[94m|[0m            [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-   [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
-[1m[96mhelp[0m: consider removing `package.homepage`
-[1m[33mwarning[0m: `sefer-alloc` (manifest) generated 1 warning
 [1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
   [1m[94m--> [0mcrates/verify/globalalloc-model/Cargo.toml
    [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
@@ -75,55 +19,88 @@ E0_STEP {"id":"R4c-06","kind":"baseline","name":"strict provenance expected scaf
 [1m[94m74[0m [92m+ [lints][0m
    [1m[94m|[0m
 [1m[33mwarning[0m: `globalalloc-model` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: unused import: `large_cache_config`[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/alloc_core.rs:29:47
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/bench/malloc-bench-rs/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
    [1m[94m|[0m
-[1m[94m29[0m [1m[94m|[0m pub(crate) use sefer_alloc_core::alloc_core::{large_cache_config, LargeCacheConfig};
-   [1m[94m|[0m                                               [1m[33m^^^^^^^^^^^^^^^^^^[0m
+[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
+[1m[94m24[0m [92m+ [lints][0m
+[1m[94m25[0m [92m+ workspace = true[0m
    [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-[1m[33mwarning[0m[1m: type alias `CarveFirstStateForTest` is never used[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs:17:6
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
    [1m[94m|[0m
-[1m[94m17[0m [1m[94m|[0m type CarveFirstStateForTest = Option<((usize, u32, u32, usize), u16, usize)>;
-   [1m[94m|[0m      [1m[33m^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
+[1m[94m24[0m [92m+ [lints][0m
    [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-[1m[33mwarning[0m[1m: type alias `CarveFirstSnapshotForTest` is never used[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs:21:6
+[1m[33mwarning[0m: `malloc-bench-rs` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/platform/proc-probe/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
    [1m[94m|[0m
-[1m[94m21[0m [1m[94m|[0m type CarveFirstSnapshotForTest = Option<(usize, ((usize, u32, u32, usize), u16, usize))>;
-   [1m[94m|[0m      [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-
-[1m[33mwarning[0m: `sefer-registry` (lib) generated 3 warnings (run `cargo fix --lib -p sefer-registry` to apply 1 suggestion)
+[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+[1m[94m31[0m [92m+ [lints][0m
+[1m[94m32[0m [92m+ workspace = true[0m
+   [1m[94m|[0m
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
+   [1m[94m|[0m
+[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+[1m[94m31[0m [92m+ [lints][0m
+   [1m[94m|[0m
+[1m[33mwarning[0m: `proc-probe` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.repository`[0m
+  [1m[94m--> [0mCargo.toml:13:12
+   [1m[94m|[0m
+[1m[94m12[0m [1m[94m|[0m repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   [1m[94m|[0m              [1m[94m----------------------------------------------[0m
+[1m[94m13[0m [1m[94m|[0m homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   [1m[94m|[0m            [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
+[1m[96mhelp[0m: consider removing `package.homepage`
+[1m[33mwarning[0m: `sefer-alloc` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/platform/proc-memstat/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
+   [1m[94m|[0m
+[1m[94m27[0m [92m~ [0mharness = false
+[1m[94m28[0m [92m+ [lints][0m
+[1m[94m29[0m [92m+ workspace = true[0m
+   [1m[94m|[0m
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
+   [1m[94m|[0m
+[1m[94m27[0m [92m~ [0mharness = false
+[1m[94m28[0m [92m+ [lints][0m
+   [1m[94m|[0m
+[1m[33mwarning[0m: `proc-memstat` (manifest) generated 1 warning
 [1m[92m   Compiling[0m sefer-alloc v0.3.0 (/home/runner/work/sefer-alloc/sefer-alloc)
-[1m[92m    Finished[0m `test` profile [unoptimized + partial debuginfo] target(s) in 0.06s
+[1m[92m    Finished[0m `test` profile [unoptimized + partial debuginfo] target(s) in 0.07s
 [1m[33mwarning[0m: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
 [1m[92mnote[0m: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-[1m[92m     Running[0m tests/regression_xthread_small_ring_miri.rs (target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/c6a3a46b24c08c8a/out/regression_xthread_small_ring_miri-c6a3a46b24c08c8a)
+[1m[92m     Running[0m tests/regression_xthread_small_ring_miri.rs (target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/3179c750ed454460/out/regression_xthread_small_ring_miri-3179c750ed454460)
 
 running 1 test
 test xthread_small_ring_two_producers_push_owner_drains ... error: unsupported operation: integer-to-pointer casts and `ptr::with_exposed_provenance` are not supported with `-Zmiri-strict-provenance`
-   --> tests/regression_xthread_small_ring_miri.rs:145:42
+   --> tests/regression_xthread_small_ring_miri.rs:129:42
     |
-145 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
+129 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
     |                                          ^^^^^^^^^^^^^^^ unsupported operation occurred here
     |
     = help: use Strict Provenance APIs (https://doc.rust-lang.org/nightly/std/ptr/index.html#strict-provenance, https://crates.io/crates/sptr) instead
-    = note: this is on thread `unnamed-3`
+    = note: this is on thread `unnamed-2`
 note: the current function got called indirectly due to this code
-   --> tests/regression_xthread_small_ring_miri.rs:134:18
+   --> tests/regression_xthread_small_ring_miri.rs:113:18
     |
-134 |       let prod_b = thread::spawn(move || {
+113 |       let prod_a = thread::spawn(move || {
     |  __________________^
-135 | |         let _ = bootstrap::ensure();
-136 | |         let mut remote_lease =
-137 | |             HeapRegistry::dbg_claim_lease().expect("producer B HeapRegistry::claim failed");
+114 | |         let _ = bootstrap::ensure();
+115 | |         let mut remote_lease =
+116 | |             HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
 ...   |
-147 | |         drop(remote_lease);
-148 | |     });
+131 | |         drop(remote_lease);
+132 | |     });
     | |______^
 
 note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
@@ -133,71 +110,15 @@ error: aborting due to 1 previous error
 [1m[91merror[0m: test failed, to rerun pass `--test regression_xthread_small_ring_miri`
 
 Caused by:
-  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/bin/cargo-miri runner /home/runner/work/sefer-alloc/sefer-alloc/target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/c6a3a46b24c08c8a/out/regression_xthread_small_ring_miri-c6a3a46b24c08c8a` (exit status: 1)
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/bin/cargo-miri runner /home/runner/work/sefer-alloc/sefer-alloc/target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/3179c750ed454460/out/regression_xthread_small_ring_miri-3179c750ed454460` (exit status: 1)
 [1m[92mnote[0m: test exited abnormally; to see the full output pass --no-capture to the harness.
 
 E0_STEP_END {"code":1,"signal":null,"error":null}
-E0_STDOUT G1sxbRtbMzNtd2FybmluZxtbMG06IGNyYXRlcy9wcmltaXRpdmVzL3RhZ2dlZC1pbmRleC1zdGFjay9DYXJnby50b21sOiBgbGludHMuY2xpcHB5LmluY29tcGF0aWJsZS1tc3J2YCBpcyBkZXByZWNhdGVkIGluIGZhdm9yIG9mIGBsaW50cy5jbGlwcHkuaW5jb21wYXRpYmxlX21zcnZgIGFuZCB3aWxsIG5vdCB3b3JrIGluIGEgZnV0dXJlIGVkaXRpb24KG1sxbRtbMzNtd2FybmluZxtbMG06IGB0YWdnZWQtaW5kZXgtc3RhY2tgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjcbWzBtIBtbOTJtfiAbWzBtaGFybmVzcyA9IGZhbHNlChtbMW0bWzk0bTI4G1swbSAbWzkybSsgW2xpbnRzXRtbMG0KG1sxbRtbOTRtMjkbWzBtIBtbOTJtKyB3b3Jrc3BhY2UgPSB0cnVlG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1s5Nm1oZWxwG1swbTogdG8gY2xhcmlmeSB5b3VyIGludGVudCB0byBub3QgaW5oZXJpdCwgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0yNxtbMG0gG1s5Mm1+IBtbMG1oYXJuZXNzID0gZmFsc2UKG1sxbRtbOTRtMjgbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYHByb2MtbWVtc3RhdGAgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL3BsYXRmb3JtL3Byb2MtcHJvYmUvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMzAbWzBtIBtbOTJtfiAbWzBtcHJvYy1tZW1zdGF0ID0geyBwYXRoID0gIi4uL3Byb2MtbWVtc3RhdCIsIHZlcnNpb24gPSAiMC4xIiwgb3B0aW9uYWwgPSB0cnVlIH0KG1sxbRtbOTRtMzEbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0zMhtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTMwG1swbSAbWzkybX4gG1swbXByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9ChtbMW0bWzk0bTMxG1swbSAbWzkybSsgW2xpbnRzXRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbMzNtd2FybmluZxtbMG06IGBwcm9jLXByb2JlYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvYmVuY2gvbWFsbG9jLWJlbmNoLXJzL0NhcmdvLnRvbWwKICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdAobWzFtG1s5Nm1oZWxwG1swbTogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIzG1swbSAbWzkybX4gG1swbW1pbWFsbG9jID0gIjAuMSIKG1sxbRtbOTRtMjQbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0yNRtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIzG1swbSAbWzkybX4gG1swbW1pbWFsbG9jID0gIjAuMSIKG1sxbRtbOTRtMjQbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYG1hbGxvYy1iZW5jaC1yc2AgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogYHBhY2thZ2UuaG9tZXBhZ2VgIGlzIHJlZHVuZGFudCB3aXRoIGBwYWNrYWdlLnJlcG9zaXRvcnlgG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtQ2FyZ28udG9tbDoxMzoxMgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0xMhtbMG0gG1sxbRtbOTRtfBtbMG0gcmVwb3NpdG9yeSA9ICJodHRwczovL2dpdGh1Yi5jb20vUEhQQ3JhZnRkcmVhbS9zZWZlci1hbGxvYyIKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAgIBtbMW0bWzk0bS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0bWzBtChtbMW0bWzk0bTEzG1swbSAbWzFtG1s5NG18G1swbSBob21lcGFnZSA9ICJodHRwczovL2dpdGh1Yi5jb20vUEhQQ3JhZnRkcmVhbS9zZWZlci1hbGxvYyIKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAbWzFtG1szM21eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eG1swbQogICAbWzFtG1s5NG18G1swbQogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6cmVkdW5kYW50X2hvbWVwYWdlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAobWzFtG1szM213YXJuaW5nG1swbTogYHNlZmVyLWFsbG9jYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvdmVyaWZ5L2dsb2JhbGFsbG9jLW1vZGVsL0NhcmdvLnRvbWwKICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdAobWzFtG1s5Nm1oZWxwG1swbTogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTczG1swbSAbWzkybX4gG1swbXByb3B0ZXN0ID0geyB2ZXJzaW9uID0gIjEiIH0KG1sxbRtbOTRtNzQbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG03NRtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTczG1swbSAbWzkybX4gG1swbXByb3B0ZXN0ID0geyB2ZXJzaW9uID0gIjEiIH0KG1sxbRtbOTRtNzQbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYGdsb2JhbGFsbG9jLW1vZGVsYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiB1bnVzZWQgaW1wb3J0OiBgbGFyZ2VfY2FjaGVfY29uZmlnYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9jb3JlL3NlZmVyLXJlZ2lzdHJ5L3NyYy9hbGxvY19jb3JlLnJzOjI5OjQ3CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTI5G1swbSAbWzFtG1s5NG18G1swbSBwdWIoY3JhdGUpIHVzZSBzZWZlcl9hbGxvY19jb3JlOjphbGxvY19jb3JlOjp7bGFyZ2VfY2FjaGVfY29uZmlnLCBMYXJnZUNhY2hlQ29uZmlnfTsKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBtbMW0bWzMzbV5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgI1t3YXJuKHVudXNlZF9pbXBvcnRzKV1gIChwYXJ0IG9mIGAjW3dhcm4odW51c2VkKV1gKSBvbiBieSBkZWZhdWx0CgobWzFtG1szM213YXJuaW5nG1swbRtbMW06IHR5cGUgYWxpYXMgYENhcnZlRmlyc3RTdGF0ZUZvclRlc3RgIGlzIG5ldmVyIHVzZWQbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvY29yZS9zZWZlci1yZWdpc3RyeS9zcmMvcmVnaXN0cnkvaGVhcF9jb3JlL2RpYWcvY2FydmVfZmlyc3Rfc3RhdGVfb3JhY2xlLnJzOjE3OjYKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMTcbWzBtIBtbMW0bWzk0bXwbWzBtIHR5cGUgQ2FydmVGaXJzdFN0YXRlRm9yVGVzdCA9IE9wdGlvbjwoKHVzaXplLCB1MzIsIHUzMiwgdXNpemUpLCB1MTYsIHVzaXplKT47CiAgIBtbMW0bWzk0bXwbWzBtICAgICAgG1sxbRtbMzNtXl5eXl5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgI1t3YXJuKGRlYWRfY29kZSldYCAocGFydCBvZiBgI1t3YXJuKHVudXNlZCldYCkgb24gYnkgZGVmYXVsdAoKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiB0eXBlIGFsaWFzIGBDYXJ2ZUZpcnN0U25hcHNob3RGb3JUZXN0YCBpcyBuZXZlciB1c2VkG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL2NvcmUvc2VmZXItcmVnaXN0cnkvc3JjL3JlZ2lzdHJ5L2hlYXBfY29yZS9kaWFnL2NhcnZlX2ZpcnN0X3N0YXRlX29yYWNsZS5yczoyMTo2CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIxG1swbSAbWzFtG1s5NG18G1swbSB0eXBlIENhcnZlRmlyc3RTbmFwc2hvdEZvclRlc3QgPSBPcHRpb248KHVzaXplLCAoKHVzaXplLCB1MzIsIHUzMiwgdXNpemUpLCB1MTYsIHVzaXplKSk+OwogICAbWzFtG1s5NG18G1swbSAgICAgIBtbMW0bWzMzbV5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4bWzBtCgobWzFtG1szM213YXJuaW5nG1swbTogYHNlZmVyLXJlZ2lzdHJ5YCAobGliKSBnZW5lcmF0ZWQgMyB3YXJuaW5ncyAocnVuIGBjYXJnbyBmaXggLS1saWIgLXAgc2VmZXItcmVnaXN0cnlgIHRvIGFwcGx5IDEgc3VnZ2VzdGlvbikKG1sxbRtbOTJtICAgQ29tcGlsaW5nG1swbSBzZWZlci1hbGxvYyB2MC4zLjAgKC9ob21lL3J1bm5lci93b3JrL3NlZmVyLWFsbG9jL3NlZmVyLWFsbG9jKQobWzFtG1s5Mm0gICAgRmluaXNoZWQbWzBtIGB0ZXN0YCBwcm9maWxlIFt1bm9wdGltaXplZCArIHBhcnRpYWwgZGVidWdpbmZvXSB0YXJnZXQocykgaW4gMC4wNnMKG1sxbRtbMzNtd2FybmluZxtbMG06IHRoZSBmb2xsb3dpbmcgcGFja2FnZXMgY29udGFpbiBjb2RlIHRoYXQgd2lsbCBiZSByZWplY3RlZCBieSBhIGZ1dHVyZSB2ZXJzaW9uIG9mIFJ1c3Q6IHByb2MtbWFjcm8tZXJyb3IyIHYyLjAuMQobWzFtG1s5Mm1ub3RlG1swbTogdG8gc2VlIHdoYXQgdGhlIHByb2JsZW1zIHdlcmUsIHVzZSB0aGUgb3B0aW9uIGAtLWZ1dHVyZS1pbmNvbXBhdC1yZXBvcnRgLCBvciBydW4gYGNhcmdvIHJlcG9ydCBmdXR1cmUtaW5jb21wYXRpYmlsaXRpZXMgLS1pZCAxYAobWzFtG1s5Mm0gICAgIFJ1bm5pbmcbWzBtIHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnMgKHRhcmdldC9taXJpL3g4Nl82NC11bmtub3duLWxpbnV4LWdudS9kZWJ1Zy9idWlsZC9zZWZlci1hbGxvYy9jNmEzYTQ2YjI0YzA4YzhhL291dC9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLWM2YTNhNDZiMjRjMDhjOGEpCgpydW5uaW5nIDEgdGVzdAp0ZXN0IHh0aHJlYWRfc21hbGxfcmluZ190d29fcHJvZHVjZXJzX3B1c2hfb3duZXJfZHJhaW5zIC4uLiBlcnJvcjogdW5zdXBwb3J0ZWQgb3BlcmF0aW9uOiBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdHMgYW5kIGBwdHI6OndpdGhfZXhwb3NlZF9wcm92ZW5hbmNlYCBhcmUgbm90IHN1cHBvcnRlZCB3aXRoIGAtWm1pcmktc3RyaWN0LXByb3ZlbmFuY2VgCiAgIC0tPiB0ZXN0cy9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLnJzOjE0NTo0MgogICAgfAoxNDUgfCAgICAgICAgICAgICB1bnNhZmUgeyByZW1vdGVfaGVhcC5kZWFsbG9jKGFkZHIgYXMgKm11dCB1OCwgc21hbGxfbGF5b3V0KSB9OwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXiB1bnN1cHBvcnRlZCBvcGVyYXRpb24gb2NjdXJyZWQgaGVyZQogICAgfAogICAgPSBoZWxwOiB1c2UgU3RyaWN0IFByb3ZlbmFuY2UgQVBJcyAoaHR0cHM6Ly9kb2MucnVzdC1sYW5nLm9yZy9uaWdodGx5L3N0ZC9wdHIvaW5kZXguaHRtbCNzdHJpY3QtcHJvdmVuYW5jZSwgaHR0cHM6Ly9jcmF0ZXMuaW8vY3JhdGVzL3NwdHIpIGluc3RlYWQKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtM2AKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTM0OjE4CiAgICB8CjEzNCB8ICAgICAgIGxldCBwcm9kX2IgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMzUgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMzYgfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMzcgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKCkuZXhwZWN0KCJwcm9kdWNlciBCIEhlYXBSZWdpc3RyeTo6Y2xhaW0gZmFpbGVkIik7Ci4uLiAgIHwKMTQ3IHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTQ4IHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgpub3RlOiBzb21lIGRldGFpbHMgYXJlIG9taXR0ZWQsIHJ1biB3aXRoIGBNSVJJRkxBR1M9LVptaXJpLWJhY2t0cmFjZT1mdWxsYCBmb3IgYSB2ZXJib3NlIGJhY2t0cmFjZQoKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byAxIHByZXZpb3VzIGVycm9yCgobWzFtG1s5MW1lcnJvchtbMG06IHRlc3QgZmFpbGVkLCB0byByZXJ1biBwYXNzIGAtLXRlc3QgcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaWAKCkNhdXNlZCBieToKICBwcm9jZXNzIGRpZG4ndCBleGl0IHN1Y2Nlc3NmdWxseTogYC9ob21lL3J1bm5lci8ucnVzdHVwL3Rvb2xjaGFpbnMvbmlnaHRseS14ODZfNjQtdW5rbm93bi1saW51eC1nbnUvYmluL2NhcmdvLW1pcmkgcnVubmVyIC9ob21lL3J1bm5lci93b3JrL3NlZmVyLWFsbG9jL3NlZmVyLWFsbG9jL3RhcmdldC9taXJpL3g4Nl82NC11bmtub3duLWxpbnV4LWdudS9kZWJ1Zy9idWlsZC9zZWZlci1hbGxvYy9jNmEzYTQ2YjI0YzA4YzhhL291dC9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLWM2YTNhNDZiMjRjMDhjOGFgIChleGl0IHN0YXR1czogMSkKG1sxbRtbOTJtbm90ZRtbMG06IHRlc3QgZXhpdGVkIGFibm9ybWFsbHk7IHRvIHNlZSB0aGUgZnVsbCBvdXRwdXQgcGFzcyAtLW5vLWNhcHR1cmUgdG8gdGhlIGhhcm5lc3MuCg==
+E0_STDOUT G1sxbRtbMzNtd2FybmluZxtbMG06IGNyYXRlcy9wcmltaXRpdmVzL3RhZ2dlZC1pbmRleC1zdGFjay9DYXJnby50b21sOiBgbGludHMuY2xpcHB5LmluY29tcGF0aWJsZS1tc3J2YCBpcyBkZXByZWNhdGVkIGluIGZhdm9yIG9mIGBsaW50cy5jbGlwcHkuaW5jb21wYXRpYmxlX21zcnZgIGFuZCB3aWxsIG5vdCB3b3JrIGluIGEgZnV0dXJlIGVkaXRpb24KG1sxbRtbMzNtd2FybmluZxtbMG06IGB0YWdnZWQtaW5kZXgtc3RhY2tgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy92ZXJpZnkvZ2xvYmFsYWxsb2MtbW9kZWwvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtNzMbWzBtIBtbOTJtfiAbWzBtcHJvcHRlc3QgPSB7IHZlcnNpb24gPSAiMSIgfQobWzFtG1s5NG03NBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTc1G1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtNzMbWzBtIBtbOTJtfiAbWzBtcHJvcHRlc3QgPSB7IHZlcnNpb24gPSAiMSIgfQobWzFtG1s5NG03NBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgZ2xvYmFsYWxsb2MtbW9kZWxgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9iZW5jaC9tYWxsb2MtYmVuY2gtcnMvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjMbWzBtIBtbOTJtfiAbWzBtbWltYWxsb2MgPSAiMC4xIgobWzFtG1s5NG0yNBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTI1G1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjMbWzBtIBtbOTJtfiAbWzBtbWltYWxsb2MgPSAiMC4xIgobWzFtG1s5NG0yNBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgbWFsbG9jLWJlbmNoLXJzYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvcGxhdGZvcm0vcHJvYy1wcm9iZS9DYXJnby50b21sCiAgIBtbMW0bWzk0bT0gG1swbRtbMW1ub3RlG1swbTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0zMBtbMG0gG1s5Mm1+IBtbMG1wcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQobWzFtG1s5NG0zMRtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTMyG1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMzAbWzBtIBtbOTJtfiAbWzBtcHJvYy1tZW1zdGF0ID0geyBwYXRoID0gIi4uL3Byb2MtbWVtc3RhdCIsIHZlcnNpb24gPSAiMC4xIiwgb3B0aW9uYWwgPSB0cnVlIH0KG1sxbRtbOTRtMzEbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYHByb2MtcHJvYmVgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbUNhcmdvLnRvbWw6MTM6MTIKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMTIbWzBtIBtbMW0bWzk0bXwbWzBtIHJlcG9zaXRvcnkgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIBtbMW0bWzk0bXwbWzBtICAgICAgICAgICAgICAbWzFtG1s5NG0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tG1swbQobWzFtG1s5NG0xMxtbMG0gG1sxbRtbOTRtfBtbMG0gaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIBtbMW0bWzk0bXwbWzBtICAgICAgICAgICAgG1sxbRtbMzNtXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiBjb25zaWRlciByZW1vdmluZyBgcGFja2FnZS5ob21lcGFnZWAKG1sxbRtbMzNtd2FybmluZxtbMG06IGBzZWZlci1hbGxvY2AgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL3BsYXRmb3JtL3Byb2MtbWVtc3RhdC9DYXJnby50b21sCiAgIBtbMW0bWzk0bT0gG1swbRtbMW1ub3RlG1swbTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0yNxtbMG0gG1s5Mm1+IBtbMG1oYXJuZXNzID0gZmFsc2UKG1sxbRtbOTRtMjgbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0yORtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTI3G1swbSAbWzkybX4gG1swbWhhcm5lc3MgPSBmYWxzZQobWzFtG1s5NG0yOBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgcHJvYy1tZW1zdGF0YCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbOTJtICAgQ29tcGlsaW5nG1swbSBzZWZlci1hbGxvYyB2MC4zLjAgKC9ob21lL3J1bm5lci93b3JrL3NlZmVyLWFsbG9jL3NlZmVyLWFsbG9jKQobWzFtG1s5Mm0gICAgRmluaXNoZWQbWzBtIGB0ZXN0YCBwcm9maWxlIFt1bm9wdGltaXplZCArIHBhcnRpYWwgZGVidWdpbmZvXSB0YXJnZXQocykgaW4gMC4wN3MKG1sxbRtbMzNtd2FybmluZxtbMG06IHRoZSBmb2xsb3dpbmcgcGFja2FnZXMgY29udGFpbiBjb2RlIHRoYXQgd2lsbCBiZSByZWplY3RlZCBieSBhIGZ1dHVyZSB2ZXJzaW9uIG9mIFJ1c3Q6IHByb2MtbWFjcm8tZXJyb3IyIHYyLjAuMQobWzFtG1s5Mm1ub3RlG1swbTogdG8gc2VlIHdoYXQgdGhlIHByb2JsZW1zIHdlcmUsIHVzZSB0aGUgb3B0aW9uIGAtLWZ1dHVyZS1pbmNvbXBhdC1yZXBvcnRgLCBvciBydW4gYGNhcmdvIHJlcG9ydCBmdXR1cmUtaW5jb21wYXRpYmlsaXRpZXMgLS1pZCAxYAobWzFtG1s5Mm0gICAgIFJ1bm5pbmcbWzBtIHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnMgKHRhcmdldC9taXJpL3g4Nl82NC11bmtub3duLWxpbnV4LWdudS9kZWJ1Zy9idWlsZC9zZWZlci1hbGxvYy8zMTc5Yzc1MGVkNDU0NDYwL291dC9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLTMxNzljNzUwZWQ0NTQ0NjApCgpydW5uaW5nIDEgdGVzdAp0ZXN0IHh0aHJlYWRfc21hbGxfcmluZ190d29fcHJvZHVjZXJzX3B1c2hfb3duZXJfZHJhaW5zIC4uLiBlcnJvcjogdW5zdXBwb3J0ZWQgb3BlcmF0aW9uOiBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdHMgYW5kIGBwdHI6OndpdGhfZXhwb3NlZF9wcm92ZW5hbmNlYCBhcmUgbm90IHN1cHBvcnRlZCB3aXRoIGAtWm1pcmktc3RyaWN0LXByb3ZlbmFuY2VgCiAgIC0tPiB0ZXN0cy9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLnJzOjEyOTo0MgogICAgfAoxMjkgfCAgICAgICAgICAgICB1bnNhZmUgeyByZW1vdGVfaGVhcC5kZWFsbG9jKGFkZHIgYXMgKm11dCB1OCwgc21hbGxfbGF5b3V0KSB9OwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXiB1bnN1cHBvcnRlZCBvcGVyYXRpb24gb2NjdXJyZWQgaGVyZQogICAgfAogICAgPSBoZWxwOiB1c2UgU3RyaWN0IFByb3ZlbmFuY2UgQVBJcyAoaHR0cHM6Ly9kb2MucnVzdC1sYW5nLm9yZy9uaWdodGx5L3N0ZC9wdHIvaW5kZXguaHRtbCNzdHJpY3QtcHJvdmVuYW5jZSwgaHR0cHM6Ly9jcmF0ZXMuaW8vY3JhdGVzL3NwdHIpIGluc3RlYWQKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtMmAKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTEzOjE4CiAgICB8CjExMyB8ICAgICAgIGxldCBwcm9kX2EgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMTQgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMTUgfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMTYgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKHNlZmVyX2FsbG9jOjpDYWNoZWRQYXlsb2FkRGVjb21taXQ6OktlZXApCi4uLiAgIHwKMTMxIHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTMyIHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgpub3RlOiBzb21lIGRldGFpbHMgYXJlIG9taXR0ZWQsIHJ1biB3aXRoIGBNSVJJRkxBR1M9LVptaXJpLWJhY2t0cmFjZT1mdWxsYCBmb3IgYSB2ZXJib3NlIGJhY2t0cmFjZQoKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byAxIHByZXZpb3VzIGVycm9yCgobWzFtG1s5MW1lcnJvchtbMG06IHRlc3QgZmFpbGVkLCB0byByZXJ1biBwYXNzIGAtLXRlc3QgcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaWAKCkNhdXNlZCBieToKICBwcm9jZXNzIGRpZG4ndCBleGl0IHN1Y2Nlc3NmdWxseTogYC9ob21lL3J1bm5lci8ucnVzdHVwL3Rvb2xjaGFpbnMvbmlnaHRseS14ODZfNjQtdW5rbm93bi1saW51eC1nbnUvYmluL2NhcmdvLW1pcmkgcnVubmVyIC9ob21lL3J1bm5lci93b3JrL3NlZmVyLWFsbG9jL3NlZmVyLWFsbG9jL3RhcmdldC9taXJpL3g4Nl82NC11bmtub3duLWxpbnV4LWdudS9kZWJ1Zy9idWlsZC9zZWZlci1hbGxvYy8zMTc5Yzc1MGVkNDU0NDYwL291dC9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLTMxNzljNzUwZWQ0NTQ0NjBgIChleGl0IHN0YXR1czogMSkKG1sxbRtbOTJtbm90ZRtbMG06IHRlc3QgZXhpdGVkIGFibm9ybWFsbHk7IHRvIHNlZSB0aGUgZnVsbCBvdXRwdXQgcGFzcyAtLW5vLWNhcHR1cmUgdG8gdGhlIGhhcm5lc3MuCg==
 
 E0_STEP {"id":"R4c-06","kind":"baseline","name":"plain provenance control","argv":["cargo","+nightly","miri","test","--locked","--features","alloc-global alloc-xthread alloc-decommit internals bench-internals","--test","regression_xthread_small_ring_miri"],"env":{"MIRIFLAGS":"-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5"},"expect":{"exit":0,"stdoutRegex":["test xthread_small_ring_two_producers_push_owner_drains \\.\\.\\.[\\s\\S]*?\\bok\\s*\\n","test result: ok\\. 1 passed; 0 failed"]}}
 [1m[33mwarning[0m: crates/primitives/tagged-index-stack/Cargo.toml: `lints.clippy.incompatible-msrv` is deprecated in favor of `lints.clippy.incompatible_msrv` and will not work in a future edition
 [1m[33mwarning[0m: `tagged-index-stack` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/platform/proc-memstat/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m27[0m [92m~ [0mharness = false
-[1m[94m28[0m [92m+ [lints][0m
-[1m[94m29[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m27[0m [92m~ [0mharness = false
-[1m[94m28[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `proc-memstat` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/platform/proc-probe/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
-[1m[94m31[0m [92m+ [lints][0m
-[1m[94m32[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
-[1m[94m31[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `proc-probe` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
-  [1m[94m--> [0mcrates/bench/malloc-bench-rs/Cargo.toml
-   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
-[1m[96mhelp[0m: to inherit `workspace.lints, add:
-   [1m[94m|[0m
-[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
-[1m[94m24[0m [92m+ [lints][0m
-[1m[94m25[0m [92m+ workspace = true[0m
-   [1m[94m|[0m
-[1m[96mhelp[0m: to clarify your intent to not inherit, add:
-   [1m[94m|[0m
-[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
-[1m[94m24[0m [92m+ [lints][0m
-   [1m[94m|[0m
-[1m[33mwarning[0m: `malloc-bench-rs` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.repository`[0m
-  [1m[94m--> [0mCargo.toml:13:12
-   [1m[94m|[0m
-[1m[94m12[0m [1m[94m|[0m repository = "https://github.com/PHPCraftdream/sefer-alloc"
-   [1m[94m|[0m              [1m[94m----------------------------------------------[0m
-[1m[94m13[0m [1m[94m|[0m homepage = "https://github.com/PHPCraftdream/sefer-alloc"
-   [1m[94m|[0m            [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-   [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
-[1m[96mhelp[0m: consider removing `package.homepage`
-[1m[33mwarning[0m: `sefer-alloc` (manifest) generated 1 warning
 [1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
   [1m[94m--> [0mcrates/verify/globalalloc-model/Cargo.toml
    [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
@@ -213,39 +134,72 @@ E0_STEP {"id":"R4c-06","kind":"baseline","name":"plain provenance control","argv
 [1m[94m74[0m [92m+ [lints][0m
    [1m[94m|[0m
 [1m[33mwarning[0m: `globalalloc-model` (manifest) generated 1 warning
-[1m[33mwarning[0m[1m: unused import: `large_cache_config`[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/alloc_core.rs:29:47
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/bench/malloc-bench-rs/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
    [1m[94m|[0m
-[1m[94m29[0m [1m[94m|[0m pub(crate) use sefer_alloc_core::alloc_core::{large_cache_config, LargeCacheConfig};
-   [1m[94m|[0m                                               [1m[33m^^^^^^^^^^^^^^^^^^[0m
+[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
+[1m[94m24[0m [92m+ [lints][0m
+[1m[94m25[0m [92m+ workspace = true[0m
    [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-[1m[33mwarning[0m[1m: type alias `CarveFirstStateForTest` is never used[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs:17:6
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
    [1m[94m|[0m
-[1m[94m17[0m [1m[94m|[0m type CarveFirstStateForTest = Option<((usize, u32, u32, usize), u16, usize)>;
-   [1m[94m|[0m      [1m[33m^^^^^^^^^^^^^^^^^^^^^^[0m
+[1m[94m23[0m [92m~ [0mmimalloc = "0.1"
+[1m[94m24[0m [92m+ [lints][0m
    [1m[94m|[0m
-   [1m[94m= [0m[1mnote[0m: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-[1m[33mwarning[0m[1m: type alias `CarveFirstSnapshotForTest` is never used[0m
-  [1m[94m--> [0mcrates/core/sefer-registry/src/registry/heap_core/diag/carve_first_state_oracle.rs:21:6
+[1m[33mwarning[0m: `malloc-bench-rs` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/platform/proc-probe/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
    [1m[94m|[0m
-[1m[94m21[0m [1m[94m|[0m type CarveFirstSnapshotForTest = Option<(usize, ((usize, u32, u32, usize), u16, usize))>;
-   [1m[94m|[0m      [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^[0m
-
-[1m[33mwarning[0m: `sefer-registry` (lib) generated 3 warnings (run `cargo fix --lib -p sefer-registry` to apply 1 suggestion)
-[1m[92m    Finished[0m `test` profile [unoptimized + partial debuginfo] target(s) in 0.04s
+[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+[1m[94m31[0m [92m+ [lints][0m
+[1m[94m32[0m [92m+ workspace = true[0m
+   [1m[94m|[0m
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
+   [1m[94m|[0m
+[1m[94m30[0m [92m~ [0mproc-memstat = { path = "../proc-memstat", version = "0.1", optional = true }
+[1m[94m31[0m [92m+ [lints][0m
+   [1m[94m|[0m
+[1m[33mwarning[0m: `proc-probe` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: `package.homepage` is redundant with `package.repository`[0m
+  [1m[94m--> [0mCargo.toml:13:12
+   [1m[94m|[0m
+[1m[94m12[0m [1m[94m|[0m repository = "https://github.com/PHPCraftdream/sefer-alloc"
+   [1m[94m|[0m              [1m[94m----------------------------------------------[0m
+[1m[94m13[0m [1m[94m|[0m homepage = "https://github.com/PHPCraftdream/sefer-alloc"
+   [1m[94m|[0m            [1m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `cargo::redundant_homepage` is set to `warn` by default
+[1m[96mhelp[0m: consider removing `package.homepage`
+[1m[33mwarning[0m: `sefer-alloc` (manifest) generated 1 warning
+[1m[33mwarning[0m[1m: missing `[lints]` to inherit `[workspace.lints]`[0m
+  [1m[94m--> [0mcrates/platform/proc-memstat/Cargo.toml
+   [1m[94m= [0m[1mnote[0m: `cargo::missing_lints_inheritance` is set to `warn` by default
+[1m[96mhelp[0m: to inherit `workspace.lints, add:
+   [1m[94m|[0m
+[1m[94m27[0m [92m~ [0mharness = false
+[1m[94m28[0m [92m+ [lints][0m
+[1m[94m29[0m [92m+ workspace = true[0m
+   [1m[94m|[0m
+[1m[96mhelp[0m: to clarify your intent to not inherit, add:
+   [1m[94m|[0m
+[1m[94m27[0m [92m~ [0mharness = false
+[1m[94m28[0m [92m+ [lints][0m
+   [1m[94m|[0m
+[1m[33mwarning[0m: `proc-memstat` (manifest) generated 1 warning
+[1m[92m    Finished[0m `test` profile [unoptimized + partial debuginfo] target(s) in 0.05s
 [1m[33mwarning[0m: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
 [1m[92mnote[0m: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-[1m[92m     Running[0m tests/regression_xthread_small_ring_miri.rs (target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/c6a3a46b24c08c8a/out/regression_xthread_small_ring_miri-c6a3a46b24c08c8a)
+[1m[92m     Running[0m tests/regression_xthread_small_ring_miri.rs (target/miri/x86_64-unknown-linux-gnu/debug/build/sefer-alloc/3179c750ed454460/out/regression_xthread_small_ring_miri-3179c750ed454460)
 
 running 1 test
 test xthread_small_ring_two_producers_push_owner_drains ... warning: integer-to-pointer cast
-   --> tests/regression_xthread_small_ring_miri.rs:127:42
+   --> tests/regression_xthread_small_ring_miri.rs:148:42
     |
-127 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
+148 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
     |                                          ^^^^^^^^^^^^^^^ integer-to-pointer cast
     |
     = help: this program is using integer-to-pointer casts or (equivalently) `ptr::with_exposed_provenance`, which means that Miri might miss pointer bugs in this program
@@ -253,46 +207,46 @@ test xthread_small_ring_two_producers_push_owner_drains ... warning: integer-to-
     = help: to ensure that Miri does not miss bugs in your program, use Strict Provenance APIs (https://doc.rust-lang.org/nightly/std/ptr/index.html#strict-provenance, https://crates.io/crates/sptr) instead
     = help: you can then set `MIRIFLAGS=-Zmiri-strict-provenance` to ensure you are not relying on `with_exposed_provenance` semantics
     = help: alternatively, `MIRIFLAGS=-Zmiri-permissive-provenance` disables this warning
-    = note: this is on thread `unnamed-2`
+    = note: this is on thread `unnamed-3`
 note: the current function got called indirectly due to this code
-   --> tests/regression_xthread_small_ring_miri.rs:112:18
+   --> tests/regression_xthread_small_ring_miri.rs:136:18
     |
-112 |       let prod_a = thread::spawn(move || {
+136 |       let prod_b = thread::spawn(move || {
     |  __________________^
-113 | |         let _ = bootstrap::ensure();
-114 | |         let mut remote_lease =
-115 | |             HeapRegistry::dbg_claim_lease().expect("producer A HeapRegistry::claim failed");
+137 | |         let _ = bootstrap::ensure();
+138 | |         let mut remote_lease =
+139 | |             HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
 ...   |
-129 | |         drop(remote_lease);
-130 | |     });
+150 | |         drop(remote_lease);
+151 | |     });
     | |______^
 
 warning: integer-to-pointer cast
-   --> tests/regression_xthread_small_ring_miri.rs:145:42
+   --> tests/regression_xthread_small_ring_miri.rs:129:42
     |
-145 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
+129 |             unsafe { remote_heap.dealloc(addr as *mut u8, small_layout) };
     |                                          ^^^^^^^^^^^^^^^ integer-to-pointer cast
     |
-    = note: this is on thread `unnamed-3`
+    = note: this is on thread `unnamed-2`
 note: the current function got called indirectly due to this code
-   --> tests/regression_xthread_small_ring_miri.rs:134:18
+   --> tests/regression_xthread_small_ring_miri.rs:113:18
     |
-134 |       let prod_b = thread::spawn(move || {
+113 |       let prod_a = thread::spawn(move || {
     |  __________________^
-135 | |         let _ = bootstrap::ensure();
-136 | |         let mut remote_lease =
-137 | |             HeapRegistry::dbg_claim_lease().expect("producer B HeapRegistry::claim failed");
+114 | |         let _ = bootstrap::ensure();
+115 | |         let mut remote_lease =
+116 | |             HeapRegistry::dbg_claim_lease(sefer_alloc::CachedPayloadDecommit::Keep)
 ...   |
-147 | |         drop(remote_lease);
-148 | |     });
+131 | |         drop(remote_lease);
+132 | |     });
     | |______^
 
 ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.85s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.08s
 
 warning: 2 warnings emitted
 
 
 E0_STEP_END {"code":0,"signal":null,"error":null}
-E0_STDOUT G1sxbRtbMzNtd2FybmluZxtbMG06IGNyYXRlcy9wcmltaXRpdmVzL3RhZ2dlZC1pbmRleC1zdGFjay9DYXJnby50b21sOiBgbGludHMuY2xpcHB5LmluY29tcGF0aWJsZS1tc3J2YCBpcyBkZXByZWNhdGVkIGluIGZhdm9yIG9mIGBsaW50cy5jbGlwcHkuaW5jb21wYXRpYmxlX21zcnZgIGFuZCB3aWxsIG5vdCB3b3JrIGluIGEgZnV0dXJlIGVkaXRpb24KG1sxbRtbMzNtd2FybmluZxtbMG06IGB0YWdnZWQtaW5kZXgtc3RhY2tgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9wbGF0Zm9ybS9wcm9jLW1lbXN0YXQvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjcbWzBtIBtbOTJtfiAbWzBtaGFybmVzcyA9IGZhbHNlChtbMW0bWzk0bTI4G1swbSAbWzkybSsgW2xpbnRzXRtbMG0KG1sxbRtbOTRtMjkbWzBtIBtbOTJtKyB3b3Jrc3BhY2UgPSB0cnVlG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1s5Nm1oZWxwG1swbTogdG8gY2xhcmlmeSB5b3VyIGludGVudCB0byBub3QgaW5oZXJpdCwgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0yNxtbMG0gG1s5Mm1+IBtbMG1oYXJuZXNzID0gZmFsc2UKG1sxbRtbOTRtMjgbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYHByb2MtbWVtc3RhdGAgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL3BsYXRmb3JtL3Byb2MtcHJvYmUvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMzAbWzBtIBtbOTJtfiAbWzBtcHJvYy1tZW1zdGF0ID0geyBwYXRoID0gIi4uL3Byb2MtbWVtc3RhdCIsIHZlcnNpb24gPSAiMC4xIiwgb3B0aW9uYWwgPSB0cnVlIH0KG1sxbRtbOTRtMzEbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0zMhtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTMwG1swbSAbWzkybX4gG1swbXByb2MtbWVtc3RhdCA9IHsgcGF0aCA9ICIuLi9wcm9jLW1lbXN0YXQiLCB2ZXJzaW9uID0gIjAuMSIsIG9wdGlvbmFsID0gdHJ1ZSB9ChtbMW0bWzk0bTMxG1swbSAbWzkybSsgW2xpbnRzXRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbMzNtd2FybmluZxtbMG06IGBwcm9jLXByb2JlYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvYmVuY2gvbWFsbG9jLWJlbmNoLXJzL0NhcmdvLnRvbWwKICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdAobWzFtG1s5Nm1oZWxwG1swbTogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIzG1swbSAbWzkybX4gG1swbW1pbWFsbG9jID0gIjAuMSIKG1sxbRtbOTRtMjQbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0yNRtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIzG1swbSAbWzkybX4gG1swbW1pbWFsbG9jID0gIjAuMSIKG1sxbRtbOTRtMjQbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYG1hbGxvYy1iZW5jaC1yc2AgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogYHBhY2thZ2UuaG9tZXBhZ2VgIGlzIHJlZHVuZGFudCB3aXRoIGBwYWNrYWdlLnJlcG9zaXRvcnlgG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtQ2FyZ28udG9tbDoxMzoxMgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0xMhtbMG0gG1sxbRtbOTRtfBtbMG0gcmVwb3NpdG9yeSA9ICJodHRwczovL2dpdGh1Yi5jb20vUEhQQ3JhZnRkcmVhbS9zZWZlci1hbGxvYyIKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAgIBtbMW0bWzk0bS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0bWzBtChtbMW0bWzk0bTEzG1swbSAbWzFtG1s5NG18G1swbSBob21lcGFnZSA9ICJodHRwczovL2dpdGh1Yi5jb20vUEhQQ3JhZnRkcmVhbS9zZWZlci1hbGxvYyIKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAbWzFtG1szM21eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eG1swbQogICAbWzFtG1s5NG18G1swbQogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6cmVkdW5kYW50X2hvbWVwYWdlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IGNvbnNpZGVyIHJlbW92aW5nIGBwYWNrYWdlLmhvbWVwYWdlYAobWzFtG1szM213YXJuaW5nG1swbTogYHNlZmVyLWFsbG9jYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvdmVyaWZ5L2dsb2JhbGFsbG9jLW1vZGVsL0NhcmdvLnRvbWwKICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286Om1pc3NpbmdfbGludHNfaW5oZXJpdGFuY2VgIGlzIHNldCB0byBgd2FybmAgYnkgZGVmYXVsdAobWzFtG1s5Nm1oZWxwG1swbTogdG8gaW5oZXJpdCBgd29ya3NwYWNlLmxpbnRzLCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTczG1swbSAbWzkybX4gG1swbXByb3B0ZXN0ID0geyB2ZXJzaW9uID0gIjEiIH0KG1sxbRtbOTRtNzQbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG03NRtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTczG1swbSAbWzkybX4gG1swbXByb3B0ZXN0ID0geyB2ZXJzaW9uID0gIjEiIH0KG1sxbRtbOTRtNzQbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYGdsb2JhbGFsbG9jLW1vZGVsYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiB1bnVzZWQgaW1wb3J0OiBgbGFyZ2VfY2FjaGVfY29uZmlnYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9jb3JlL3NlZmVyLXJlZ2lzdHJ5L3NyYy9hbGxvY19jb3JlLnJzOjI5OjQ3CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTI5G1swbSAbWzFtG1s5NG18G1swbSBwdWIoY3JhdGUpIHVzZSBzZWZlcl9hbGxvY19jb3JlOjphbGxvY19jb3JlOjp7bGFyZ2VfY2FjaGVfY29uZmlnLCBMYXJnZUNhY2hlQ29uZmlnfTsKICAgG1sxbRtbOTRtfBtbMG0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBtbMW0bWzMzbV5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgI1t3YXJuKHVudXNlZF9pbXBvcnRzKV1gIChwYXJ0IG9mIGAjW3dhcm4odW51c2VkKV1gKSBvbiBieSBkZWZhdWx0CgobWzFtG1szM213YXJuaW5nG1swbRtbMW06IHR5cGUgYWxpYXMgYENhcnZlRmlyc3RTdGF0ZUZvclRlc3RgIGlzIG5ldmVyIHVzZWQbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvY29yZS9zZWZlci1yZWdpc3RyeS9zcmMvcmVnaXN0cnkvaGVhcF9jb3JlL2RpYWcvY2FydmVfZmlyc3Rfc3RhdGVfb3JhY2xlLnJzOjE3OjYKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMTcbWzBtIBtbMW0bWzk0bXwbWzBtIHR5cGUgQ2FydmVGaXJzdFN0YXRlRm9yVGVzdCA9IE9wdGlvbjwoKHVzaXplLCB1MzIsIHUzMiwgdXNpemUpLCB1MTYsIHVzaXplKT47CiAgIBtbMW0bWzk0bXwbWzBtICAgICAgG1sxbRtbMzNtXl5eXl5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgI1t3YXJuKGRlYWRfY29kZSldYCAocGFydCBvZiBgI1t3YXJuKHVudXNlZCldYCkgb24gYnkgZGVmYXVsdAoKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiB0eXBlIGFsaWFzIGBDYXJ2ZUZpcnN0U25hcHNob3RGb3JUZXN0YCBpcyBuZXZlciB1c2VkG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL2NvcmUvc2VmZXItcmVnaXN0cnkvc3JjL3JlZ2lzdHJ5L2hlYXBfY29yZS9kaWFnL2NhcnZlX2ZpcnN0X3N0YXRlX29yYWNsZS5yczoyMTo2CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTIxG1swbSAbWzFtG1s5NG18G1swbSB0eXBlIENhcnZlRmlyc3RTbmFwc2hvdEZvclRlc3QgPSBPcHRpb248KHVzaXplLCAoKHVzaXplLCB1MzIsIHUzMiwgdXNpemUpLCB1MTYsIHVzaXplKSk+OwogICAbWzFtG1s5NG18G1swbSAgICAgIBtbMW0bWzMzbV5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4bWzBtCgobWzFtG1szM213YXJuaW5nG1swbTogYHNlZmVyLXJlZ2lzdHJ5YCAobGliKSBnZW5lcmF0ZWQgMyB3YXJuaW5ncyAocnVuIGBjYXJnbyBmaXggLS1saWIgLXAgc2VmZXItcmVnaXN0cnlgIHRvIGFwcGx5IDEgc3VnZ2VzdGlvbikKG1sxbRtbOTJtICAgIEZpbmlzaGVkG1swbSBgdGVzdGAgcHJvZmlsZSBbdW5vcHRpbWl6ZWQgKyBwYXJ0aWFsIGRlYnVnaW5mb10gdGFyZ2V0KHMpIGluIDAuMDRzChtbMW0bWzMzbXdhcm5pbmcbWzBtOiB0aGUgZm9sbG93aW5nIHBhY2thZ2VzIGNvbnRhaW4gY29kZSB0aGF0IHdpbGwgYmUgcmVqZWN0ZWQgYnkgYSBmdXR1cmUgdmVyc2lvbiBvZiBSdXN0OiBwcm9jLW1hY3JvLWVycm9yMiB2Mi4wLjEKG1sxbRtbOTJtbm90ZRtbMG06IHRvIHNlZSB3aGF0IHRoZSBwcm9ibGVtcyB3ZXJlLCB1c2UgdGhlIG9wdGlvbiBgLS1mdXR1cmUtaW5jb21wYXQtcmVwb3J0YCwgb3IgcnVuIGBjYXJnbyByZXBvcnQgZnV0dXJlLWluY29tcGF0aWJpbGl0aWVzIC0taWQgMWAKG1sxbRtbOTJtICAgICBSdW5uaW5nG1swbSB0ZXN0cy9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLnJzICh0YXJnZXQvbWlyaS94ODZfNjQtdW5rbm93bi1saW51eC1nbnUvZGVidWcvYnVpbGQvc2VmZXItYWxsb2MvYzZhM2E0NmIyNGMwOGM4YS9vdXQvcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaS1jNmEzYTQ2YjI0YzA4YzhhKQoKcnVubmluZyAxIHRlc3QKdGVzdCB4dGhyZWFkX3NtYWxsX3JpbmdfdHdvX3Byb2R1Y2Vyc19wdXNoX293bmVyX2RyYWlucyAuLi4gd2FybmluZzogaW50ZWdlci10by1wb2ludGVyIGNhc3QKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTI3OjQyCiAgICB8CjEyNyB8ICAgICAgICAgICAgIHVuc2FmZSB7IHJlbW90ZV9oZWFwLmRlYWxsb2MoYWRkciBhcyAqbXV0IHU4LCBzbWFsbF9sYXlvdXQpIH07CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eIGludGVnZXItdG8tcG9pbnRlciBjYXN0CiAgICB8CiAgICA9IGhlbHA6IHRoaXMgcHJvZ3JhbSBpcyB1c2luZyBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdHMgb3IgKGVxdWl2YWxlbnRseSkgYHB0cjo6d2l0aF9leHBvc2VkX3Byb3ZlbmFuY2VgLCB3aGljaCBtZWFucyB0aGF0IE1pcmkgbWlnaHQgbWlzcyBwb2ludGVyIGJ1Z3MgaW4gdGhpcyBwcm9ncmFtCiAgICA9IGhlbHA6IHNlZSBodHRwczovL2RvYy5ydXN0LWxhbmcub3JnL25pZ2h0bHkvc3RkL3B0ci9mbi53aXRoX2V4cG9zZWRfcHJvdmVuYW5jZS5odG1sIGZvciBtb3JlIGRldGFpbHMgb24gdGhhdCBvcGVyYXRpb24KICAgID0gaGVscDogdG8gZW5zdXJlIHRoYXQgTWlyaSBkb2VzIG5vdCBtaXNzIGJ1Z3MgaW4geW91ciBwcm9ncmFtLCB1c2UgU3RyaWN0IFByb3ZlbmFuY2UgQVBJcyAoaHR0cHM6Ly9kb2MucnVzdC1sYW5nLm9yZy9uaWdodGx5L3N0ZC9wdHIvaW5kZXguaHRtbCNzdHJpY3QtcHJvdmVuYW5jZSwgaHR0cHM6Ly9jcmF0ZXMuaW8vY3JhdGVzL3NwdHIpIGluc3RlYWQKICAgID0gaGVscDogeW91IGNhbiB0aGVuIHNldCBgTUlSSUZMQUdTPS1abWlyaS1zdHJpY3QtcHJvdmVuYW5jZWAgdG8gZW5zdXJlIHlvdSBhcmUgbm90IHJlbHlpbmcgb24gYHdpdGhfZXhwb3NlZF9wcm92ZW5hbmNlYCBzZW1hbnRpY3MKICAgID0gaGVscDogYWx0ZXJuYXRpdmVseSwgYE1JUklGTEFHUz0tWm1pcmktcGVybWlzc2l2ZS1wcm92ZW5hbmNlYCBkaXNhYmxlcyB0aGlzIHdhcm5pbmcKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtMmAKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTEyOjE4CiAgICB8CjExMiB8ICAgICAgIGxldCBwcm9kX2EgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMTMgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMTQgfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMTUgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKCkuZXhwZWN0KCJwcm9kdWNlciBBIEhlYXBSZWdpc3RyeTo6Y2xhaW0gZmFpbGVkIik7Ci4uLiAgIHwKMTI5IHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTMwIHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgp3YXJuaW5nOiBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdAogICAtLT4gdGVzdHMvcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaS5yczoxNDU6NDIKICAgIHwKMTQ1IHwgICAgICAgICAgICAgdW5zYWZlIHsgcmVtb3RlX2hlYXAuZGVhbGxvYyhhZGRyIGFzICptdXQgdTgsIHNtYWxsX2xheW91dCkgfTsKICAgIHwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl4gaW50ZWdlci10by1wb2ludGVyIGNhc3QKICAgIHwKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtM2AKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTM0OjE4CiAgICB8CjEzNCB8ICAgICAgIGxldCBwcm9kX2IgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMzUgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMzYgfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMzcgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKCkuZXhwZWN0KCJwcm9kdWNlciBCIEhlYXBSZWdpc3RyeTo6Y2xhaW0gZmFpbGVkIik7Ci4uLiAgIHwKMTQ3IHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTQ4IHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgpvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDI3Ljg1cwoKd2FybmluZzogMiB3YXJuaW5ncyBlbWl0dGVkCgo=
+E0_STDOUT G1sxbRtbMzNtd2FybmluZxtbMG06IGNyYXRlcy9wcmltaXRpdmVzL3RhZ2dlZC1pbmRleC1zdGFjay9DYXJnby50b21sOiBgbGludHMuY2xpcHB5LmluY29tcGF0aWJsZS1tc3J2YCBpcyBkZXByZWNhdGVkIGluIGZhdm9yIG9mIGBsaW50cy5jbGlwcHkuaW5jb21wYXRpYmxlX21zcnZgIGFuZCB3aWxsIG5vdCB3b3JrIGluIGEgZnV0dXJlIGVkaXRpb24KG1sxbRtbMzNtd2FybmluZxtbMG06IGB0YWdnZWQtaW5kZXgtc3RhY2tgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy92ZXJpZnkvZ2xvYmFsYWxsb2MtbW9kZWwvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtNzMbWzBtIBtbOTJtfiAbWzBtcHJvcHRlc3QgPSB7IHZlcnNpb24gPSAiMSIgfQobWzFtG1s5NG03NBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTc1G1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtNzMbWzBtIBtbOTJtfiAbWzBtcHJvcHRlc3QgPSB7IHZlcnNpb24gPSAiMSIgfQobWzFtG1s5NG03NBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgZ2xvYmFsYWxsb2MtbW9kZWxgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IG1pc3NpbmcgYFtsaW50c11gIHRvIGluaGVyaXQgYFt3b3Jrc3BhY2UubGludHNdYBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbWNyYXRlcy9iZW5jaC9tYWxsb2MtYmVuY2gtcnMvQ2FyZ28udG9tbAogICAbWzFtG1s5NG09IBtbMG0bWzFtbm90ZRtbMG06IGBjYXJnbzo6bWlzc2luZ19saW50c19pbmhlcml0YW5jZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiB0byBpbmhlcml0IGB3b3Jrc3BhY2UubGludHMsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjMbWzBtIBtbOTJtfiAbWzBtbWltYWxsb2MgPSAiMC4xIgobWzFtG1s5NG0yNBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTI1G1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMjMbWzBtIBtbOTJtfiAbWzBtbWltYWxsb2MgPSAiMC4xIgobWzFtG1s5NG0yNBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgbWFsbG9jLWJlbmNoLXJzYCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbMzNtd2FybmluZxtbMG0bWzFtOiBtaXNzaW5nIGBbbGludHNdYCB0byBpbmhlcml0IGBbd29ya3NwYWNlLmxpbnRzXWAbWzBtCiAgG1sxbRtbOTRtLS0+IBtbMG1jcmF0ZXMvcGxhdGZvcm0vcHJvYy1wcm9iZS9DYXJnby50b21sCiAgIBtbMW0bWzk0bT0gG1swbRtbMW1ub3RlG1swbTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0zMBtbMG0gG1s5Mm1+IBtbMG1wcm9jLW1lbXN0YXQgPSB7IHBhdGggPSAiLi4vcHJvYy1tZW1zdGF0IiwgdmVyc2lvbiA9ICIwLjEiLCBvcHRpb25hbCA9IHRydWUgfQobWzFtG1s5NG0zMRtbMG0gG1s5Mm0rIFtsaW50c10bWzBtChtbMW0bWzk0bTMyG1swbSAbWzkybSsgd29ya3NwYWNlID0gdHJ1ZRtbMG0KICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTZtaGVscBtbMG06IHRvIGNsYXJpZnkgeW91ciBpbnRlbnQgdG8gbm90IGluaGVyaXQsIGFkZDoKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMzAbWzBtIBtbOTJtfiAbWzBtcHJvYy1tZW1zdGF0ID0geyBwYXRoID0gIi4uL3Byb2MtbWVtc3RhdCIsIHZlcnNpb24gPSAiMC4xIiwgb3B0aW9uYWwgPSB0cnVlIH0KG1sxbRtbOTRtMzEbWzBtIBtbOTJtKyBbbGludHNdG1swbQogICAbWzFtG1s5NG18G1swbQobWzFtG1szM213YXJuaW5nG1swbTogYHByb2MtcHJvYmVgIChtYW5pZmVzdCkgZ2VuZXJhdGVkIDEgd2FybmluZwobWzFtG1szM213YXJuaW5nG1swbRtbMW06IGBwYWNrYWdlLmhvbWVwYWdlYCBpcyByZWR1bmRhbnQgd2l0aCBgcGFja2FnZS5yZXBvc2l0b3J5YBtbMG0KICAbWzFtG1s5NG0tLT4gG1swbUNhcmdvLnRvbWw6MTM6MTIKICAgG1sxbRtbOTRtfBtbMG0KG1sxbRtbOTRtMTIbWzBtIBtbMW0bWzk0bXwbWzBtIHJlcG9zaXRvcnkgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIBtbMW0bWzk0bXwbWzBtICAgICAgICAgICAgICAbWzFtG1s5NG0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tG1swbQobWzFtG1s5NG0xMxtbMG0gG1sxbRtbOTRtfBtbMG0gaG9tZXBhZ2UgPSAiaHR0cHM6Ly9naXRodWIuY29tL1BIUENyYWZ0ZHJlYW0vc2VmZXItYWxsb2MiCiAgIBtbMW0bWzk0bXwbWzBtICAgICAgICAgICAgG1sxbRtbMzNtXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXhtbMG0KICAgG1sxbRtbOTRtfBtbMG0KICAgG1sxbRtbOTRtPSAbWzBtG1sxbW5vdGUbWzBtOiBgY2FyZ286OnJlZHVuZGFudF9ob21lcGFnZWAgaXMgc2V0IHRvIGB3YXJuYCBieSBkZWZhdWx0ChtbMW0bWzk2bWhlbHAbWzBtOiBjb25zaWRlciByZW1vdmluZyBgcGFja2FnZS5ob21lcGFnZWAKG1sxbRtbMzNtd2FybmluZxtbMG06IGBzZWZlci1hbGxvY2AgKG1hbmlmZXN0KSBnZW5lcmF0ZWQgMSB3YXJuaW5nChtbMW0bWzMzbXdhcm5pbmcbWzBtG1sxbTogbWlzc2luZyBgW2xpbnRzXWAgdG8gaW5oZXJpdCBgW3dvcmtzcGFjZS5saW50c11gG1swbQogIBtbMW0bWzk0bS0tPiAbWzBtY3JhdGVzL3BsYXRmb3JtL3Byb2MtbWVtc3RhdC9DYXJnby50b21sCiAgIBtbMW0bWzk0bT0gG1swbRtbMW1ub3RlG1swbTogYGNhcmdvOjptaXNzaW5nX2xpbnRzX2luaGVyaXRhbmNlYCBpcyBzZXQgdG8gYHdhcm5gIGJ5IGRlZmF1bHQKG1sxbRtbOTZtaGVscBtbMG06IHRvIGluaGVyaXQgYHdvcmtzcGFjZS5saW50cywgYWRkOgogICAbWzFtG1s5NG18G1swbQobWzFtG1s5NG0yNxtbMG0gG1s5Mm1+IBtbMG1oYXJuZXNzID0gZmFsc2UKG1sxbRtbOTRtMjgbWzBtIBtbOTJtKyBbbGludHNdG1swbQobWzFtG1s5NG0yORtbMG0gG1s5Mm0rIHdvcmtzcGFjZSA9IHRydWUbWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk2bWhlbHAbWzBtOiB0byBjbGFyaWZ5IHlvdXIgaW50ZW50IHRvIG5vdCBpbmhlcml0LCBhZGQ6CiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzk0bTI3G1swbSAbWzkybX4gG1swbWhhcm5lc3MgPSBmYWxzZQobWzFtG1s5NG0yOBtbMG0gG1s5Mm0rIFtsaW50c10bWzBtCiAgIBtbMW0bWzk0bXwbWzBtChtbMW0bWzMzbXdhcm5pbmcbWzBtOiBgcHJvYy1tZW1zdGF0YCAobWFuaWZlc3QpIGdlbmVyYXRlZCAxIHdhcm5pbmcKG1sxbRtbOTJtICAgIEZpbmlzaGVkG1swbSBgdGVzdGAgcHJvZmlsZSBbdW5vcHRpbWl6ZWQgKyBwYXJ0aWFsIGRlYnVnaW5mb10gdGFyZ2V0KHMpIGluIDAuMDVzChtbMW0bWzMzbXdhcm5pbmcbWzBtOiB0aGUgZm9sbG93aW5nIHBhY2thZ2VzIGNvbnRhaW4gY29kZSB0aGF0IHdpbGwgYmUgcmVqZWN0ZWQgYnkgYSBmdXR1cmUgdmVyc2lvbiBvZiBSdXN0OiBwcm9jLW1hY3JvLWVycm9yMiB2Mi4wLjEKG1sxbRtbOTJtbm90ZRtbMG06IHRvIHNlZSB3aGF0IHRoZSBwcm9ibGVtcyB3ZXJlLCB1c2UgdGhlIG9wdGlvbiBgLS1mdXR1cmUtaW5jb21wYXQtcmVwb3J0YCwgb3IgcnVuIGBjYXJnbyByZXBvcnQgZnV0dXJlLWluY29tcGF0aWJpbGl0aWVzIC0taWQgMWAKG1sxbRtbOTJtICAgICBSdW5uaW5nG1swbSB0ZXN0cy9yZWdyZXNzaW9uX3h0aHJlYWRfc21hbGxfcmluZ19taXJpLnJzICh0YXJnZXQvbWlyaS94ODZfNjQtdW5rbm93bi1saW51eC1nbnUvZGVidWcvYnVpbGQvc2VmZXItYWxsb2MvMzE3OWM3NTBlZDQ1NDQ2MC9vdXQvcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaS0zMTc5Yzc1MGVkNDU0NDYwKQoKcnVubmluZyAxIHRlc3QKdGVzdCB4dGhyZWFkX3NtYWxsX3JpbmdfdHdvX3Byb2R1Y2Vyc19wdXNoX293bmVyX2RyYWlucyAuLi4gd2FybmluZzogaW50ZWdlci10by1wb2ludGVyIGNhc3QKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTQ4OjQyCiAgICB8CjE0OCB8ICAgICAgICAgICAgIHVuc2FmZSB7IHJlbW90ZV9oZWFwLmRlYWxsb2MoYWRkciBhcyAqbXV0IHU4LCBzbWFsbF9sYXlvdXQpIH07CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eIGludGVnZXItdG8tcG9pbnRlciBjYXN0CiAgICB8CiAgICA9IGhlbHA6IHRoaXMgcHJvZ3JhbSBpcyB1c2luZyBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdHMgb3IgKGVxdWl2YWxlbnRseSkgYHB0cjo6d2l0aF9leHBvc2VkX3Byb3ZlbmFuY2VgLCB3aGljaCBtZWFucyB0aGF0IE1pcmkgbWlnaHQgbWlzcyBwb2ludGVyIGJ1Z3MgaW4gdGhpcyBwcm9ncmFtCiAgICA9IGhlbHA6IHNlZSBodHRwczovL2RvYy5ydXN0LWxhbmcub3JnL25pZ2h0bHkvc3RkL3B0ci9mbi53aXRoX2V4cG9zZWRfcHJvdmVuYW5jZS5odG1sIGZvciBtb3JlIGRldGFpbHMgb24gdGhhdCBvcGVyYXRpb24KICAgID0gaGVscDogdG8gZW5zdXJlIHRoYXQgTWlyaSBkb2VzIG5vdCBtaXNzIGJ1Z3MgaW4geW91ciBwcm9ncmFtLCB1c2UgU3RyaWN0IFByb3ZlbmFuY2UgQVBJcyAoaHR0cHM6Ly9kb2MucnVzdC1sYW5nLm9yZy9uaWdodGx5L3N0ZC9wdHIvaW5kZXguaHRtbCNzdHJpY3QtcHJvdmVuYW5jZSwgaHR0cHM6Ly9jcmF0ZXMuaW8vY3JhdGVzL3NwdHIpIGluc3RlYWQKICAgID0gaGVscDogeW91IGNhbiB0aGVuIHNldCBgTUlSSUZMQUdTPS1abWlyaS1zdHJpY3QtcHJvdmVuYW5jZWAgdG8gZW5zdXJlIHlvdSBhcmUgbm90IHJlbHlpbmcgb24gYHdpdGhfZXhwb3NlZF9wcm92ZW5hbmNlYCBzZW1hbnRpY3MKICAgID0gaGVscDogYWx0ZXJuYXRpdmVseSwgYE1JUklGTEFHUz0tWm1pcmktcGVybWlzc2l2ZS1wcm92ZW5hbmNlYCBkaXNhYmxlcyB0aGlzIHdhcm5pbmcKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtM2AKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTM2OjE4CiAgICB8CjEzNiB8ICAgICAgIGxldCBwcm9kX2IgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMzcgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMzggfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMzkgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKHNlZmVyX2FsbG9jOjpDYWNoZWRQYXlsb2FkRGVjb21taXQ6OktlZXApCi4uLiAgIHwKMTUwIHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTUxIHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgp3YXJuaW5nOiBpbnRlZ2VyLXRvLXBvaW50ZXIgY2FzdAogICAtLT4gdGVzdHMvcmVncmVzc2lvbl94dGhyZWFkX3NtYWxsX3JpbmdfbWlyaS5yczoxMjk6NDIKICAgIHwKMTI5IHwgICAgICAgICAgICAgdW5zYWZlIHsgcmVtb3RlX2hlYXAuZGVhbGxvYyhhZGRyIGFzICptdXQgdTgsIHNtYWxsX2xheW91dCkgfTsKICAgIHwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl4gaW50ZWdlci10by1wb2ludGVyIGNhc3QKICAgIHwKICAgID0gbm90ZTogdGhpcyBpcyBvbiB0aHJlYWQgYHVubmFtZWQtMmAKbm90ZTogdGhlIGN1cnJlbnQgZnVuY3Rpb24gZ290IGNhbGxlZCBpbmRpcmVjdGx5IGR1ZSB0byB0aGlzIGNvZGUKICAgLS0+IHRlc3RzL3JlZ3Jlc3Npb25feHRocmVhZF9zbWFsbF9yaW5nX21pcmkucnM6MTEzOjE4CiAgICB8CjExMyB8ICAgICAgIGxldCBwcm9kX2EgPSB0aHJlYWQ6OnNwYXduKG1vdmUgfHwgewogICAgfCAgX19fX19fX19fX19fX19fX19fXgoxMTQgfCB8ICAgICAgICAgbGV0IF8gPSBib290c3RyYXA6OmVuc3VyZSgpOwoxMTUgfCB8ICAgICAgICAgbGV0IG11dCByZW1vdGVfbGVhc2UgPQoxMTYgfCB8ICAgICAgICAgICAgIEhlYXBSZWdpc3RyeTo6ZGJnX2NsYWltX2xlYXNlKHNlZmVyX2FsbG9jOjpDYWNoZWRQYXlsb2FkRGVjb21taXQ6OktlZXApCi4uLiAgIHwKMTMxIHwgfCAgICAgICAgIGRyb3AocmVtb3RlX2xlYXNlKTsKMTMyIHwgfCAgICAgfSk7CiAgICB8IHxfX19fX19eCgpvawoKdGVzdCByZXN1bHQ6IG9rLiAxIHBhc3NlZDsgMCBmYWlsZWQ7IDAgaWdub3JlZDsgMCBtZWFzdXJlZDsgMCBmaWx0ZXJlZCBvdXQ7IGZpbmlzaGVkIGluIDI5LjA4cwoKd2FybmluZzogMiB3YXJuaW5ncyBlbWl0dGVkCgo=
