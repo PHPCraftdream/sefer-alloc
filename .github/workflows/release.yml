@@ -72,6 +72,8 @@ name: Release
 #   above do -- `cargo publish` strips path-only dev-dependencies from the
 #   published manifest).
 #
+# - `ghost-lint` has no workspace dependencies: publish it at any time.
+#
 # - Order for `sefer-alloc`: `aligned-vmem`, then `sefer-ghost`,
 #   `sefer-concurrent`, `sefer-platform` and `sefer-policy`, then
 #   `sefer-segment`, `sefer-alloc-core`, `sefer-registry`, `sefer-alloc`, and
@@ -99,6 +101,7 @@ on:
       - 'proc-memstat-v*'
       - 'proc-probe-v*'
       - 'globalalloc-model-v*'
+      - 'ghost-lint-v*'
       - 'sefer-ghost-v*'
       - 'sefer-policy-v*'
       - 'sefer-concurrent-v*'
@@ -125,6 +128,7 @@ on:
           - proc-memstat
           - proc-probe
           - globalalloc-model
+          - ghost-lint
           - sefer-ghost
           - sefer-policy
           - sefer-concurrent

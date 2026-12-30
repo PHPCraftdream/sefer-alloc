@@ -132,6 +132,7 @@ audit story. The four original extractions, plus `sefer-policy` (P1.3) and `sefe
 
 ```
 sefer-alloc
+ ├── ghost-lint      (crates/verify/ghost-lint)          — source checks for atomic orderings and step order (standalone, dev-only)
  ├── sefer-policy    (crates/core/sefer-policy)         — allocator POLICY layer: config types, policy builders, Large-THP policy runtime (feature: alloc-decommit)
  ├── sefer-alloc-core (crates/core/sefer-alloc-core)      — the extracted AllocCore segment substrate: former `src/alloc_core` tree, module tree unchanged (P22) (feature: alloc-core)
  ├── sefer-registry (crates/core/sefer-registry)          — heap registry, leases, cross-thread routing and primordial fallback (P2.3; feature: alloc-global)
@@ -142,8 +143,8 @@ sefer-alloc
  └── malloc-bench-rs (crates/bench/malloc-bench-rs) — portable GlobalAlloc bench harness (standalone)
 ```
 
-The workspace has eighteen companion members, including the repository-only `ghost-lint` tool. P2.3 extracted the heap registry and primordial fallback to `sefer-registry`; `src/registry/mod.rs` remains the root re-export facade. Root TLS and `GlobalAlloc` dispatch stay in `sefer-alloc`. See the workspace layout in
-[README §Workspace](../README.md#workspace-seventeen-independently-publishable-companion-crates).
+The workspace has nineteen companion members, including the independently published `ghost-lint` tool. P2.3 extracted the heap registry and primordial fallback to `sefer-registry`; `src/registry/mod.rs` remains the root re-export facade. Root TLS and `GlobalAlloc` dispatch stay in `sefer-alloc`. See the workspace layout in
+[README §Workspace](../README.md#workspace-20-members-root--19-companions).
 Each original extraction is a real crates.io crate. The
 extraction **improved the audit story**: the two OS-unsafe sub-problems are now
 small, single-responsibility crates that can be audited in complete isolation.
@@ -154,6 +155,7 @@ small, single-responsibility crates that can be audited in complete isolation.
 
 | Crate | Path | Unsafe story |
 |---|---|---|
+| `ghost-lint` | `crates/verify/ghost-lint/` | `#![forbid(unsafe_code)]` — source checks for atomic orderings and step order; published separately, no runtime role. |
 | `aligned-vmem` | `crates/platform/aligned-vmem/` | `#![allow(unsafe_code)]` — entire crate IS the OS aperture; sole responsibility = SEGMENT-aligned mmap/VirtualAlloc + decommit. Small, audit in isolation. |
 | `sefer-platform` | `crates/platform/sefer-platform/` | `#![allow(unsafe_code)]` — the P1.4 platform-seam crate: `os.rs` (SEGMENT-aligned OS aperture moved out of the root's `alloc_core::platform::os`) and `process_exit.rs` (Windows loader-shutdown FFI query, moved out of `src/global/process_exit.rs`, now a re-export conduit); `fatal.rs` is safe |
 | `numa-shim` | `crates/platform/numa-shim/` | `#![allow(unsafe_code)]` — entire crate IS the NUMA syscall shim; sole responsibility = mbind(2)/VirtualAllocExNuma. Small, audit in isolation. |

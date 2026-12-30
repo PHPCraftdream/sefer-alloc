@@ -32,6 +32,7 @@ export const REQUIRED_CI_JOBS = Object.freeze([
   'once-ptr-cell package gates',
   'size-classes package gates',
   'tagged-index-stack package gates',
+  'ghost-lint package gates',
   'sefer-ghost package gates',
   'once-ptr-cell under miri (interpreter, strict-provenance included)',
   'globalalloc-model under miri (interpreter, strict-provenance included)',

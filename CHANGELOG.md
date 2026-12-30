@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### `ghost-lint` becomes a crate of its own, task #728 (2026-12-30)
+
+- [build] `ghost-lint`, the source checker for atomic orderings and step order, is prepared for crates.io as a library and a program (0.1.0). The names of checking macros, their cfg and the directories to read are now settings of the catalog; `docs/verification/ghost-rules.json` states ours, and its rules are unchanged. New CI job `ghost-lint package gates`. No allocator behavior changes.
+
 ### README speed table of the current build, task #725 (2026-12-29)
 
 - [measurement] The README has a table of `production` against mimalloc on three Linux and three Windows CI hosts, small blocks, one thread. SeferAlloc is slower in 7 of 96 host cells, all at 16 or 64 bytes (down to 0.86 of mimalloc's speed: bulk allocation of 16 bytes on Linux). Older tables are marked as earlier builds. No code changes.

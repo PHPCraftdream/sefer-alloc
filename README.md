@@ -1043,11 +1043,11 @@ and an integer algorithm, not a tangle of pointer math.
 
 ### Workspace: 20 members (root + 19 companions)
 
-There are 20 workspace members total: the root `sefer-alloc` package plus 19 companions—17 published crates, the unpublished `sefer-alloc-api` helper, and repository-only `ghost-lint`.
+There are 20 workspace members: the root `sefer-alloc` package and 19 companions. Every member is published on its own.
 
 ```
 sefer-alloc
- ├── sefer-alloc-api   (crates/core/sefer-alloc-api)             — unpublished Rust 1.100 `Allocator` helper
+ ├── sefer-alloc-api   (crates/core/sefer-alloc-api)             — Rust 1.100 `Allocator` for sefer-alloc (depends on it, not the other way round)
  ├── sefer-policy       (crates/core/sefer-policy)                   — allocator POLICY layer (config types, Large-THP policy runtime) (feature: alloc-core)
  ├── sefer-alloc-core   (crates/core/sefer-alloc-core)       — the extracted AllocCore segment substrate (P2.2: former `src/alloc_core` tree) (feature: alloc-core)
  ├── sefer-registry     (crates/core/sefer-registry)             — heap registry, leases, cross-thread routing and primordial fallback (P2.3; feature: alloc-global)
@@ -1062,6 +1062,7 @@ sefer-alloc
  ├── size-classes       (crates/primitives/size-classes)       — const-built size-class tables + lookup (feature: alloc-core)
  ├── sefer-ghost        (crates/primitives/sefer-ghost)         — checking-build-only ghost_assert!/ghost_event! (always: not feature-gated)
  ├── tagged-index-stack (crates/primitives/tagged-index-stack) — ABA-tagged free-index stack          (verification-only: loom/kani; not a runtime dep)
+ ├── ghost-lint         (crates/verify/ghost-lint)             — source checks for atomic orderings and step order (standalone, dev-only)
  ├── globalalloc-model  (crates/verify/globalalloc-model)  — differential op-stream test harness   (standalone, dev-only)
  ├── proc-memstat       (crates/platform/proc-memstat)       — same-instant RSS / commit self-probe (standalone, dev-only)
  └── proc-probe         (crates/platform/proc-probe)         — RESULT key=value stdout protocol     (standalone, dev-only)
