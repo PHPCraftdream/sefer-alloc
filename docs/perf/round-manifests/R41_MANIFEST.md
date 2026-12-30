@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..24802da7d083975b162df8842bc2cf959609f185` (84 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 23, `docs` 24, `docs(config)` 3, `docs(perf)` 2, `docs(research)` 1, `fix` 1, `perf(runtime)` 2, `test` 12). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 31 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..da5d06f23bc603d229ce2af157c19af5bbb1edee` (86 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 24, `docs` 24, `docs(config)` 3, `docs(evidence)` 1, `docs(perf)` 2, `docs(research)` 1, `fix` 1, `perf(runtime)` 2, `test` 12). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 32 merge commits in the range are left out by `--no-merges`.
 
 The range starts where the R40 manifest ends. It ends at the last commit before this manifest.
 
@@ -91,7 +91,9 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 81 | `b37ab5f93bf9` | 2026-12-30T11:12:44+01:00 | `docs(perf)` | docs(perf): refresh the round 41 manifest and the test inventory, task #739 |
 | 82 | `9a24925a6744` | 2026-12-30T17:29:08+01:00 | `docs(research)` | docs(research): add the audit reports and session checkpoints of 13 to 30 December |
 | 83 | `0d781e86990e` | 2026-12-30T17:55:49+01:00 | `fix` | fix: findings of the second review before the release, tasks #740 to #745 |
-| 84 | `24802da7d083` | 2026-12-30T18:07:12+01:00 | `test` | test: refresh the CI receipts and inventories, tasks #740 to #745 |
+| 84 | `686dd329ee1e` | 2026-12-30T18:08:07+01:00 | `test` | test: refresh the CI receipts and inventories, tasks #740 to #745 |
+| 85 | `a1357ead1f13` | 2026-12-30T18:10:09+01:00 | `ci(evidence)` | ci(evidence): EV-1 request for the 8 rows aged by the second release review, task #746 |
+| 86 | `da5d06f23bc6` | 2026-12-30T18:48:59+01:00 | `docs(evidence)` | docs(evidence): receipts of the 8 rows aged by the second release review, task #746 |
 
 ## Default-feature impact
 
