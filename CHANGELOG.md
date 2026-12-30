@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### What CI builds and where, tasks #732 and #734 (2026-12-30)
+
+- [CI] `production`, `production-fast` (Linux) and `production-max` (Linux, Windows) are tested optimized and without test features, as users build them. `aligned-vmem` runs its tests on an ARM64 Linux machine. `malloc-bench-rs`, `proc-memstat`, `sefer-policy` and `sefer-concurrent` are checked on the Rust 1.88 they declare. `aligned-vmem` and the README state what is tested on ARM64 and what is not.
+
 ### Handle containers: exact documentation and all types at the root, task #731 (2026-12-30)
 
 - [api] `sefer_alloc` re-exports `Iter`, `IterMut`, `TryReserveError` and `RegionIdExhaustedError` of `sefer-region`, so the types its methods return can be named.

@@ -262,6 +262,22 @@ export const OPTIN_ROWS = [
     note: 'Task #722: the bundle as users build it, optimized and without test features.',
   },
   {
+    id: 'test-production-shipped',
+    kind: 'test',
+    features: 'production',
+    target: { flag: '--test', name: 'global_alloc' },
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    note: 'Task #734: the same for `production`.',
+  },
+  {
+    id: 'test-production-fast-shipped',
+    kind: 'test',
+    features: 'production-fast',
+    target: { flag: '--test', name: 'global_alloc' },
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    note: 'Task #734: the same for `production-fast`.',
+  },
+  {
     id: 'check-bundles-without-test-features',
     kind: 'check',
     features: 'production-max',

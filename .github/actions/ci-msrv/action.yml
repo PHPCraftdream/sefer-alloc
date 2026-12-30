@@ -226,6 +226,16 @@ runs:
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: cargo check -p proc-probe --no-default-features --target thumbv7em-none-eabi
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
+    # These four declare 1.88 as well; each is checked on its own.
+    - run: |
+        cargo check --locked -p malloc-bench-rs
+        cargo check --locked -p proc-memstat --all-targets
+        cargo check --locked -p sefer-policy
+        cargo check --locked -p sefer-policy --all-features --all-targets
+        cargo check --locked -p sefer-concurrent
+        cargo check --locked -p sefer-concurrent --all-features --all-targets
     # The published library surface has MSRV 1.79: `inline const`, used by
     # `ArrayLinks::new`, is stabilized there. The floor rows check the
     # library on both the host and the no_std `x86_64-unknown-none` target;

@@ -226,7 +226,7 @@ is not a claim of tested support for every target that satisfies it.
 | Target class | Region-only (`Region<T>`) | Allocator (`alloc-core`/`production`/…) |
 |---|---|---|
 | x86_64 (linux-gnu, windows-msvc) | supported (CI) | supported (CI) |
-| aarch64 (linux-gnu, apple-darwin) | supported (CI) | supported (CI: linux-gnu under `qemu-user`, which does not model weak memory, plus a selected allocator set on a native arm64 runner; apple-darwin on real hardware) |
+| aarch64 (linux-gnu, apple-darwin) | supported (CI) | supported (CI: linux-gnu under `qemu-user`, which does not model weak memory, plus selected tests of `production` and `production-fast` and all of `aligned-vmem` on a native arm64 runner; `production-max` and kernels with 16 or 64 KiB pages are not run there; apple-darwin on real hardware) |
 | x86_64 linux-musl | no claim | selected allocator and cross-thread tests in CI (`test-musl`); no wider claim |
 | other 64-bit pointer-width targets | expected to work, not CI-tested, no claim | not CI-tested; 64-bit layout gate alone does not establish OS-backend or atomic/provenance support |
 | 32-bit pointer-width targets (e.g. i686-*) | supported (std or no_std) | REJECTED at compile time by the R2-17 gate; metadata/magazine bounds, atomics and pointer provenance require a separate 32-bit audit |
