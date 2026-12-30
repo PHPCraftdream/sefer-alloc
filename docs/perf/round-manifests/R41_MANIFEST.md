@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..8b111e74452897548a9fa71aef1e853480475033` (62 commits: `bench` 9, `build` 3, `build(ghost-lint)` 1, `ci(evidence)` 20, `docs` 17, `docs(config)` 2, `perf(runtime)` 2, `test` 8). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 26 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..74e85c2e8e0d4e18b81bc35c29de3526f24d05af` (77 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `ci(evidence)` 23, `docs` 24, `docs(config)` 3, `perf(runtime)` 2, `test` 10). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 29 merge commits in the range are left out by `--no-merges`.
 
 The range starts where the R40 manifest ends. It ends at the last commit before this manifest.
 
@@ -70,6 +70,21 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 60 | `65d6af5a86fc` | 2026-12-30T09:12:43+01:00 | `docs` | docs: round 41 manifest, task #534 |
 | 61 | `94a2e62f20a1` | 2026-12-30T09:22:36+01:00 | `test` | test: keep the registry judge at its size limit, task #534 |
 | 62 | `8b111e744528` | 2026-12-30T09:23:11+01:00 | `docs` | docs: refresh the test inventory, task #534 |
+| 63 | `72872f1f3d0d` | 2026-12-30T09:23:14+01:00 | `docs` | docs: round 41 manifest up to the last commit, task #534 |
+| 64 | `335dc5566164` | 2026-12-30T09:57:51+01:00 | `ci(evidence)` | ci(evidence): name the sources that 44 re-checked rows protect, task #534 |
+| 65 | `1fbee55bcc11` | 2026-12-30T09:58:25+01:00 | `docs` | docs: plan for the findings of the pre-release reports of 2026-12-30, tasks #729 to #739 |
+| 66 | `5e219cb2f501` | 2026-12-30T10:09:28+01:00 | `docs(config)` | docs(config): correct promises of the configuration reference, task #729 |
+| 67 | `8761be97c7ad` | 2026-12-30T10:12:43+01:00 | `test` | test: the configuration reference follows the real feature links and the behaviour it describes, task #730 |
+| 68 | `9a67ac911e05` | 2026-12-30T10:13:19+01:00 | `docs` | docs: one more integration test file, task #730 |
+| 69 | `119e68e709b6` | 2026-12-30T10:13:51+01:00 | `docs` | docs: refresh the test inventory, task #730 |
+| 70 | `79ed0efd0ef7` | 2026-12-30T10:15:23+01:00 | `docs` | docs: say what the comparison tables show, and check the README table in CI, task #733 |
+| 71 | `1811d209fa6c` | 2026-12-30T10:19:07+01:00 | `docs` | docs: exact container documentation, all region types at the root, task #731 |
+| 72 | `2e326243e7c9` | 2026-12-30T10:23:16+01:00 | `build` | build: CI tests the bundles as users build them, ARM64 for aligned-vmem, Rust 1.88 for four crates, tasks #732 and #734 |
+| 73 | `e45da7051bc6` | 2026-12-30T10:24:59+01:00 | `build` | build: use the packed crates from a foreign project in CI, task #735 |
+| 74 | `d3edce2b6d6c` | 2026-12-30T10:25:24+01:00 | `docs` | docs: refresh the test inventory, tasks #729 to #735 |
+| 75 | `fec7b9678e55` | 2026-12-30T10:26:22+01:00 | `ci(evidence)` | ci(evidence): EV-1 request for the 8 rows aged by the pre-release wave, task #739 |
+| 76 | `bd6424aa2b96` | 2026-12-30T10:33:13+01:00 | `test` | test: pin the inventory counts of the wave, tasks #729 to #735 |
+| 77 | `74e85c2e8e0d` | 2026-12-30T11:03:57+01:00 | `ci(evidence)` | ci(evidence): receipts of the 8 rows aged by the pre-release wave, task #739 |
 
 ## Default-feature impact
 
@@ -101,6 +116,11 @@ The composition of `production`, `production-fast`, `production-max` and `defaul
 | versions and lower bounds of 0.3.0 (#725) | SHIPPED in the manifests; nothing is uploaded | `5546b5704` |
 | reference of every feature and setting (#727) | SHIPPED | `docs/CONFIGURATION.md` |
 | `ghost-lint` as a crate of its own (#728) | SHIPPED in the repository; nothing is uploaded | `crates/verify/ghost-lint` |
+| configuration reference: wrong promises corrected, inheritance of feature sets and recipes tested (#729, #730) | CORRECTION, tests | `docs/CONFIGURATION.md`, `scripts/verify-doc-inventories.mjs` |
+| `sefer-region`, `sefer-concurrent`: documentation corrected; the facade re-exports four more types (#731) | CORRECTION, additive API | `src/lib.rs`, `tests/region_creation_allocates.rs` |
+| `aligned-vmem` on ARM64, optimized `production-max` on Windows, Rust 1.88 for four crates (#732, #734) | INFRASTRUCTURE | `.github/actions/ci-test-arm-native`, `ci-test-windows`, `ci-msrv` |
+| caption of the README comparison table (#733) | CORRECTION | `scripts/t725_table.py`, `tests/t725_table_contract.py` |
+| packed crates used from a foreign project (#735) | INFRASTRUCTURE | `scripts/foreign-consumer.mjs` |
 | evidence registry (#534) | INFRASTRUCTURE: 102 stale rows re-checked on the current code | `docs/evidence/REGISTRY.md` |
 
 ## Corrections
