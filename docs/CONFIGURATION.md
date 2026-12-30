@@ -380,9 +380,10 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Gain:** a buffer doubling to 4 MiB took 0.02 (memory reused) to 0.16 (fresh memory) of the time
   ([T716](perf/T716_RESULTS.md)). Buffers filled completely and growing to 16 MiB took 0.82 of the time
   ([T724](perf/T724_RESULTS.md)).
-- **Price:** a buffer that got such room and stops growing holds up to about twice the address space (not twice the RAM),
-  also later in the Large cache. A buffer placed in a cached block or in a shared area gets no new room. Large blocks
-  written after such buffers took 7 % longer in one test ([T724](perf/T724_RESULTS.md)).
+- **Price:** a buffer that got such room and stops growing holds more address space than its span: room for twice the
+  requested size, in whole segments, so 8 MiB instead of 4 MiB for a 2 MiB buffer. It is not RAM. It stays reserved in
+  the Large cache too. A buffer placed in a cached block or in a shared area gets no new room. Large blocks written
+  after such buffers took 7 % longer in one test ([T724](perf/T724_RESULTS.md)).
 - **Off under:** `numa-aware`, `large-reserved-capacity`, and any `huge_page_*` value of Large blocks that differs from
   the default; also after any call of `set_huge_page_policy`. In `production-max` it works next to `dense-large-huge` and
   `large-region`, and the gain was measured there; only a heap that has switched to the shared areas of `large-region`
@@ -488,10 +489,11 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
 - **Switches off:** the short path of `free-lane-own-bank`, all of `small-lane-batch`, `large-region` and
   `compact-segment-prefix`. Everything else in the bundles keeps working.
 - **Price:** the lost speedups and 256 KiB more per small segment.
-- **Damaged lists without this feature:** a build without `hardened` stops when a link that it follows points outside the
-  used part of the segment or between two 16-byte steps. With `small-lane-batch` (in `production-fast` and
-  `production-max`) links of blocks freed in groups are checked less: damage that adds 1 to 7 to a link is not noticed.
-  `hardened` also recognises links that look possible but lead to a wrong place, and loops.
+- **Damaged lists without this feature:** a build without `hardened` stops when a link that it follows points outside
+  the used part of the segment or between two 16-byte steps. With `small-lane-batch` (in `production-fast` and
+  `production-max`) links of blocks freed in groups are checked less: damage that adds 1 to 7 to a link is not noticed,
+  because the lowest bits of such a link carry a count. `hardened` also recognises links that look possible but lead to
+  a wrong place, and loops.
 - **`misuse-checks` or `hardened`?** The first ignores and counts a bad free; the second also stops the process on
   damage. Both are aids for finding bugs, not a guarantee that every bad free is harmless.
 
@@ -640,13 +642,13 @@ static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONFIG);
 - **If two configurations disagree.** With one `#[global_allocator]` this cannot happen. With several `SeferAlloc`
   statics in one program, a per-heap setting is fixed for a heap by the static that created that heap, also when a later
   thread takes the heap over; a per-process setting is fixed by the first static used in the process, its defaults
-  included (exception: the seven huge-page settings of Large blocks are fixed by the first static that sets one of them).
-  A different later value is ignored. It is counted when a thread takes over an existing heap or a per-process value is
-  announced again: `stats().config_conflicts` per heap, `stats().process_config_conflicts` per process,
-  `stats().thp_tuple_conflicts` for the huge-page settings of Large blocks, and
-  `GLOBAL.fallback_config_conflicts()` for the shared reserve heap. **Zeros do not prove that every static got its
-  settings:** a thread that already has a heap ignores the second static without counting. None of this is a memory safety
-  problem, but a limit you rely on may not be in force: give all statics the same configuration.
+  included (exception: the seven huge-page settings of Large blocks are fixed by the first static that sets one of
+  them). A different later value is ignored. It is counted only at the moment a thread gets its heap, new or taken over
+  from an exited thread: `stats().config_conflicts` per heap, `stats().process_config_conflicts` per process,
+  `stats().thp_tuple_conflicts` for the huge-page settings of Large blocks, and `GLOBAL.fallback_config_conflicts()` for
+  the shared reserve heap. **Zeros do not prove that every static got its settings:** a thread that already has a heap
+  ignores the second static without counting. None of this is a memory safety problem, but a limit you rely on may not
+  be in force: give all statics the same configuration.
 
 ### 6.1 Overview
 
@@ -696,7 +698,8 @@ The most bytes of freed Large blocks one heap may cache. This is the only hard l
 - **Counts** whole spans, not requested sizes: a 10 MB block counts 12 MiB. A block larger than the budget is never
   cached.
 - **Does not count** address space reserved behind a span for growth (`large-realloc-growth-room`,
-  `large-reserved-capacity`): it stays reserved with the cached block. So this is no limit for `ulimit -v`.
+  `large-reserved-capacity`): it stays reserved with the cached block. With one of these two features, `production-max`
+  included, plan for up to about twice the budget under `ulimit -v`.
 - **Total** for the process: this value times the number of threads that use Large blocks.
 - **Lower:** less memory, more system calls and page faults when blocks are allocated again. **Higher:** the reverse.
 - **Also changes:** any value switches off `peak-retention` and the default mode of `large-region`.
@@ -1112,12 +1115,14 @@ damage.
 ## 10. Checking what is in force
 
 - **What did I compile?** `cargo tree -e features -i sefer-alloc`.
-- **What does my configuration mean?** `CONFIG.resolved_budget_bytes()`, `resolved_headroom_bytes()`, `resolved_mode()` and
-  the other `resolved_*` methods return the values after rounding and after features are taken into account. A method of a
-  feature exists only with that feature: `resolved_large_region()` needs `large-region`. They tell what you asked for, not
-  what works on this machine: `large-region` can still be off because of the system, the page size or `hardened`.
-- **What does this thread's heap use?** `GLOBAL.current_retention_limits()` returns the Large-cache limit and the
-  `pool_segments` value.
+- **What does my configuration mean?** `CONFIG.resolved_budget_bytes()`, `resolved_headroom_bytes()`, `resolved_mode()`
+  and the other `resolved_*` methods return the values after rounding, and after other settings and the compiled
+  features are taken into account: with `budget_bytes` set, the default mode of `large_region` resolves to `Off`. A
+  method of a feature exists only with that feature: `resolved_large_region()` needs `large-region`. They know nothing
+  about the machine: `large-region` can still be off because of the system, its page size or THP mode, or `hardened`,
+  and no public method shows whether shared areas are in use.
+- **What does this thread's heap use?** `GLOBAL.current_retention_limits()` returns the `budget_bytes` in force (`None`:
+  no limit) and the lower pool limit, `pool_segments`.
 - **What is happening?** `GLOBAL.stats()` returns process-wide counters:
 
 | Field | Meaning |

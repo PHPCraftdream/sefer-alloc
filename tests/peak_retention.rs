@@ -131,6 +131,26 @@ fn shares_never_exceed_the_process_budget() {
     Budget::give_back(foreign);
 }
 
+/// The count is shared, the limit is each heap's own: `docs/CONFIGURATION.md`,
+/// `peak_retention_bytes`.
+#[test]
+fn a_small_limit_of_one_heap_does_not_bind_another() {
+    let _serial = serial();
+    let small_limit =
+        LargeCacheConfig::new(CachedPayloadDecommit::Keep).peak_retention_bytes(Budget::STEP);
+    let mut narrow = core_with(small_limit);
+    round(&mut narrow, small(), SMALL_BLOCKS);
+    assert_eq!(shares(&narrow).0, Budget::STEP);
+    let mut wide = core();
+    round(&mut wide, small(), SMALL_BLOCKS);
+    assert!(shares(&wide).0 >= 2 * Budget::STEP, "{:?}", shares(&wide));
+    assert_eq!(Budget::used(), Budget::STEP + shares(&wide).0);
+    // The shared count is above the small limit now, so a new heap gets nothing.
+    let mut late = core_with(small_limit);
+    round(&mut late, small(), SMALL_BLOCKS);
+    assert_eq!(shares(&late).0, 0);
+}
+
 #[test]
 fn a_decay_step_returns_memory_in_batches() {
     let _serial = serial();
