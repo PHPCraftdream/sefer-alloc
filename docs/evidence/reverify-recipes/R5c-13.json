@@ -1,32 +1,71 @@
 {
   "id": "R5c-13",
   "registryActivationHash": "798430fd3d980a3ca86f38eac11a278e8c279ef8c0b22d6df72f2f4d9f8a9596",
-  "steps": [{
-    "name": "Linux high-alignment realloc baseline before own-move copy mutant",
-    "env": {},
-    "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_global_realloc_high_align"],
-    "expect": {"exit": 0, "stdoutRegex": ["test global_realloc_high_align_small_large_roundtrip \\.\\.\\. ok", "test global_realloc_large_grow_then_shrink_to_small_high_align \\.\\.\\. ok", "test result: ok\\. 2 passed; 0 failed"]}
-  }],
+  "steps": [
+    {
+      "name": "Linux high-alignment realloc baseline before own-move copy mutant",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production internals",
+        "--test",
+        "r11_ph5c_global_realloc_high_align"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test global_realloc_high_align_small_large_roundtrip \\.\\.\\. ok",
+          "test global_realloc_large_grow_then_shrink_to_small_high_align \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
   "mutant": {
     "file": "crates/core/sefer-registry/src/registry/heap_core/free/realloc.rs",
     "find": "                let copy = old_layout.size().min(new_size);\n                // The own-block lookup above supplies the canonical base and",
-    "replace": "                let copy = 1;\n                // The own-block lookup above supplies the canonical base and",
+    "replace": "                let copy = if old_layout.align() > 16 {\n                    1\n                } else {\n                    old_layout.size().min(new_size)\n                };\n                // The own-block lookup above supplies the canonical base and",
     "steps": [
       {
         "name": "Linux own-segment realloc copy-count mutant compile",
         "env": {},
-        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_global_realloc_high_align", "--no-run"],
-        "expect": {"exit": 0, "stdoutRegex": ["Finished"]}
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals",
+          "--test",
+          "r11_ph5c_global_realloc_high_align",
+          "--no-run"
+        ],
+        "expect": {
+          "exit": 0,
+          "stdoutRegex": [
+            "Finished"
+          ]
+        }
       },
       {
-        "name": "Linux own-segment realloc copy-count mutant runtime crash",
+        "name": "Linux own-segment realloc copy-count mutant at high alignment",
         "env": {},
-        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_global_realloc_high_align", "--", "--nocapture"],
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production internals",
+          "--test",
+          "r11_ph5c_global_realloc_high_align"
+        ],
         "expect": {
           "exitNonZero": true,
           "stdoutRegex": [
-            "process (?:did not|didn't) exit successfully[^\\n]*signal: (?:11|7|6), SIG(SEGV|BUS|ABRT)",
-            "error: test failed, to rerun pass[^\\n]*r11_ph5c_global_realloc_high_align"
+            "test global_realloc_high_align_small_large_roundtrip \\.\\.\\. FAILED",
+            "S→L content: byte 1 corrupted"
           ]
         }
       }
@@ -34,8 +73,8 @@
     "expect": {
       "exitNonZero": true,
       "stdoutRegex": [
-        "process (?:did not|didn't) exit successfully[^\\n]*signal: (?:11|7|6), SIG(SEGV|BUS|ABRT)",
-        "error: test failed, to rerun pass[^\\n]*r11_ph5c_global_realloc_high_align"
+        "test global_realloc_high_align_small_large_roundtrip \\.\\.\\. FAILED",
+        "S→L content: byte 1 corrupted"
       ]
     }
   }

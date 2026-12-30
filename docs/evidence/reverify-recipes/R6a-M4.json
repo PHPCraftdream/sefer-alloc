@@ -35,7 +35,7 @@
           "exitNonZero": true,
           "stdoutRegex": [
             "running 1 test",
-            "null pointer.*dereference",
+            "null (?:pointer.*dereference|reference produced)",
             "thread caused non-unwinding panic",
             "aborting"
           ]
@@ -46,7 +46,7 @@
       "exitNonZero": true,
       "stdoutRegex": [
         "running 1 test",
-        "null pointer.*dereference",
+        "null (?:pointer.*dereference|reference produced)",
         "thread caused non-unwinding panic",
         "aborting"
       ]
