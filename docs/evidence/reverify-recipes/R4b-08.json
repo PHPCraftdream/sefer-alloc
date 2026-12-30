@@ -1,6 +1,6 @@
 {
   "id": "R4b-08",
-  "registryActivationHash": "bf3a47fa9e2a4a11ae3ddc5d158448702ce5223ca352ad3a951bd6bdff4a1067",
+  "registryActivationHash": "60dc3921229a446ffce10d28a2ed8776d40533ff87ede03d74548207376d0a71",
   "steps": [
     {
       "name": "late publication across recycle exactly once baseline",
@@ -21,60 +21,61 @@
           "test result: ok\\. 1 passed; 0 failed"
         ]
       }
+    },
+    {
+      "name": "ghost-lint catalog baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "ghost-lint",
+        "--test",
+        "catalog_holds",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "check: \\d+ rule\\(s\\), 0 violation\\(s\\)",
+          "test result: ok\\. 1 passed; 0 failed"
+        ]
+      }
     }
   ],
   "mutant": {
     "file": "src/global/tls_heap.rs",
     "find": "        lease.core().trim_for_recycle();\n        // HeapLease::drop: LIVE → FREE (Release), abort on a lost CAS —\n        // owner decision A3. It allocates nothing and never touches TLS.\n        drop(lease);",
-    "replace": "        let heap = core::ptr::from_mut(lease.core());\n        drop(lease);\n        // M-A mutant: trim after releasing the slot.\n        #[allow(unsafe_code)]\n        let () = unsafe { (*heap).trim_for_recycle() };",
+    "replace": "        drop(lease);\n        // M-A mutant: trim after releasing the slot (must trip the pin).\n        lease.core().trim_for_recycle();",
     "steps": [
       {
-        "name": "compile M-A trim-after-lease-drop mutant",
+        "name": "trim after lease drop mutant",
         "env": {},
         "argv": [
           "cargo",
           "test",
           "--locked",
-          "--features",
-          "alloc-global alloc-xthread alloc-stats",
+          "-p",
+          "ghost-lint",
           "--test",
-          "r11_ph4b_late_publication_across_recycle_exactly_once",
-          "--no-run"
-        ],
-        "expect": {
-          "exit": 0,
-          "stdoutRegex": [
-            "Finished"
-          ]
-        }
-      },
-      {
-        "name": "run M-A mutant and require SIGABRT runtime rejection",
-        "env": {},
-        "argv": [
-          "cargo",
-          "test",
-          "--locked",
-          "--features",
-          "alloc-global alloc-xthread alloc-stats",
-          "--test",
-          "r11_ph4b_late_publication_across_recycle_exactly_once",
+          "catalog_holds",
           "--",
           "--nocapture"
         ],
         "expect": {
-          "mutant": "signal",
+          "exitNonZero": true,
           "stdoutRegex": [
-            "running [1-9][0-9]* test",
-            "process (?:did not|didn't) exit successfully[^\\n]*signal: 6, SIGABRT"
+            "\\[teardown\\/trim-before-release\\]"
           ]
         }
       }
     ],
     "expect": {
-      "signal": true,
+      "exitNonZero": true,
       "stdoutRegex": [
-        "signal: 6, SIGABRT"
+        "\\[teardown\\/trim-before-release\\]"
       ]
     }
   }

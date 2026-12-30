@@ -23,6 +23,7 @@ R4b-03,crates/core/sefer-registry/src/registry/heap_registry;src/global/tls_heap
 R4b-04,src/global/tls_heap.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Miri witness of the TLS lease guard (strict provenance)
 R4b-05,src/global/tls_heap.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Miri witness of the TLS lease guard (default flags)
 R4b-07,src/global/maintenance_service.rs;crates/core/sefer-registry/src/registry/heap_registry,,,Spawn-failure retry releases leases; maintenance activation and registry leases
+R4b-08,src/global/tls_heap.rs,,,ghost-lint rule on the teardown order trim -> release
 R4b-09,src/global/tls_heap.rs,,,ghost-lint rule on the finish_bind rollback order
 R4b-12,src/global/tls_heap.rs,,,ghost-lint rules on the typed lease storage in the TLS guard
 R4b-15,crates/core/sefer-registry/src/registry/heap_registry;src/global/tls_heap.rs,,,Loom shadow model of publish/recycle/drain (second ordering cell)

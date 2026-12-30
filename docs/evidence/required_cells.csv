@@ -36,7 +36,7 @@ R4a-09,ordering,C5,PASS,true,мутант M5 пойман loom-моделью
 R4a-10,ordering,C5,PASS|CONDITIONAL,true,ghost-lint R1 heap-lease/drop-release: Release у CAS LIVE->FREE в HeapLease::drop
 R4b-06,protocol,C5,CONDITIONAL|PASS,false,waiver: изолированный child-раннер; pending не двигаются без worker
 R4b-07,protocol,C4,CONDITIONAL|PASS,false,waiver: spawn-ошибка без полуактивации; мутант M8 = R6a-M8
-R4b-08,ordering,C5,PASS,true,мутант M-A пойман crash-ом (abort дочернего процесса)
+R4b-08,ordering,C5,PASS,true,мутант M-A пойман правилом ghost-lint teardown/trim-before-release
 R4b-09,ordering,C5,CONDITIONAL|PASS,false,waiver: мутант M-B пойман ghost-lint R3 teardown/rollback-unpublish-first
 R4b-10,protocol,C5,INCONCLUSIVE,false,waiver: ловец слаб (trim идемпотентен; 0 vs 1 не различает); закрыто оракулом Ph4c R4c-01
 R4b-11,ordering,C5,PASS|CONDITIONAL,true,ghost-lint R3 teardown-порядка torn -> trim -> release
