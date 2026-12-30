@@ -47,7 +47,7 @@ for (const m of work) {
   const row = { rule: m.rule, mutant: m.id, lint: null, checker: null };
   try {
     for (const e of edits) writeFileSync(e.path, e.orig.replace(e.from, e.to));
-    const l = spawnSync(lint, ['check', '--root', REPO_ROOT], { encoding: 'utf8' });
+    const l = spawnSync(lint, ['check', '--root', REPO_ROOT, '--catalog', 'docs/verification/ghost-rules.json'], { encoding: 'utf8' });
     row.lint = l.status !== 0 && l.stdout.includes(`[${m.rule}]`) ? 'RED' : 'GREEN';
     if (!lintOnly) {
       const [cmd, ...args] = m.checker.cmd;

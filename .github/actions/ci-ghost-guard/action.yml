@@ -10,10 +10,10 @@ runs:
     - run: cargo build --locked -q -p ghost-lint
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - run: target/debug/ghost-lint check
+    - run: target/debug/ghost-lint check --catalog docs/verification/ghost-rules.json
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
-    - run: target/debug/ghost-lint selftest
+    - run: target/debug/ghost-lint selftest --catalog docs/verification/ghost-rules.json --fixtures tests/ghost_lint_fixtures
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
     - run: node scripts/verify-invariant-trailers-mutants.mjs

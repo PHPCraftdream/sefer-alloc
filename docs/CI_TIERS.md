@@ -437,6 +437,7 @@ the smoke row covers those scenarios.
 | `sefer-alloc-api-gates` | sefer-alloc-api package gates | `crate_sefer_alloc_api`: changes under its crate |
 | `sefer-alloc-core-gates` | sefer-alloc-core package gates | `crate_sefer_alloc_core`: changes under its crate |
 | `sefer-concurrent-gates` | sefer-concurrent-gates | `crate_sefer_concurrent`: changes under its crate |
+| `ghost-lint-gates` | ghost-lint package gates | `crate_ghost_lint`: changes under its crate |
 | `sefer-ghost-gates` | sefer-ghost package gates | `crate_sefer_ghost`: changes under its crate |
 | `sefer-platform-gates` | sefer-platform package gates | `crate_sefer_platform`: changes under its crate |
 | `sefer-policy-gates` | sefer-policy package gates | `crate_sefer_policy`: changes under its crate |

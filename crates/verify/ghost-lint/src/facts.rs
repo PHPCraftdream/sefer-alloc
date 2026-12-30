@@ -22,9 +22,6 @@ const ORDERING_PARAMS: [&str; 6] = [
     "fetch_order",
 ];
 
-/// The ghost-check macros (`crates/primitives/sefer-ghost/src/ghost/`).
-pub const GHOST_MACROS: [&str; 2] = ["ghost_assert", "ghost_event"];
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     Call,
@@ -169,6 +166,7 @@ struct Collector {
     next_block: usize,
     guards: Vec<String>,
     ghost_depth: usize,
+    ghost_macros: Vec<String>,
 }
 
 impl Collector {
@@ -261,7 +259,10 @@ impl Collector {
         let parsed = mac
             .parse_body_with(Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated)
             .ok();
-        let ghost = GHOST_MACROS.contains(&name.as_str());
+        let ghost = self
+            .ghost_macros
+            .iter()
+            .any(|macro_name| macro_name == &name);
         let args: Vec<String> = parsed
             .as_ref()
             .map(|p| p.iter().map(norm).collect())
@@ -548,8 +549,8 @@ impl<'ast> Visit<'ast> for Collector {
     }
 }
 
-/// Parses `src` and collects its facts.
-pub fn collect(src: &str) -> Result<FileFacts, String> {
+/// Parses `src` and collects its facts using `ghost_macros` as ghost macros.
+pub fn collect_with_macros(src: &str, ghost_macros: &[String]) -> Result<FileFacts, String> {
     let file = syn::parse_file(src).map_err(|e| {
         format!(
             "parse error at {}:{}: {e}",
@@ -566,6 +567,7 @@ pub fn collect(src: &str) -> Result<FileFacts, String> {
         next_block: 0,
         guards: Vec::new(),
         ghost_depth: 0,
+        ghost_macros: ghost_macros.to_vec(),
     };
     c.visit_file(&file);
     Ok(c.facts)

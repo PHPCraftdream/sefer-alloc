@@ -1,16 +1,14 @@
 //! Source access for the rules: repo-relative `.rs` files from disk (walked
 //! once, parsed lazily) or from memory (self-test fixtures, `spans --stdin`).
 
-use crate::facts::{collect, FileFacts};
+use crate::catalog::CatalogSettings;
+use crate::facts::{collect_with_macros, FileFacts};
 use crate::rules::Sources;
 use regex::Regex;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
-/// Directories walked for `.rs` files; everything else (target/, worktrees/, docs/) is out of scope.
-const ROOTS: [&str; 5] = ["src", "crates", "tests", "examples", "benches"];
 
 struct Slot {
     text: OnceCell<Result<String, String>>,
@@ -21,6 +19,8 @@ pub struct Repo {
     root: Option<PathBuf>,
     files: BTreeMap<String, Slot>,
     rules: Vec<Value>,
+    ghost_macros: Vec<String>,
+    ghost_cfg: String,
 }
 
 fn walk(root: &Path, rel: &str, out: &mut Vec<String>) {
@@ -68,9 +68,14 @@ pub fn glob_regex(pattern: &str) -> Regex {
 }
 
 impl Repo {
-    pub fn from_disk(root: &Path, overrides: BTreeMap<String, String>, rules: Vec<Value>) -> Repo {
+    pub fn from_disk(
+        root: &Path,
+        overrides: BTreeMap<String, String>,
+        rules: Vec<Value>,
+        settings: &CatalogSettings,
+    ) -> Repo {
         let mut paths = Vec::new();
-        for r in ROOTS {
+        for r in &settings.source_dirs {
             walk(root, r, &mut paths);
         }
         let mut files: BTreeMap<String, Slot> =
@@ -82,10 +87,16 @@ impl Repo {
             root: Some(root.to_path_buf()),
             files,
             rules,
+            ghost_macros: settings.ghost_macros.clone(),
+            ghost_cfg: settings.ghost_cfg.clone(),
         }
     }
 
-    pub fn from_memory(files: BTreeMap<String, String>, rules: Vec<Value>) -> Repo {
+    pub fn from_memory(
+        files: BTreeMap<String, String>,
+        rules: Vec<Value>,
+        settings: &CatalogSettings,
+    ) -> Repo {
         Repo {
             root: None,
             files: files
@@ -93,6 +104,8 @@ impl Repo {
                 .map(|(p, t)| (p, slot_with(Some(t))))
                 .collect(),
             rules,
+            ghost_macros: settings.ghost_macros.clone(),
+            ghost_cfg: settings.ghost_cfg.clone(),
         }
     }
 
@@ -122,7 +135,9 @@ impl Sources for Repo {
         }
         let text = self.text(file)?;
         slot.facts
-            .get_or_init(|| collect(text).map_err(|e| format!("{file}: {e}")))
+            .get_or_init(|| {
+                collect_with_macros(text, &self.ghost_macros).map_err(|e| format!("{file}: {e}"))
+            })
             .as_ref()
             .map_err(Clone::clone)
     }
@@ -140,5 +155,13 @@ impl Sources for Repo {
         self.rules
             .iter()
             .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+    }
+
+    fn ghost_macros(&self) -> &[String] {
+        &self.ghost_macros
+    }
+
+    fn ghost_cfg(&self) -> &str {
+        &self.ghost_cfg
     }
 }

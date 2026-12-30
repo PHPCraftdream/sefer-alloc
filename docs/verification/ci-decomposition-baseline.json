@@ -4,7 +4,7 @@
   "jobs": [
     {
       "id": "changes",
-      "metadata": "cddc23adb455479f57a15c9be24d36996dd334afc99d4ed46dd331a44a63621b",
+      "metadata": "1a36246cde15d3f1aa8988f719315ba05e5578297a28217b664ef758548e4fce",
       "steps": "686c830f1c6570c3d4398a34da96b268f0b7484e69ef831bca70cd787faae99f"
     },
     {
@@ -25,7 +25,7 @@
     {
       "id": "ghost-guard",
       "metadata": "8b2ec8829d0c6313790165d9b067ad9f9bd8b127f1a90d6fd3d22ae844d82632",
-      "steps": "5d2185866dd0e98f6e71987af2eb75a1020ea3bd1620627d9b04a5e3019f49cc"
+      "steps": "25137d669a60a61bdad7de579ee3d5879d2f1d00add1f89db6f389af5c19fe0e"
     },
     {
       "id": "ghost-zero-cost",
@@ -106,6 +106,11 @@
       "id": "tagged-index-stack-gates",
       "metadata": "c2971355fc744398541f7d4ff79f900cf0e9b825fe990c16d9b6e1b9523f2f3e",
       "steps": "7a5fd6eb0659fbed6ff192ad9a6ebffe514c4c557b88869e88bb3ec6a343166a"
+    },
+    {
+      "id": "ghost-lint-gates",
+      "metadata": "49dbd1435df1758a9c6bb7c31636d2ad846e691e87cf67c5dc06693a34c8ca09",
+      "steps": "d05930af323e6fc5cc96d45d920e59c5813990c7d8a7741c9b4ec448b95aa6bf"
     },
     {
       "id": "sefer-ghost-gates",

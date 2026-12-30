@@ -1,6 +1,12 @@
 {
   "version": 1,
   "doc": "Ghost-checks catalog (docs/GHOST_CHECKS_PLAN.md). `protocols` — G0 inventory to invariant level; `scopes` — every atomic/ordering site in src/** and crates/**/src/** claimed by exactly one scope (scripts/ghost_inventory.mjs --check); `rules` — per-site lint rules, filled from G1 on.",
+  "settings": {
+    "ghost_macros": ["ghost_assert", "ghost_event"],
+    "ghost_cfg": "loom|miri|kani|sefer_ghost",
+    "source_dirs": ["src", "crates", "tests", "examples", "benches"],
+    "fixtures_path": "tests/ghost_lint_fixtures"
+  },
   "protocols": [
     {
       "id": "P332",

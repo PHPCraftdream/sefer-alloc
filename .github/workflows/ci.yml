@@ -36,6 +36,7 @@ jobs:
       crate_sefer_registry: ${{ steps.plan.outputs.crate_sefer_registry }}
       crate_sefer_concurrent: ${{ steps.plan.outputs.crate_sefer_concurrent }}
       crate_sefer_ghost: ${{ steps.plan.outputs.crate_sefer_ghost }}
+      crate_ghost_lint: ${{ steps.plan.outputs.crate_ghost_lint }}
       crate_sefer_platform: ${{ steps.plan.outputs.crate_sefer_platform }}
       crate_sefer_policy: ${{ steps.plan.outputs.crate_sefer_policy }}
       crate_sefer_region: ${{ steps.plan.outputs.crate_sefer_region }}
@@ -308,6 +309,14 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/ci-tagged-index-stack-gates
+  ghost-lint-gates:
+    needs: changes
+    if: needs.changes.outputs.crate_ghost_lint == 'true'
+    name: ghost-lint package gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/ci-ghost-lint-gates
   sefer-ghost-gates:
     needs: changes
     if: needs.changes.outputs.crate_sefer_ghost == 'true'

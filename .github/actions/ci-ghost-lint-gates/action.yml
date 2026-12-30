@@ -1,0 +1,25 @@
+name: CI ghost-lint-gates
+description: Test, document, and package the ghost-lint verification tool
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+    - run: cargo build --locked -p ghost-lint
+      shell: bash -e {0}
+    - run: cargo test --locked -p ghost-lint --no-fail-fast
+      shell: bash -e {0}
+    - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p ghost-lint --no-deps
+      shell: bash -e {0}
+    - run: cargo publish --locked --dry-run -p ghost-lint
+      shell: bash -e {0}
+    # The published archive must build and pass its tests away from this repository.
+    - run: |
+        cargo package --locked -p ghost-lint
+        mkdir "$RUNNER_TEMP/ghost-lint-package"
+        tar -xf target/package/ghost-lint-*.crate -C "$RUNNER_TEMP/ghost-lint-package" --strip-components=1
+        cd "$RUNNER_TEMP/ghost-lint-package"
+        cargo test --locked --no-fail-fast
+      shell: bash -e {0}
+    - uses: dtolnay/rust-toolchain@b957b0ce2af4e5d12bd1b5f9c4201ec3b8b9da96 # 1.93
+    - run: cargo +1.93 check --locked -p ghost-lint --all-targets
+      shell: bash -e {0}
