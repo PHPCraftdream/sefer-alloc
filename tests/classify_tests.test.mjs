@@ -728,10 +728,10 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
   // T715 adds one Python contract inventory entry (non-target), not a Rust
   // integration target; examples/t715_ingress.rs adds no tests/ target.
-  assert.equal(c.nonTargets, 1441);
-  assert.equal(c.topLevelNonTargets, 69);
-  assert.equal(c.totalEntries, 2054);
-  assert.equal(c.targets, 613); // +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: p693_primordial_huge_page_*; +1: t671_judge_contract; +1: t671b_judge_contract; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first; +5: class-record, slow-path, limit and teardown targets of the second audit wave; +1: p664_slab_reserve_unlocked
+  assert.equal(c.nonTargets, 1442);
+  assert.equal(c.topLevelNonTargets, 70);
+  assert.equal(c.totalEntries, 2057);
+  assert.equal(c.targets, 615); // +2: second_static_of_a_bound_thread, region_creation_allocates; +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: p693_primordial_huge_page_*; +1: t671_judge_contract; +1: t671b_judge_contract; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first; +5: class-record, slow-path, limit and teardown targets of the second audit wave; +1: p664_slab_reserve_unlocked
   assert.equal(c.targetsTestFalse, 9);
   // declaredExplicit: main's 30 + the seven carve-first test targets + the
   // four P481 test targets, each declared with an explicit [[test]] section
@@ -745,13 +745,13 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // Card 302 (task #423): p302_positive_rescue_retry.rs carries a pre-item
   // #![cfg(...)] = 502; task #427: each of the four P481 test files carries a
   // pre-item #![cfg(...)] = 506.
-  assert.equal(c.file_level_cfg, 569); // -1: public_api_root_types gates its items; +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: the p693 tests carry a file-level cfg; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg; +5: the second audit wave targets carry a file-level cfg; +1: p664_slab_reserve_unlocked
-  assert.equal(c.global_allocator, 60); // slow_path_diag_counters no longer installs it
+  assert.equal(c.file_level_cfg, 570); // +1: second_static_of_a_bound_thread; -1: public_api_root_types gates its items; +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: the p693 tests carry a file-level cfg; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: the six new p619_decommit_flag_* test files carry a file-level cfg; +3: the three new P504 test files carry a file-level cfg; +1: free_route_bank_first; +5: the five new P590/P591 test files carry a file-level cfg; +5: the second audit wave targets carry a file-level cfg; +1: p664_slab_reserve_unlocked
+  assert.equal(c.global_allocator, 61); // +1: region_creation_allocates; slow_path_diag_counters no longer installs it
   // first_config_wins: main's 95 (its prior 93 + 4 from PRs 497/498); the
   // carve-first tests mention
   // `config_conflicts` only inside //! doc comments (stripped zone a) and use
   // `with_sefer_config`, which is not a marker candidate — no delta.
-  assert.equal(c.first_config_wins, 116); // +1: the t706 release test uses an explicit pool config; +3: the p693 tests use explicit configs; +2: peak_retention and the explicit production config of the adaptive-cache tests; +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total); +4: second audit wave tests with explicit configs
+  assert.equal(c.first_config_wins, 119); // +3: second_static_of_a_bound_thread, peak_retention, public_api_root_types name a config; +1: the t706 release test uses an explicit pool config; +3: the p693 tests use explicit configs; +2: peak_retention and the explicit production config of the adaptive-cache tests; +4: the six new p619_decommit_flag_* test files (3 new_with_config + 1 config_conflicts_total); +4: second audit wave tests with explicit configs
   // process_spawn: main's 35 (its prior 34 + 1 from PRs 497/498) + the two
   // carve tests that re-exec the binary
   // via Command::new(current_exe()) (p419_carve_free_before_bump.rs,

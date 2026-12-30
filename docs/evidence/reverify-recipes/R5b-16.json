@@ -1,0 +1,58 @@
+{
+  "id": "R5b-16",
+  "registryActivationHash": "a6f26a2f2ddc0af5fe8ea954626efb7f4d09ebff4e9b60c9d170f2d8a3afbcff",
+  "steps": [
+    {
+      "name": "Linux x86_64 GlobalAlloc realloc OOM old-alive baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--features",
+        "alloc-global",
+        "--test",
+        "r11_ph5b_c6_realloc_oom_old_alive",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test small_realloc_oom_keeps_old_allocation_alive \\.\\.\\. ok",
+          "test large_realloc_oom_keeps_old_allocation_alive \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    },
+    {
+      "name": "Linux x86_64 GlobalAlloc realloc OOM old-alive baseline (all features)",
+      "env": {
+        "RUSTFLAGS": "--cfg numa_shim_mock"
+      },
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--all-features",
+        "--test",
+        "r11_ph5b_c6_realloc_oom_old_alive",
+        "--",
+        "--nocapture"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test small_realloc_oom_keeps_old_allocation_alive \\.\\.\\. ok",
+          "test large_realloc_oom_keeps_old_allocation_alive \\.\\.\\. ok",
+          "test result: ok\\. 2 passed; 0 failed"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

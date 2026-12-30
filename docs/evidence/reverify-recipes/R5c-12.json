@@ -1,0 +1,30 @@
+{
+  "id": "R5c-12",
+  "registryActivationHash": "8eba3e2c2df882e7324698ecc571320178741f71b27eba83b533a833ce07df52",
+  "steps": [{
+    "name": "Linux trim-test baseline before live-count guard mutant",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_trim_idempotent_after_join"],
+    "expect": {"exit": 0, "stdoutRegex": ["test trim_idempotent_across_peer_lifetime_and_join \\.\\.\\. ok", "test result: ok\\. 1 passed; 0 failed"]}
+  }],
+  "mutant": {
+    "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/alloc_core_small_pool_impl.rs",
+    "find": "        // SAFETY: live owned segment metadata (eligibility read).\n        #[allow(unsafe_code)]\n        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).\n        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };\n        if meta.live_count_of() != 0 || meta.is_decommitted() {",
+    "replace": "        // SAFETY: live owned segment metadata (eligibility read).\n        #[allow(unsafe_code)]\n        // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the header stays mapped and live for this read (`SegmentHeader::kind_at` # Safety).\n        let meta = unsafe { crate::alloc_core::segment_header::SegmentMeta::new(base) };\n        if meta.is_decommitted() {",
+    "steps": [
+      {
+        "name": "Linux trim live-count guard mutant compile",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_trim_idempotent_after_join", "--no-run"],
+        "expect": {"exit": 0, "stdoutRegex": ["Finished"]}
+      },
+      {
+        "name": "Linux trim live-count guard mutant runtime",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_trim_idempotent_after_join", "--", "--nocapture"],
+        "expect": {"mutant": "signal", "stdoutRegex": ["running [1-9][0-9]* test", "process (?:did not|didn't) exit successfully[^\\n]*signal: (?:11|7|6), SIG(SEGV|BUS|ABRT)"]}
+      }
+    ],
+    "expect": {"signal": true, "stdoutRegex": ["signal: (?:11|7|6), SIG(SEGV|BUS|ABRT)"]}
+  }
+}

@@ -325,23 +325,40 @@ export function everySettingIsDocumentedForUsers(root = defaultRoot) {
   assert.ok(missing.length === 0, `${configurationDoc} does not mention: ${missing.join(', ')}`);
 }
 
-/** Bundle membership in the reference table must equal Cargo.toml. */
+/** Every root feature with the root features it turns on, directly or not. */
+function featureClosures(cargo) {
+  const direct = new Map([...cargo.split('\n[features]\n')[1].split(/\n\[/)[0].matchAll(/^([\w-]+)\s*=\s*\[([^\]]*)\]/gm)]
+    .map(([, name, list]) => [name, [...list.matchAll(/"([\w-]+)"/g)].map(match => match[1])]));
+  const closure = (name, out = new Set()) => {
+    for (const next of direct.get(name) ?? []) if (!out.has(next)) closure(next, out.add(next));
+    return out;
+  };
+  return { direct, closure };
+}
+
+/** The bundle table, the list for leaving a feature out and `default` must follow the real links of Cargo.toml. */
 export function bundleTableMatchesCargoToml(root = defaultRoot) {
-  const cargo = read(root, 'Cargo.toml').replaceAll('\r\n', '\n');
-  const list = name => cargo.split(`\n${name} = [`)[1].split(']')[0].split(',')
-    .map(part => part.trim().replace(/^"|"$/g, '')).filter(Boolean);
+  const { direct, closure } = featureClosures(read(root, 'Cargo.toml').replaceAll('\r\n', '\n'));
   const bundles = ['production', 'production-fast', 'production-max'];
+  const reached = bundles.map(bundle => closure(bundle));
+  const section = markdownSection(read(root, configurationDoc).replaceAll('\r\n', '\n'), '## 3. The three bundles');
   const seen = new Map();
-  const table = markdownSection(read(root, configurationDoc).replaceAll('\r\n', '\n'), '## 3. The three bundles').split('\n### ')[0];
-  for (const line of table.split('\n').filter(row => row.startsWith('| `'))) {
+  for (const line of section.split('\n### ')[0].split('\n').filter(row => row.startsWith('| `'))) {
     const cells = line.split('|').map(cell => cell.trim());
     for (const [, name] of cells[1].matchAll(/`([\w-]+)`/g)) seen.set(name, cells.slice(2, 5).join(' '));
   }
-  seen.delete('large-cache-extended'); // arrives through large-cache-adaptive
-  const expected = new Map();
-  bundles.forEach((bundle, i) => list(bundle).filter(name => !bundles.includes(name)).forEach(name =>
-    expected.set(name, [0, 1, 2].map(j => (j >= i ? 'yes' : 'no')).join(' '))));
+  const base = ['std', 'alloc-core']; // named below the table, not in it
+  const expected = new Map([...new Set(reached.flatMap(set => [...set]))]
+    .filter(name => !bundles.includes(name) && !base.includes(name))
+    .map(name => [name, reached.map(set => (set.has(name) ? 'yes' : 'no')).join(' ')]));
   assert.deepEqual([...seen].sort(), [...expected].sort(), `${configurationDoc} section 3 differs from Cargo.toml`);
+  const listed = [...section.split('features = [\n')[1].split(']')[0].matchAll(/"([\w-]+)"/g)].map(match => match[1]);
+  assert.deepEqual(listed.sort(), [...direct.get('production')].sort(), `${configurationDoc}: the written-out list of production`);
+  const implied = [...reached[0]].filter(name => !listed.includes(name)).sort();
+  const named = /These names turn on ([^.]*) by themselves/.exec(section)?.[1] ?? '';
+  assert.deepEqual([...named.matchAll(/`([\w-]+)`/g)].map(match => match[1]).sort(), implied,
+    `${configurationDoc}: features that the list of production turns on`);
+  assert.deepEqual(direct.get('default'), ['std'], `${configurationDoc} says that default contains only std`);
 }
 
 const checks = [

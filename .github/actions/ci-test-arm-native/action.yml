@@ -7,7 +7,14 @@ runs:
     - name: native aarch64 host
       run: test "$(uname -m)" = aarch64
       shell: bash
+    - name: aligned-vmem, all tests
+      if: ${{ !cancelled() }}
+      run: |
+        echo "page size: $(getconf PAGESIZE)"
+        cargo test --locked -p aligned-vmem --all-features --no-fail-fast
+      shell: bash
     - name: allocator and cross-thread tests (production)
+      if: ${{ !cancelled() }}
       run: cargo test --locked --features "production internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_installed --test global_alloc_mt --test nl3_safe_xthread_churn_integrity --test nl3_xthread_pingpong_reuse --test nl3_xthread_remote_free_reuse_small_classes --test nl7_safe_large_realloc_integrity --test race_repro --test race_norecycle --test remote_fanin --test r6_terminal_owner_drain --test decommit_soak
       shell: bash
     - name: allocator and cross-thread tests (production-fast)

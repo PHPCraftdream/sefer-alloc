@@ -1,0 +1,26 @@
+{
+  "id": "R6a-M5",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "Batch tcache correctness baseline",
+      "env": {},
+      "argv": ["cargo", "test", "--locked", "--features", "production batch-api", "--test", "batch_tcache", "--", "--nocapture"],
+      "expect": {"exit": 0, "stdoutRegex": ["test alloc_batch_freed_via_scalar_dealloc .* ok", "test batch_mixed_size_classes_back_to_back .* ok", "test result: ok\\. 7 passed; 0 failed"]}
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core/alloc/batch.rs",
+    "find": "            filled += n;",
+    "replace": "            filled = filled.saturating_sub(1);",
+    "steps": [
+      {
+        "name": "Batch refill filled-count arithmetic mutant (R6a-M5)",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "production batch-api", "--test", "batch_tcache", "--", "--nocapture"],
+        "expect": {"exitNonZero": true, "stdoutRegex": ["test alloc_batch_freed_via_scalar_dealloc .* FAILED", "test batch_mixed_size_classes_back_to_back .* FAILED", "test result: FAILED\\. 1 passed; 6 failed"]}
+      }
+    ],
+    "expect": {"exitNonZero": true, "stdoutRegex": ["test alloc_batch_freed_via_scalar_dealloc .* FAILED", "test batch_mixed_size_classes_back_to_back .* FAILED", "test result: FAILED\\. 1 passed; 6 failed"]}
+  }
+}

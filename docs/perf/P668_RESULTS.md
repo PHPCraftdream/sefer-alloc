@@ -38,8 +38,9 @@ system, 31 pass on Linux and 30 on Windows. No memory breach on any host.
   and 1.0293 [1.0159; 1.0428] on Windows (6 hosts); the pool hides it because other classes got faster. P662 has the same
   number for the 128-slot magazine alone (1.0252 [1.0164; 1.0340], 5 Windows hosts). Against mimalloc the cell passes.
   Added after publication, found by the audit of 2026-12-24.
-- **Memory:** peak commit of `wild` on Windows falls from 1214 to 433 MiB, mimalloc 428. The largest peak ratio is `phase`
-  on Windows, 1.149 of mimalloc, 31 MiB above it and so inside the rule.
+- **Memory:** peak commit of `wild` on Windows falls from 1214 to 433 MiB, mimalloc 428. The rule, however, compares
+  peak resident memory (the working set on Windows), not commit: there the largest ratio is `phase` on Windows, 1.149 of
+  mimalloc, 31 MiB above it and so inside the rule.
 - **Activation as registered:** seven regions in `large_dense` on Linux, 214 Large reservations with 64 KiB pages on Windows,
   none of either in `wild` and `phase`; 49,644 magazine exchanges in `wild` (below 55,000).
 - **Against the expectation written before the data:** `wild` on EPYC 7763 was expected to fail on both systems. On Linux

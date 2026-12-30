@@ -232,7 +232,8 @@ impl<T> Region<T> {
         (handle.region_id == self.region_id).then_some(handle.key)
     }
 
-    /// Creates an empty region that allocates nothing until first use.
+    /// Creates an empty region. This may already allocate a little memory: the
+    /// slot storage starts with one reserved entry.
     ///
     /// # Errors
     ///
@@ -251,7 +252,8 @@ impl<T> Region<T> {
         })
     }
 
-    /// Creates an empty region that allocates nothing until first use.
+    /// Creates an empty region. This may already allocate a little memory: the
+    /// slot storage starts with one reserved entry.
     ///
     /// # Panics
     ///

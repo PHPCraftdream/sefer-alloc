@@ -19,7 +19,7 @@ file,scripts/check-all.mjs,1298,grandfathered when the structure limits landed (
 file,scripts/ph3c_leaf_proto_table.mjs,1073,grandfathered when the structure limits landed (2026-10-12)
 file,scripts/r19_prf03_large_route_retain_run.mjs,1120,grandfathered when the structure limits landed (2026-10-12)
 file,scripts/verify-ci-sentinels.mjs,1188,grandfathered when the structure limits landed (2026-10-12)
-file,scripts/verify-commit-prefixes.mjs,1486,grandfathered when the structure limits landed (2026-10-12)
+file,scripts/verify-commit-prefixes.mjs,1484,grandfathered when the structure limits landed (2026-10-12)
 file,scripts/verify-evidence-registry.mjs,1160,grandfathered when the structure limits landed (2026-10-12)
 file,scripts/verify-gate-report.mjs,1485,grandfathered when the structure limits landed (2026-10-12)
 file,scripts/verify-vmem-page-constant-call-sites.mjs,1465,grandfathered when the structure limits landed (2026-10-12)

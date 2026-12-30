@@ -84,6 +84,7 @@ as a normal task (§6); do not start it from inside the check. A failed or unrea
 | 2026-12-22 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release; also `cargo-anneal` 0.2.0-alpha.19 on crates.io) | no (criterion 1: the project still calls itself alpha software; criteria 2 to 4 not examined further) | no (the README says raw-pointer aliasing is not yet universally bridged; the release notes add an atomics model and a `--concurrent` mode, not examined) | watch only; read from the release notes, README and `docs/alpha.md`, nothing run |
 | 2026-12-27 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged since the 2026-12-22 check | no (still alpha) | no (not re-examined, same release) | watch only |
 | 2026-12-28 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged; start of round 40 | no (still alpha) | no (not re-examined, same release) | watch only |
+| 2026-12-30 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged; round 41 | no (still alpha) | no (not re-examined, same release) | watch only |
 
 ## 6. Pilot design (applies only after Tier A)
 

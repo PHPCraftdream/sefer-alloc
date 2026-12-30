@@ -1,0 +1,11 @@
+{
+  "id": "R5b-01",
+  "registryActivationHash": "cf0374b10be7d1c8c02f23e769fe5ccf3415120708cc1b1f299ba38574b74473",
+  "steps": [{
+    "name": "C2 Large-cache SAME-VA baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production alloc-stats bench-internals internals", "--test", "r11_ph5b_c2_same_va_cache"],
+    "expect": {"exit": 0, "stdoutRegex": ["test owner_reuses_large_va_after_remote_free_worker_join .+ ok", "test result: ok"]}
+  }],
+  "mutant": null
+}

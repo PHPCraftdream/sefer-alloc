@@ -1,0 +1,24 @@
+{
+  "id": "R-PG1-b-tb",
+  "registryActivationHash": "34e2bc61328fa42515c36292d633651f4c385d717ad7b79a10b3118ac56abc1e",
+  "steps": [
+    {
+      "name": "PG-1 set B W0-after must remain KNOWN-DEFECT P1-box (Miri TB)",
+      "env": {
+        "MIRIFLAGS": "-Zmiri-strict-provenance -Zmiri-disable-isolation -Zmiri-tree-borrows"
+      },
+      "argv": ["cargo", "+nightly", "miri", "test", "--locked", "--features", "alloc-global internals bench-internals", "-j", "1", "--test", "r11_w0_box_reuse", "--", "w0-after"],
+      "expect": {
+        "exit": 1,
+        "stdoutRegex": [
+          "Undefined Behavior: write access through .*forbidden",
+          "sefer_segment::support::node_impl::Node::write_next|RootNode::write_next",
+          "crates/core/sefer-segment/src/support/node\\.rs:[0-9]+:[0-9]+",
+          "dealloc_small|dealloc_at_base",
+          "^(?![\\s\\S]*\\[r11_w0_box_reuse\\] COMPLETE w0-after)[\\s\\S]*$"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

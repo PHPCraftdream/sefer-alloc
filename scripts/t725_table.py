@@ -20,24 +20,29 @@ ROWS = [('steady', 'direct', 'Bulk: 1024 allocations, then 1024 frees'),
         ('fresh', 'churn_write', 'Replace and write, new working sets')]
 SIZES = [16, 64, 256, 1024]
 ARMS = ['sefer', 'mimalloc', 'system']
+REGIME = {'steady': 'steady', 'fresh': 'fresh:16'}
+ROUNDS, CALLS = 200, 2
 
 
 def load(name):
     """Cells of one host and regime: {(group, size, arm): ns}, and the CPU name."""
     man = json.loads((DATA / f'{name}.manifest.json').read_text('utf-8'))
     assert man['features'] == 'production' and not man['dirty'] and man['processes'] == 3, name
+    assert (man['regime'], man['rounds'], man['calls']) == (REGIME[name.rsplit('-', 1)[1]], ROUNDS, CALLS), (name, 'regime')
+    assert ('Windows' in man['os']) == name.startswith('windows'), (name, 'system')
     mins = {}
     for p in range(3):
         raw = gzip.decompress((DATA / f'{name}.p{p + 1}.jsonl.gz').read_bytes())
         assert hashlib.sha256(raw).hexdigest() == man['raw_sha256'][p], (name, p)
         best = {}
-        count = {}
+        rounds = {}
         for line in raw.decode().splitlines():
             s = json.loads(line)
             k = (s['group'], s['size'], s['arm'])
             best[k] = min(best.get(k, float('inf')), s['ns_per_pair'])
-            count[k] = count.get(k, 0) + 1
-        assert set(count.values()) == {man['rounds']}, (name, p, set(count.values()))
+            assert s['calls'] == CALLS, (name, p, 'calls')
+            rounds.setdefault(k, []).append(s['round'])
+        assert all(sorted(r) == list(range(ROUNDS)) for r in rounds.values()), (name, p, 'rounds')
         for k, v in best.items():
             mins.setdefault(k, []).append(v)
     assert len(mins) == 36 and all(len(v) == 3 for v in mins.values()), name
@@ -57,7 +62,7 @@ def main():
            '|---|---:|---:|---:|---:|---:|---:|---:|']
     summary = [['regime', 'group', 'size', 'os', 'sefer_ns_median', 'mimalloc_ns_median', 'system_ns_median',
                 'mimalloc_over_sefer_low', 'mimalloc_over_sefer_high', 'hosts', 'commit', 'features']]
-    slower = []
+    slower, equal = [], 0
     for reg, grp, title in ROWS:
         for size in SIZES:
             line = [title, f'{size} B']
@@ -66,6 +71,7 @@ def main():
                 med = {a: statistics.median(x[grp, size, a] for x in c) for a in ARMS}
                 rat = sorted(x[grp, size, 'mimalloc'] / x[grp, size, 'sefer'] for x in c)
                 slower += [(o, reg, grp, size, r) for r in rat if r < 1]
+                equal += rat.count(1)
                 line += [f"{med['sefer']:.1f}", f"{med['mimalloc']:.1f}", f'{rat[0]:.2f}–{rat[-1]:.2f}']
                 summary.append([reg, grp, size, o] + [f'{med[a]:.3f}' for a in ARMS] + [f'{rat[0]:.4f}', f'{rat[-1]:.4f}', 3, commits.copy().pop(), 'production'])
             out.append('| ' + ' | '.join(line) + ' |')
@@ -75,7 +81,7 @@ def main():
     for o, reg, grp, size, r in slower:
         title = next(t for g, h, t in ROWS if (g, h) == (reg, grp))
         groups.setdefault(f'{o.capitalize()}, "{title}", {size} B', []).append(f'{r:.2f}')
-    out += ['', f'SeferAlloc is slower than mimalloc in {len(slower)} of {total} host cells: ' +
+    out += ['', f'Of the {total} host cells SeferAlloc is faster than mimalloc in {total - len(slower) - equal}, equal in {equal} and slower in {len(slower)}: ' +
             '; '.join(f"{k}: {', '.join(v)}" for k, v in groups.items()) + '.',
             '', f"Hosts: Linux on {cpus['linux']}; Windows on {cpus['windows']}. Commit `{commits.pop()[:9]}`."]
     readme = ROOT / 'README.md'
@@ -95,4 +101,5 @@ def main():
         print('\n'.join(out))
 
 
-main()
+if __name__ == '__main__':
+    main()

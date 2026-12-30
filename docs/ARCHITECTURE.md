@@ -13,9 +13,9 @@ does). The only C dependency in the repository is the optional `mimalloc`
 dev-dependency used as a baseline in benchmarks — never on a consumer's
 runtime path.
 
-**Current-path update:** 2026-09-30 dirty terminal-sidecar snapshot.
-Historical phase/performance measurements below are not acceptance evidence
-for this cutover. No release GO or new performance verdict is implied.
+**Current path:** foreign frees go through terminal route sidecars (since
+2026-09-30). Phase and performance measurements below that predate this change
+describe the removed design.
 
 ---
 
@@ -79,9 +79,8 @@ OS-backed segment allocator with its own Cartographer/Hand tiers:
   `alloc-global` implies `alloc-xthread`; foreign frees now publish to a
   pinned route sidecar, not a segment/heap ring. `production` bundles
   `alloc-global`, `alloc-xthread`, `alloc-decommit`, `fastbin`,
-  `alloc-segment-directory` and `primordial-lazy-commit`. Its terminal
-  cutover still needs full acceptance; autonomous ownerless progress is
-  opt-in through fallible `SeferAlloc::start_maintenance()`.
+  `alloc-segment-directory` and `primordial-lazy-commit`. Autonomous
+  ownerless progress is opt-in through fallible `SeferAlloc::start_maintenance()`.
 
 Full safety invariants for both APIs: [INVARIANTS.md](INVARIANTS.md)
 (I1-I7 for `Region`/`Handle`, M1-M8 for `SeferAlloc` -- the M-series
@@ -601,7 +600,7 @@ steers each pinned thread's fresh segments to its node.
 
 ## 8. Verification stack
 
-Flat root-level Rust inventories: **613 integration test files** (`tests/*.rs`;
+Flat root-level Rust inventories: **615 integration test files** (`tests/*.rs`;
 count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **119 example binaries** (`examples/*.rs`), **31 benches** (`benches/*.rs`),
@@ -612,7 +611,7 @@ do not certify the terminal-sidecar snapshot.
 
 | Tool | What it verifies | Location |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, invariants | `tests/*.rs` (613 files) |
+| Unit / integration tests | Construction, edge cases, invariants | `tests/*.rs` (615 files) |
 | proptest differential | Op-stream agreement between `AllocCore` and a reference model | [`tests/alloc_core_differential.rs`](../tests/alloc_core_differential.rs), [`tests/differential.rs`](../tests/differential.rs) |
 | miri | Selected provenance/aliasing checks; snapshot execution pending | manifest `scripts/miri-matrix.mjs` (GREEN / EXPECTED-RED / WAIVED) run by `scripts/miri.mjs` and checked against CI by `scripts/verify-miri-target-wiring.mjs`, including `r8_global_box_provenance` and tagged-index-stack `narrow_domain_unchecked_storage`; not a whole-project proof |
 | loom | Bounded interleavings; snapshot execution pending | **Root (29 files):** `tests/loom_active_kind_index.rs`, `tests/loom_depot_recycle_handoff.rs`, `tests/loom_b4_r1_pin_cache.rs`, `tests/loom_b4_scan_skip_empty_publish.rs`, `tests/loom_fallback_actual.rs`, `tests/loom_g1_ingress_exact.rs`, `tests/loom_r8_maintenance_lease.rs`, `tests/loom_r11_ph4a_heap_lease.rs`, `tests/loom_r11_registry_claim.rs`, `tests/loom_r6_selector_model.rs`, `tests/loom_registry_free_slots.rs`, `tests/loom_registry_hints_actual.rs`, `tests/loom_r19_registry_free_set.rs`, `tests/loom_r20_heap_reuse_spill.rs`, `tests/loom_route_pin_unlink.rs`, `tests/loom_r11_ph4b_publish_recycle_drain.rs`, `tests/loom_sidecar_bitmap_actual.rs`, `tests/loom_sidecar_summary.rs`, `tests/loom_terminal_large.rs`, `tests/loom_terminal_owner_drain.rs`, `tests/loom_thp_ledger.rs`, `tests/loom_thp_learning_cell.rs`, `tests/loom_thp_cadence_cell.rs`, `tests/loom_thp_tuple_cell.rs`, `tests/loom_thp_policy_bank.rs`, `tests/loom_nl3_remote_reclaim.rs`, `tests/loom_nl3_owner_teardown.rs`, `tests/loom_class_tile_issue_actual.rs`, `tests/loom_class_run_records.rs`; **member suites:** `crates/primitives/once-ptr-cell/tests/loom_once_ptr_cell.rs`, `crates/primitives/tagged-index-stack/tests/loom_aba.rs`, `crates/containers/sefer-concurrent/tests/loom_epoch.rs`, `crates/containers/sefer-concurrent/tests/loom_sharded.rs`, `crates/containers/sefer-concurrent/tests/loom_r11_epoch_false_full.rs` |

@@ -1,0 +1,11 @@
+{
+  "id": "R5c-02",
+  "registryActivationHash": "1cfc2d7f83cdd42179362523ffdc391ea085d25c5b8a10529999d981ea8b3675",
+  "steps": [{
+    "name": "Linux trim idempotency and live-small-block baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_trim_idempotent_after_join"],
+    "expect": {"exit": 0, "stdoutRegex": ["test trim_idempotent_across_peer_lifetime_and_join \\.\\.\\. ok", "test result: ok\\. 1 passed; 0 failed"]}
+  }],
+  "mutant": null
+}

@@ -33,6 +33,14 @@ shim module, so `sefer_alloc::{EpochRegion, LockFreeRegion, ShardedRegion, ...}`
 and `sefer_alloc::PinnedRunner` keep resolving. Using the types through
 `sefer-alloc` or depending on this crate directly is equivalent.
 
+| You want | Directly | Through `sefer-alloc` |
+|---|---|---|
+| the six region and handle types | no feature | feature `experimental` |
+| `PinnedRunner` | feature `pinning` | feature `pinning` |
+
+The documentation of `sefer-alloc` on docs.rs is built without `experimental`, so it does not show these types; the
+documentation of this crate is built with all features and shows `PinnedRunner` too, which you must turn on.
+
 ## Quick start
 
 ```toml

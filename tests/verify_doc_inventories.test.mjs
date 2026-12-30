@@ -304,5 +304,17 @@ test('bundle_table_matches_cargo_toml rejects a bundle that changed without the 
     assert.doesNotThrow(() => bundleTableMatchesCargoToml(root));
     put('Cargo.toml', mutate(repo('Cargo.toml'), '\nproduction = [', '\nproduction = ["hardened", '));
     assert.throws(() => bundleTableMatchesCargoToml(root), /section 3 differs from Cargo\.toml/);
+    for (const [from, to, message] of [
+      ['production-max = ["production-fast", ', 'production-max = [', /section 3 differs/],
+      ['production-fast = ["production", ', 'production-fast = [', /section 3 differs/],
+      ['large-cache-adaptive = ["large-cache-extended", ', 'large-cache-adaptive = [', /section 3 differs/],
+      ['\ndefault = ["std"]', '\ndefault = []', /default contains only std/],
+    ]) {
+      put('Cargo.toml', mutate(repo('Cargo.toml'), from, to));
+      assert.throws(() => bundleTableMatchesCargoToml(root), message, from);
+    }
+    put('Cargo.toml', repo('Cargo.toml'));
+    put(configuration, mutate(repo(configuration), '"small-pool-adaptive",\n', '\n'));
+    assert.throws(() => bundleTableMatchesCargoToml(root), /written-out list of production/);
   });
 });

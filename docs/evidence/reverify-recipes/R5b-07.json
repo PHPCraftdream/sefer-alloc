@@ -1,0 +1,11 @@
+{
+  "id": "R5b-07",
+  "registryActivationHash": "7173db95c5969f18551b78d3000d49ed070fda89186072481fced3093353ba87",
+  "steps": [{
+    "name": "C3 Miri Tree Borrows baseline",
+    "env": {"MIRIFLAGS": "-Zmiri-tree-borrows"},
+    "argv": ["cargo", "+nightly", "miri", "test", "--locked", "--features", "production", "--test", "r11_ph5b_c3_by_value_churn", "--", "--exact", "by_value_box_frame_return_churn_preserves_bytes_and_zeroing"],
+    "expect": {"exit": 0, "stdoutRegex": ["test by_value_box_frame_return_churn_preserves_bytes_and_zeroing .+ ok", "test result: ok"]}
+  }],
+  "mutant": null
+}

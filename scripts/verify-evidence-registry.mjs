@@ -437,10 +437,10 @@ function checkSourceScope(row) {
   const key = JSON.stringify([base, sc.paths]);
   try {
     if (!sourceDiffCache.has(key)) sourceDiffCache.set(key,
-      git(['--literal-pathspecs', 'diff', '--name-only', base, 'HEAD', '--', ...sc.paths], false));
-    const changed = sourceDiffCache.get(key);
-    if (changed) violation('evidence-src-stale', row.id,
-      `src scope changed since ${base}: ${changed.split('\n').join(', ')}`);
+      git(['--literal-pathspecs', 'diff', '--name-only', base, 'HEAD', '--', ...sc.paths], false)
+        .split('\n').filter((path) => path && !/(^|\/)CHANGELOG\.md$/.test(path))); // never compiled
+    const changed = sourceDiffCache.get(key).join(', ');
+    if (changed) violation('evidence-src-stale', row.id, `src scope changed since ${base}: ${changed}`);
     for (const [p, text] of sc.anchors) {
       if (!headSourceCache.has(p)) headSourceCache.set(p, gitRaw(['show', `HEAD:${p}`], false));
       const content = headSourceCache.get(p);

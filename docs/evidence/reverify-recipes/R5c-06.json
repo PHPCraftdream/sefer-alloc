@@ -1,0 +1,11 @@
+{
+  "id": "R5c-06",
+  "registryActivationHash": "c72452f6c55a5b987fe6f7da758c0ce8d0d9e1562955f7da31e9ba8dcf1572ae",
+  "steps": [{
+    "name": "Linux narrow-reborrow Box Vec String baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_narrow_reborrow_box_vec_string"],
+    "expect": {"exit": 0, "stdoutRegex": ["test narrow_reborrow_box_arrays_n1_to_n7 \\.\\.\\. ok", "test vec_growth_small_to_large_content_preserved \\.\\.\\. ok", "test string_growth_utf8_preserved \\.\\.\\. ok", "test result: ok\\. 3 passed; 0 failed"]}
+  }],
+  "mutant": null
+}

@@ -216,9 +216,9 @@ The table entry above (`decommit`/`recommit`) hides six platform and failure-mod
 - **Windows: a write before recommit is a hard crash, not a soft re-fault.**
   `MEM_DECOMMIT` genuinely unmaps the pages, so writing into
   `[base+start, base+end)` before calling `recommit` raises a
-  `STATUS_ACCESS_VIOLATION` on Windows. On Linux and Android, `MADV_DONTNEED` keeps the
-  mapping resident and transparently re-faults a fresh zero page on the next
-  write, so code that is safe on Linux or Android can crash on Windows. This exact
+  `STATUS_ACCESS_VIOLATION` on Windows. On Linux and Android, `MADV_DONTNEED` gives
+  the pages back but keeps the address range usable: the next access gets a
+  fresh zero page, so code that is safe on Linux or Android can crash on Windows. This exact
   divergence has already crashed an in-repo consumer — see
   <https://github.com/PHPCraftdream/sefer-alloc/blob/main/docs/CORRECTNESS_OPEN_ITEMS.md>
   item 6 for the incident record.
@@ -356,10 +356,12 @@ This crate's platform support falls into two categories:
 
 ### CI-verified targets
 
-The following platforms are verified by this project's CI and are tested on every commit:
+The tests of this crate run in this project's CI on the following platforms, for every change of the crate and in the
+full run before a release:
 
 - **x86_64 Linux** (Ubuntu, glibc)
 - **x86_64 Windows** (Windows Server)
+- **AArch64 Linux** (Ubuntu, glibc, on an ARM64 machine)
 - **AArch64 macOS** (Apple Silicon, macos-latest CI)
 - **i686 Linux** (compile-only check via `cargo check --target i686-unknown-linux-gnu` and `cargo check --target i686-unknown-linux-musl`) — musl uses 64-bit `off_t` on all architectures, so 32-bit musl targets (including i686) get the 64-bit arm of this crate's `OffT` type.
 
@@ -367,7 +369,7 @@ The following platforms are verified by this project's CI and are tested on ever
 
 The following targets are supported but have not been empirically verified in CI. Support is based on published specifications and OS documentation:
 
-- **AArch64 Linux** — the crate's FFI constants (`MAP_ANON`, `MADV_*`, `_SC_PAGESIZE`) are architecture-agnostic standard Linux values, not x86_64-specific, so the same 64-bit code path used by x86_64 Linux applies, but this has not been empirically CI-verified. (The project's CI has a cross-compilation matrix for aarch64, but no job runs on an ARM64 runner; AArch64 macOS is CI-verified — see the CI-verified list above.)
+- **Linux kernels with 16 KiB or 64 KiB base pages** — the crate asks the system for the page size and tests its arithmetic with pretended sizes, but no CI machine runs such a kernel.
 - **BSD family** (FreeBSD, DragonFly BSD, NetBSD, OpenBSD) — `MAP_ANON`, `_SC_PAGESIZE`, and `MADV_*` constants are derived from each OS's header files; no BSD CI runner exists for this project. `MADV_DONTNEED`'s advisory-only behavior is confirmed by BSD documentation but not empirically verified on BSD hardware.
 - **Android (bionic)** — 32-bit targets use a 32-bit `off_t` by default (matching glibc behavior without `_FILE_OFFSET_BITS=64`); this is reasoned from bionic's design documentation, not CI-verified.
 - **32-bit musl Linux** (e.g., `armv7-unknown-linux-musleabihf`) — `off_t` is correctly declared as 64-bit on all musl architectures (musl uses 64-bit `off_t` on all architectures), so the crate's dual-arch `OffT` type is safe; the i686-unknown-linux-musl target is compile-checked in CI (see the CI-verified list above), but other 32-bit musl targets are not.

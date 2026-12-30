@@ -1,0 +1,24 @@
+{
+  "id": "R6a-C6a",
+  "registryActivationHash": "8e058bc4c4559e59e386980c295107f3be6382f3502bc753fad9e0ff0cb14256",
+  "steps": [
+    {
+      "name": "Current installed-allocator narrow Box witness (Miri SB strict)",
+      "env": {
+        "MIRIFLAGS": "-Zmiri-strict-provenance -Zmiri-disable-isolation"
+      },
+      "argv": [
+        "cargo", "+nightly", "miri", "test", "--locked",
+        "--features", "production internals bench-internals", "-j", "1",
+        "--test", "miri_global_box_acceptance", "--", "narrow"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "\\[miri_global_box_acceptance\\] COMPLETE narrow_two_rounds"
+        ]
+      }
+    }
+  ],
+  "mutant": null
+}

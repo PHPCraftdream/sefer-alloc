@@ -1,0 +1,26 @@
+{
+  "id": "R6a-M7",
+  "registryActivationHash": "ef38d37742035c53b718c488cb054b41bd5e2edc6cfee313691f1be1db49eaf7",
+  "steps": [
+    {
+      "name": "Virgin-zero-skip correctness baseline including dirty reuse",
+      "env": {},
+      "argv": ["cargo", "test", "--locked", "--features", "internals alloc-core alloc-decommit virgin-zero-skip", "--test", "alloc_zeroed_virgin_small_skip", "--", "--nocapture"],
+      "expect": {"exit": 0, "stdoutRegex": ["test dirty_freed_reallocd_small_still_zeroes .* ok", "test interleaved_virgin_and_reuse_always_zero .* ok", "test pooled_segment_alloc_zeroed_never_claims_virgin .* ok", "test result: ok\\. 5 passed; 0 failed"]}
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/mem/mem_impl.rs",
+    "find": "if !ptr.is_null() && !is_virgin {",
+    "replace": "if !ptr.is_null() && is_virgin {",
+    "steps": [
+      {
+        "name": "Invert reused-block zeroing predicate mutant (R6a-M7)",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "internals alloc-core alloc-decommit virgin-zero-skip", "--test", "alloc_zeroed_virgin_small_skip", "--", "--nocapture"],
+        "expect": {"exitNonZero": true, "stdoutRegex": ["test interleaved_virgin_and_reuse_always_zero .* FAILED", "test pooled_segment_alloc_zeroed_never_claims_virgin .* FAILED", "test result: FAILED\\. 1 passed; 4 failed"]}
+      }
+    ],
+    "expect": {"exitNonZero": true, "stdoutRegex": ["test interleaved_virgin_and_reuse_always_zero .* FAILED", "test pooled_segment_alloc_zeroed_never_claims_virgin .* FAILED", "test result: FAILED\\. 1 passed; 4 failed"]}
+  }
+}

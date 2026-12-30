@@ -1,0 +1,30 @@
+{
+  "id": "R5c-14",
+  "registryActivationHash": "c3031780ced9ae09dc34b0bd6f2c072c9db772e53d10b560b6712ff4feef505c",
+  "steps": [{
+    "name": "Linux narrow-reborrow and dirty-reuse zeroed baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_narrow_reborrow_box_vec_string"],
+    "expect": {"exit": 0, "stdoutRegex": ["test narrow_reborrow_box_arrays_n1_to_n7 \\.\\.\\. ok", "test vec_growth_small_to_large_content_preserved \\.\\.\\. ok", "test string_growth_utf8_preserved \\.\\.\\. ok", "test result: ok\\. 3 passed; 0 failed"]}
+  }],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core/alloc/hot.rs",
+    "find": "                // zero fill is a valid, unaliased sole write.\n                unsafe { Node::zero(ptr, size) };",
+    "replace": "                // zero fill is a valid, unaliased sole write.\n                if false { unsafe { Node::zero(ptr, size) }; }",
+    "steps": [
+      {
+        "name": "Linux Small alloc_zeroed Node::zero mutant compile",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_narrow_reborrow_box_vec_string", "--no-run"],
+        "expect": {"exit": 0, "stdoutRegex": ["Finished"]}
+      },
+      {
+        "name": "Linux dirty-reuse alloc_zeroed mutant runtime",
+        "env": {},
+        "argv": ["cargo", "test", "--locked", "--features", "production internals", "--test", "r11_ph5c_narrow_reborrow_box_vec_string", "--", "--nocapture"],
+        "expect": {"exitNonZero": true, "stdoutRegex": ["dirty-reuse vec!\\[0; 512\\] nonzero"]}
+      }
+    ],
+    "expect": {"exitNonZero": true, "stdoutRegex": ["dirty-reuse vec!\\[0; 512\\] nonzero"]}
+  }
+}

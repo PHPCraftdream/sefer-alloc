@@ -39,7 +39,7 @@
 | `timeout 600 node scripts/r20_evidence_reverify_run.mjs --dry-run --config .github/evidence-reverify.json` | 0 (все 6 рецептов распарсены и провалидированы, включая R4c-16 с новым маркером) |
 | `grep -c 'target/' scripts/r20_evidence_reverify_run.mjs tests/evidence_reverify_runner_selftest.mjs tests/evidence_reverify_support_selftest.mjs` | 0 вхождений во всех трёх (grep exit 1 = нет совпадений) |
 | `timeout 600 node scripts/verify-evidence-registry.mjs` | 0 |
-| `timeout 600 node scripts/evidence-registry-selftest.mjs` | 0 (107 cases) |
+| `timeout 600 node scripts/evidence-registry-selftest.mjs` | 0 (109 cases) |
 | `git status --porcelain` | src/ чист — изменены только scripts/, tests/, docs/evidence |
 
 ## 4. Лимиты строк файлов

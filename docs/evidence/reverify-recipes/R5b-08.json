@@ -1,0 +1,64 @@
+{
+  "id": "R5b-08",
+  "registryActivationHash": "8eba3e2c2df882e7324698ecc571320178741f71b27eba83b533a833ce07df52",
+  "steps": [
+    {
+      "name": "C3 by-value four-class churn baseline",
+      "env": {},
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--features",
+        "production",
+        "--test",
+        "r11_ph5b_c3_by_value_churn"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdoutRegex": [
+          "test by_value_box_frame_return_churn_preserves_bytes_and_zeroing .+ ok",
+          "test result: ok"
+        ]
+      }
+    }
+  ],
+  "mutant": {
+    "file": "crates/core/sefer-registry/src/registry/heap_core/state/tcache.rs",
+    "find": "        self.counts[c] = (at + 1) as u8;",
+    "replace": "        self.counts[c] = at as u8;",
+    "steps": [
+      {
+        "name": "C3 mutant: the next pop bypasses the freed block",
+        "env": {},
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--features",
+          "production",
+          "--test",
+          "r11_ph5b_c3_by_value_churn"
+        ],
+        "expect": {
+          "exitNonZero": true,
+          "stdoutRegex": [
+            "running 1 test",
+            "test by_value_box_frame_return_churn_preserves_bytes_and_zeroing [.][.][.] FAILED",
+            "assertion `left == right` failed: size=17",
+            "test result: FAILED"
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exitNonZero": true,
+      "stdoutRegex": [
+        "running 1 test",
+        "test by_value_box_frame_return_churn_preserves_bytes_and_zeroing [.][.][.] FAILED",
+        "assertion `left == right` failed: size=17",
+        "test result: FAILED"
+      ]
+    }
+  }
+}

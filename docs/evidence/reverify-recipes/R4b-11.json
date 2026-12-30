@@ -27,8 +27,8 @@
   ],
   "mutant": {
     "file": "src/global/tls_heap.rs",
-    "find": "        mark_local_torn();\n        if super::process_exit_in_progress() {",
-    "replace": "        let _ = self;\n        if super::process_exit_in_progress() {",
+    "find": "        mark_local_torn();\n        if std::thread::panicking() {",
+    "replace": "        let _ = self;\n        if std::thread::panicking() {",
     "steps": [
       {
         "name": "teardown without TORN stamp mutant",

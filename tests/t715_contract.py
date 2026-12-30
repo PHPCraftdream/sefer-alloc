@@ -74,7 +74,7 @@ class Contract(unittest.TestCase):
         lines[index] = ",".join(values)
 
     def derive(self, expected, rejected=None, *options):
-        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+        with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name, lines in self.files.items():
                 (root / name).write_text("\n".join(lines) + "\n", encoding="utf-8")

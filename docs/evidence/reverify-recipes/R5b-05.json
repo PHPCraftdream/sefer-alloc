@@ -1,0 +1,11 @@
+{
+  "id": "R5b-05",
+  "registryActivationHash": "ec7f208137bed08f07f30d1f280d168ac085736a94dabb818f027337ea9647bc",
+  "steps": [{
+    "name": "C3 by-value four-class churn baseline",
+    "env": {},
+    "argv": ["cargo", "test", "--locked", "--features", "production", "--test", "r11_ph5b_c3_by_value_churn"],
+    "expect": {"exit": 0, "stdoutRegex": ["test by_value_box_frame_return_churn_preserves_bytes_and_zeroing .+ ok", "test result: ok"]}
+  }],
+  "mutant": null
+}

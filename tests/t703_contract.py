@@ -228,7 +228,7 @@ class T703Contract(unittest.TestCase):
         self.assertNotIn("touched", frozen.read_text(encoding="utf-8"))
 
     def test_derive_success_and_check(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             ok = run_derive(raw, out)
@@ -255,7 +255,7 @@ class T703Contract(unittest.TestCase):
             self.assertEqual(chk.returncode, 0, chk.stderr)
 
     def test_tampered_output_rejected(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             run_derive(raw, out)
@@ -269,7 +269,7 @@ class T703Contract(unittest.TestCase):
 
     def test_bad_bounded_observer_rejected(self):
         """bounded processed must be 1 even for `last` (first-only budget)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, BOUNDED, {"processed": "4"}, sample="1",
@@ -278,7 +278,7 @@ class T703Contract(unittest.TestCase):
             self.assertEqual(run_derive(raw, d / "results").returncode, 1)
 
     def test_bad_diagnostic_rejected(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, "diagnostic",
@@ -288,7 +288,7 @@ class T703Contract(unittest.TestCase):
             self.assertEqual(run_derive(raw, d / "results").returncode, 1)
 
     def test_bad_diagnostic_fast_rejected(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, "diagnostic-fast", {"found": "0"}, sample="1",
@@ -299,7 +299,7 @@ class T703Contract(unittest.TestCase):
     def test_missing_evidence_rejected(self):
         """Blank processed/found on any observer arm fails closed."""
         for arm in DIAG_ARMS:
-            with self.subTest(arm=arm), tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:
                 d = Path(tmp)
                 raw = self._raw(d)
                 self._set_cells(raw, arm, {"processed": "", "found": ""},
@@ -323,7 +323,7 @@ class T703Contract(unittest.TestCase):
                 if arm == BOUNDED and pos != "first":
                     continue  # bounded `last`/`none` pinned by its own test above
                 with self.subTest(arm=arm, pos=pos, updates=updates):
-                    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                    with tempfile.TemporaryDirectory() as tmp:
                         d = Path(tmp)
                         raw = self._raw(d)
                         self._set_cells(raw, arm, updates, sample="1",
@@ -335,7 +335,7 @@ class T703Contract(unittest.TestCase):
 
     def test_observer_field_on_clean_arm_rejected(self):
         """Observer numerics are BLANK on clean arms (extra_reserved probed)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, "production", {"extra_reserved": "12345"},
@@ -345,7 +345,7 @@ class T703Contract(unittest.TestCase):
 
     def test_timed_arm_with_observers_rejected(self):
         """Clean timing arms must report BLANK processed/found."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, "production", {"processed": "1", "found": "1"},
@@ -355,7 +355,7 @@ class T703Contract(unittest.TestCase):
 
     def test_acceptance_pass_default(self):
         """Default raw data: all four T704 goals measured and met."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             ok = run_derive(raw, out)
@@ -374,7 +374,7 @@ class T703Contract(unittest.TestCase):
 
     def test_acceptance_goal1_breach_per_host(self):
         """Worst bounded-clean none/last longest_ns over 1 ms: FAIL."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             bump = {("4", "dense", "none", "64"): MILLI + 1}
             raw, out = (self._raw(d, clean_bump=lambda os_name: dict(bump)),
@@ -390,7 +390,7 @@ class T703Contract(unittest.TestCase):
     def test_acceptance_goal1_exactly_one_ms_passes(self):
         """Equality: worst bounded-clean none/last longest_ns == 1 ms is
         NOT a breach (threshold <= 1 ms): PASS with 0 goal-1 breaches."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             bump = {("4", "dense", "none", "64"): MILLI}
             raw, out = (self._raw(d, clean_bump=lambda os_name: dict(bump)),
@@ -405,7 +405,7 @@ class T703Contract(unittest.TestCase):
 
     def test_acceptance_goal2_breach_same_cell(self):
         """Worst64 > 1.5 x worst4 in the same cell: FAIL, goal 1 unbreached."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             bump = {("64", "dense", "none", "64"): 451}
             raw, out = (self._raw(d, clean_bump=lambda os_name: dict(bump)),
@@ -420,7 +420,7 @@ class T703Contract(unittest.TestCase):
     def test_acceptance_goal2_exactly_15x_passes(self):
         """Equality: worst64 == 1.5 x worst4 (450 == 1.5 x 300) is NOT a
         breach: PASS with 0 goal-2 breaches."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             bump = {("64", "dense", "none", "64"): 450}
             raw, out = (self._raw(d, clean_bump=lambda os_name: dict(bump)),
@@ -436,7 +436,7 @@ class T703Contract(unittest.TestCase):
     def test_acceptance_backlog_inconclusive_not_rejected(self):
         """Blank bounded backlog total_empty_ns: INCONCLUSIVE, not
         rejected; the CSV is accepted (exit 0)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self._set_backlog_field(raw, BOUNDED, "total_empty_ns", "")
@@ -450,7 +450,7 @@ class T703Contract(unittest.TestCase):
 
     def test_acceptance_goal4_breach(self):
         """bounded extra_reserved 2 vs diagnostic 0 (delta > 1): FAIL."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self._set_backlog_field(raw, BOUNDED, "extra_reserved", "2")
@@ -465,7 +465,7 @@ class T703Contract(unittest.TestCase):
     def test_acceptance_goal4_delta_exactly_one_passes(self):
         """Equality: worst bounded extra_reserved - worst diagnostic == 1
         is NOT a breach (threshold <= 1 segment): PASS."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self._set_backlog_field(raw, BOUNDED, "extra_reserved", "1")
@@ -480,7 +480,7 @@ class T703Contract(unittest.TestCase):
 
     def test_other_arms_ignored_by_verdict(self):
         """Only production feeds the verdict; every other arm may be huge."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             # Inflate one non-production row per profile in one file to a
@@ -512,7 +512,7 @@ class T703Contract(unittest.TestCase):
         for name in ("longest_ns",):
             for value in ("0", "-1"):
                 with self.subTest(name=name, value=value), \
-                        tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                        tempfile.TemporaryDirectory() as tmp:
                     d = Path(tmp)
                     raw = self._raw(d)
                     self._set_cells(raw, "production", {name: value},
@@ -526,7 +526,7 @@ class T703Contract(unittest.TestCase):
         """No ordering or plausibility relations remain: any POSITIVE
         (even unordered) durations pass, e.g. p999_ns < p99_ns and
         cycle_ns < longest_ns (exit 0)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             for arm in TIMED + DIAG_ARMS:
@@ -542,7 +542,7 @@ class T703Contract(unittest.TestCase):
     def test_longest_faults_numeric_on_every_arm_passes(self):
         """longest_faults is a required nonnegative integer on ALL arms;
         the default fixture carries it everywhere and passes."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             ok = run_derive(raw, out)
@@ -552,7 +552,7 @@ class T703Contract(unittest.TestCase):
         """Blank longest_faults on ANY arm of ANY host file: exit 1."""
         for arm in TIMED + DIAG_ARMS:
             with self.subTest(arm=arm), \
-                    tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                    tempfile.TemporaryDirectory() as tmp:
                 d = Path(tmp)
                 raw = self._raw(d)
                 self._set_arm_field(raw, arm, "longest_faults", "")
@@ -560,7 +560,7 @@ class T703Contract(unittest.TestCase):
 
     def test_bounded_longest_processed_over_one_rejected(self):
         """bounded drains at most ONE notified segment per allocation."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, BOUNDED, {"longest_processed": "2"},
@@ -571,14 +571,14 @@ class T703Contract(unittest.TestCase):
     def test_bounded_total_empty_value_passes(self):
         """Positive control: bounded total_empty_ns 10000 (the DEFAULT
         fixture) passes (exit 0); no timing-relation rules remain."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self.assertEqual(run_derive(raw, out).returncode, 0)
 
     def test_exhaustive_longest_processed_over_segments_rejected(self):
         """diagnostic longest_processed can never exceed the segment count."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, "diagnostic", {"longest_processed": "7"},
@@ -589,7 +589,7 @@ class T703Contract(unittest.TestCase):
     def test_index_zero_longest_processed_consistent(self):
         """longest_index 0 is the sweep call: longest_processed must EQUAL
         processed (nothing preceded it) - matching rows pass."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, BOUNDED, {"longest_index": "0",
@@ -602,7 +602,7 @@ class T703Contract(unittest.TestCase):
         """longest_index 0 with longest_processed != processed: exit 1."""
         for arm in DIAG_ARMS:
             with self.subTest(arm=arm), \
-                    tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                    tempfile.TemporaryDirectory() as tmp:
                 d = Path(tmp)
                 raw = self._raw(d)
                 # Default lp is 0 everywhere; processed is 1 on `first`,
@@ -619,7 +619,7 @@ class T703Contract(unittest.TestCase):
         # segments (grid segments >= 4), so only exhaustive arms apply.
         for arm in ("diagnostic", "diagnostic-fast"):
             with self.subTest(arm=arm), \
-                    tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                    tempfile.TemporaryDirectory() as tmp:
                 d = Path(tmp)
                 raw = self._raw(d)
                 self._set_cells(raw, arm, {"longest_processed": "4"},
@@ -632,7 +632,7 @@ class T703Contract(unittest.TestCase):
     def test_zero_total_empty_rejected(self):
         """A present total_empty_ns of 0 is a placeholder, not a timing:
         exit 1 (blank stays missing/INCONCLUSIVE)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw = self._raw(d)
             self._set_cells(raw, BOUNDED, {"total_empty_ns": "0"},
@@ -645,7 +645,7 @@ class T703Contract(unittest.TestCase):
     def test_goal3_exactly_five_percent_edge_passes(self):
         """median bounded total_empty_ns == 1.05 x median diagnostic:
         the <= boundary itself PASSES (no breach)."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self._set_backlog_field(raw, BOUNDED, "total_empty_ns", "10500")
@@ -662,7 +662,7 @@ class T703Contract(unittest.TestCase):
     def test_goal3_breach_over_five_percent_fails(self):
         """median bounded total_empty_ns > 1.05 x median diagnostic:
         every judged cell breaches -> FAIL."""
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             raw, out = self._raw(d), d / "results"
             self._set_backlog_field(raw, BOUNDED, "total_empty_ns", "10501")

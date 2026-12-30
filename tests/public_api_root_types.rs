@@ -6,6 +6,21 @@ fn region_types_have_root_names() {
     let mut region = sefer_alloc::Region::new();
     let handle: sefer_alloc::Handle<u8> = region.insert(1);
     assert_eq!(region.get(handle), Some(&1));
+    let values: sefer_alloc::Iter<'_, u8> = region.iter();
+    assert_eq!(values.count(), 1);
+    let values: sefer_alloc::IterMut<'_, u8> = region.iter_mut();
+    values.for_each(|value| *value += 1);
+    let grown: Result<(), sefer_alloc::TryReserveError> = region.try_reserve(usize::MAX);
+    assert!(grown.is_err());
+    fn exhausted(
+        error: &sefer_alloc::TryReserveError,
+    ) -> Option<&sefer_alloc::RegionIdExhaustedError> {
+        match error {
+            sefer_alloc::TryReserveError::RegionIdExhausted(inner) => Some(inner),
+            _ => None,
+        }
+    }
+    assert!(exhausted(&grown.unwrap_err()).is_none());
     #[cfg(feature = "std")]
     {
         let region = sefer_alloc::SyncRegion::new();
@@ -53,7 +68,9 @@ fn resolved_thp_tuple_has_a_root_name() {
 #[cfg(all(feature = "production", not(feature = "numa-aware")))]
 #[test]
 fn configuration_recipes_compile_and_resolve() {
-    use sefer_alloc::{CachedPayloadDecommit, LargeCacheConfig, SmallSegmentPoolConfig};
+    use sefer_alloc::{
+        CachedPayloadDecommit, LargeCacheConfig, SeferAlloc, SmallSegmentPoolConfig,
+    };
 
     const POOL: SmallSegmentPoolConfig = SmallSegmentPoolConfig::new().adaptive_pool_segments(2);
     const CONTAINER: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Release)
@@ -75,13 +92,20 @@ fn configuration_recipes_compile_and_resolve() {
     assert_eq!(SERVER.resolved_headroom_bytes(), 16 << 20);
     assert_eq!(SERVER.pool.resolved_adaptive_pool_segments(), 8);
 
+    // The last line of the container recipe.
+    static GLOBAL: SeferAlloc = SeferAlloc::with_config(CONTAINER);
+    assert_eq!(GLOBAL.fallback_config_conflicts(), 0);
+
     let doc = include_str!("../docs/CONFIGURATION.md").replace("\r\n", "\n");
     let source = include_str!("public_api_root_types.rs").replace("\r\n", "\n");
-    for name in ["CONTAINER", "SERVER"] {
-        let start = format!("    const {name}: LargeCacheConfig");
+    for name in ["POOL", "CONTAINER", "SERVER"] {
+        let start = format!("    const {name}: ");
         let block = &source[source.find(&start).expect("recipe in this file")..];
         let block = &block[..=block.find(';').expect("recipe ends")];
-        let block = block.replace("\n    ", "\n").replace(name, "CONFIG");
+        let block = block
+            .replace("\n    ", "\n")
+            .replace("CONTAINER", "CONFIG")
+            .replace("SERVER", "CONFIG");
         assert!(
             doc.contains(block.trim_start()),
             "{name} differs from docs/CONFIGURATION.md"
