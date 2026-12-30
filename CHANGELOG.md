@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Handle containers: exact documentation and all types at the root, task #731 (2026-12-30)
+
+- [api] `sefer_alloc` re-exports `Iter`, `IterMut`, `TryReserveError` and `RegionIdExhaustedError` of `sefer-region`, so the types its methods return can be named.
+- [docs] `sefer-region`: creating a region may already allocate; what a guard held across `.await` blocks; two ratios corrected. `sefer-concurrent`: which feature gives which type, directly and through `sefer-alloc`.
+
 ### What the comparison tables say, task #733 (2026-12-30)
 
 - [docs] The README states that the times of its table are best times (the fastest of 200 rounds, then medians), how the range is computed and what is measured; the old Large numbers carry their date, host and condition. CI recomputes the table from the raw samples and refuses samples of another regime. No numbers changed.

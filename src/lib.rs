@@ -363,7 +363,7 @@ pub mod registry;
 #[cfg(all(feature = "alloc-global", not(feature = "internals")))]
 pub(crate) mod registry;
 
-pub use sefer_region::{Handle, Region};
+pub use sefer_region::{Handle, Iter, IterMut, Region, RegionIdExhaustedError, TryReserveError};
 
 #[cfg(feature = "std")]
 pub use sefer_region::SyncRegion;

@@ -114,7 +114,7 @@ use sefer_region::SyncRegion;
 use std::sync::Arc;
 
 let sr: Arc<SyncRegion<u32>> = Arc::new(SyncRegion::new());
-let sr2 = Arc::clone(&sr);
+let reader = Arc::clone(&sr); // give a clone to every thread that uses it
 
 // One-shot convenience: no guard needed for single operations.
 let h = sr.insert(42u32);
@@ -130,7 +130,7 @@ assert_eq!(sr.len(), 1);
     let _ = w.insert(2u32);
 } // guard dropped, lock released
 
-assert_eq!(sr.len(), 3);
+assert_eq!(reader.len(), 3);
 ```
 
 **Note:** `SyncRegion` uses blocking `std::sync::RwLock`, which is not async-aware.
@@ -143,6 +143,12 @@ concrete hazards and recommendations.
 | Feature | Default | Effect |
 |---------|---------|--------|
 | `std` | yes | Enables `SyncRegion<T>` and `slotmap/std` |
+
+`Region::new` and `SyncRegion::new` may already allocate. If you create many regions that often stay empty, keep them in
+an `Option` or create them on first use.
+
+[`sefer-alloc`](https://crates.io/crates/sefer-alloc) re-exports the public types of this crate under the same names, so
+a program that uses the allocator needs no second dependency.
 
 Disable default features for `no_std + alloc` (`Region<T>` + `Handle<T>` only):
 
@@ -238,8 +244,8 @@ without consulting the R828 gate's analysis.
 Reproduce: `cargo run --release --example contended_reads -p sefer-region`.
 
 **Note on `SyncRegion` steady-state churn's range:** the landing commit's own message cites
-a wider spread (~69.6-84.2 ns/op) than the table's published 3-run median-of-3 (72.1-84.2)
-for the same workload — a broader across-multiple-runs sample was taken while iterating on
+a wider spread (~69.6-84.2 ns/op) than the range of the 3 runs then published (72.1-84.2; the table above is a later
+measurement) — a broader across-multiple-runs sample was taken while iterating on
 the fix, of which the table publishes only the specific 3 runs the median is drawn from.
 Re-measured independently while auditing this note: three fresh runs came back 83.60-86.17
 ns/op, a third distinct range again — this workload's absolute number visibly drifts on this
@@ -251,8 +257,8 @@ workload, not a tight bound.
 rows measure the same 1,000 live values, but with different hole percentages (0%, 50%, 90%).
 Since the underlying `slotmap` provides no shrink operation, iteration cost is proportional
 to the slot-array length, which stays at the historical high-water mark of live entries.
-The 50%-holes case (2,000 high-water mark) is ~1.9× the zero-holes baseline; the 90%-holes
-case (10,000 high-water mark) is ~8.7×. The only way to reclaim that cost is to build a
+The 50%-holes case (2,000 high-water mark) is ~1.7× the zero-holes baseline; the 90%-holes
+case (10,000 high-water mark) is ~7.4×. The only way to reclaim that cost is to build a
 fresh `Region` and re-insert (which invalidates every outstanding handle from the old one).
 
 `get`'s single-indirection lookup is roughly 30–60x cheaper than `insert`,

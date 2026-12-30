@@ -102,18 +102,21 @@ use crate::{Handle, Region};
 /// `SyncRegion` uses blocking `std::sync::RwLock`, which is not async-aware.
 /// In an async context (e.g. `tokio`), this has concrete hazards:
 ///
-/// - **Holding a guard across `.await` blocks the executor worker** for the
-///   entire await duration, not just the critical section. The worker cannot
-///   schedule other tasks while blocked.
+/// - **A guard held across `.await` keeps the lock while the task sleeps.**
+///   The worker can run other tasks meanwhile, but every task that asks for
+///   the lock then blocks its whole worker thread. If the sleeping task needs
+///   such a worker to go on, nothing moves any more. The guard is not `Send`
+///   either, so a runtime that moves tasks between threads rejects the code.
+///   Finish the work with the guard before the `.await`.
 ///
 /// - **One-shot methods (`get_cloned`, `insert`, `remove`, …) synchronously
 ///   block the OS thread** — they are not "async-safe just because they're
 ///   fast." Contention can still stall an executor worker.
 ///
 /// - **`tokio::time::timeout` does NOT cancel a blocking lock acquisition.**
-///   The timeout fires after the operation completes (or never fires if the
-///   lock is held forever), but the blocking wait itself cannot be
-///   interrupted.
+///   The blocking wait cannot be interrupted, so the timeout can only be
+///   noticed after the call returns, and never if the lock is never released.
+///   A call that got the lock late can even return its result as if in time.
 ///
 /// - **`spawn_blocking` does NOT make an already-started operation
 ///   cancellation-safe.** Once a blocking call is in flight on a worker thread,
@@ -161,7 +164,7 @@ impl<T> SyncRegion<T> {
 }
 
 impl<T> SyncRegion<T> {
-    /// Creates an empty region that allocates nothing until first use.
+    /// Creates an empty region. This may already allocate, see [`Region::new`].
     ///
     /// # Panics
     ///

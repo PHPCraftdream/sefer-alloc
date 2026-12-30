@@ -10,6 +10,9 @@ All notable changes to `sefer-region` are documented here.
   the homepage link points at the crate's current directory.
 - Documentation of the capacity errors and panics is shorter and exact. No API
   or behaviour change.
+- Documentation: creating a region may already allocate (it said the opposite);
+  what a lock guard held across `.await` really blocks; the iteration ratios in
+  the README are 1.7 and 7.4, as its own table gives them.
 
 ## 0.2.0
 

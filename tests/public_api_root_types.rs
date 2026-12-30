@@ -6,6 +6,21 @@ fn region_types_have_root_names() {
     let mut region = sefer_alloc::Region::new();
     let handle: sefer_alloc::Handle<u8> = region.insert(1);
     assert_eq!(region.get(handle), Some(&1));
+    let values: sefer_alloc::Iter<'_, u8> = region.iter();
+    assert_eq!(values.count(), 1);
+    let values: sefer_alloc::IterMut<'_, u8> = region.iter_mut();
+    values.for_each(|value| *value += 1);
+    let grown: Result<(), sefer_alloc::TryReserveError> = region.try_reserve(usize::MAX);
+    assert!(grown.is_err());
+    fn exhausted(
+        error: &sefer_alloc::TryReserveError,
+    ) -> Option<&sefer_alloc::RegionIdExhaustedError> {
+        match error {
+            sefer_alloc::TryReserveError::RegionIdExhausted(inner) => Some(inner),
+            _ => None,
+        }
+    }
+    assert!(exhausted(&grown.unwrap_err()).is_none());
     #[cfg(feature = "std")]
     {
         let region = sefer_alloc::SyncRegion::new();
