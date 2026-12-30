@@ -99,7 +99,7 @@ such a call is undefined behaviour, as the `GlobalAlloc` contract allows (debug
 builds keep the checks and abort on a hit).
 
 **Additional opt-in features** (default OFF, NOT part of `production` — see the
-feature table in [README.md](../README.md#feature-flags)):
+feature table in [README.md](../README.md#features-matrix)):
 
 - `hardened` (additive over `fastbin`) — own-thread interior-pointer
   detection. The historical X7 ring-note generation guard was removed with
@@ -143,7 +143,7 @@ sefer-alloc
 ```
 
 The workspace has eighteen companion members, including the repository-only `ghost-lint` tool. P2.3 extracted the heap registry and primordial fallback to `sefer-registry`; `src/registry/mod.rs` remains the root re-export facade. Root TLS and `GlobalAlloc` dispatch stay in `sefer-alloc`. See the workspace layout in
-[README §Workspace](../README.md#workspace-seventeen-independently-publishable-companion-crates).
+[README §Workspace](../README.md#workspace-20-members-root--19-companions).
 Each original extraction is a real crates.io crate. The
 extraction **improved the audit story**: the two OS-unsafe sub-problems are now
 small, single-responsibility crates that can be audited in complete isolation.

@@ -1,5 +1,10 @@
 # User-facing flags audit (task #355, 2026-12-09)
 
+**Superseded for users (2026-12-30, task #727):** the reference is
+[`CONFIGURATION.md`](CONFIGURATION.md); `scripts/verify-doc-inventories.mjs` checks that every feature and every
+setting has an entry there. The README sections named below moved to
+[`CONFIGURATION_EVIDENCE.md`](CONFIGURATION_EVIDENCE.md). This file stays as the record of the audit.
+
 `exact-object-proto`, `medium-classes-wide` and the root `alloc-lazy-commit`
 alias were removed on 2026-12-25 (task #636); their rows are gone below, and
 the key counts quoted here are historical.

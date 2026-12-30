@@ -251,7 +251,7 @@ export function docBuilderMethodsExist(root = defaultRoot) {
   const sources = [...inventoryFiles(rootPath(root, 'src')), ...inventoryFiles(rootPath(root, 'crates'))];
   const functions = new Set(sources.filter(file => file.endsWith('.rs'))
     .flatMap(file => [...readFileSync(file, 'utf8').matchAll(/\bfn\s+(\w+)/g)].map(match => match[1])));
-  const docs = ['README.md', 'docs/INTEGRATION.md', ...sources
+  const docs = ['README.md', 'docs/INTEGRATION.md', 'docs/CONFIGURATION.md', ...sources
     .filter(file => file.endsWith('README.md')).map(file => relative(root, file).replaceAll('\\', '/'))];
   const missing = docs.flatMap(doc => [...read(root, doc).matchAll(/`\.([a-z_0-9]+)\(/g)]
     .filter(match => !functions.has(match[1]) && !stdMethods.has(match[1]))
@@ -292,7 +292,62 @@ export function crateReadmeFeatureListsMatchCargoToml(root = defaultRoot) {
   }
 }
 
+const configurationDoc = 'docs/CONFIGURATION.md';
+
+/** Every root Cargo feature needs an entry in the user reference and a row in the README. */
+export function everyFeatureIsDocumentedForUsers(root = defaultRoot) {
+  const doc = read(root, configurationDoc).replaceAll('\r\n', '\n');
+  const matrix = markdownSection(read(root, 'README.md').replaceAll('\r\n', '\n'), '## Features matrix');
+  const entries = new Set([...doc.matchAll(/^#{3,4} (.*)$/gm)].flatMap(line => [...line[1].matchAll(/`([\w-]+)`/g)])
+    .concat([...doc.matchAll(/^\| `([\w-]+)` \|/gm)]).map(match => match[1]));
+  const missing = [...cargoFeatures(read(root, 'Cargo.toml')), 'default'].flatMap(name => [
+    ...(entries.has(name) ? [] : [`${configurationDoc}: no entry for the feature ${name}`]),
+    ...(matrix.includes(`\`${name}\``) ? [] : [`README.md Features matrix: ${name} is not named`]),
+  ]);
+  assert.ok(missing.length === 0, missing.join('\n'));
+}
+
+/** Every public setting of the configuration types needs a mention in the user reference. */
+export function everySettingIsDocumentedForUsers(root = defaultRoot) {
+  const doc = read(root, configurationDoc);
+  const policy = rootPath(root, 'crates', 'core', 'sefer-policy', 'src');
+  const files = inventoryFiles(policy).filter(file => file.endsWith('.rs')
+    && /large_cache_config|small_segment_pool_config/.test(file.replaceAll('\\', '/')));
+  const setters = new Set(files.flatMap(file => [...readFileSync(file, 'utf8')
+    .matchAll(/pub const fn (\w+)\(mut self/g)].map(match => match[1])));
+  const presets = readFileSync(join(policy, 'large_cache_config.rs'), 'utf8')
+    + readFileSync(join(policy, 'large_cache_config', 'large_dense.rs'), 'utf8');
+  for (const [, name] of presets.matchAll(/pub const fn (\w+)\(choice: CachedPayloadDecommit\) -> Self/g)) {
+    if (name !== 'new') setters.add(name);
+  }
+  assert.ok(setters.size > 25, `found only ${setters.size} settings; the source scan is broken`);
+  const missing = [...setters].filter(name => !new RegExp(`\\b${name}\\b`).test(doc));
+  assert.ok(missing.length === 0, `${configurationDoc} does not mention: ${missing.join(', ')}`);
+}
+
+/** Bundle membership in the reference table must equal Cargo.toml. */
+export function bundleTableMatchesCargoToml(root = defaultRoot) {
+  const cargo = read(root, 'Cargo.toml').replaceAll('\r\n', '\n');
+  const list = name => cargo.split(`\n${name} = [`)[1].split(']')[0].split(',')
+    .map(part => part.trim().replace(/^"|"$/g, '')).filter(Boolean);
+  const bundles = ['production', 'production-fast', 'production-max'];
+  const seen = new Map();
+  const table = markdownSection(read(root, configurationDoc).replaceAll('\r\n', '\n'), '## 3. The three bundles').split('\n### ')[0];
+  for (const line of table.split('\n').filter(row => row.startsWith('| `'))) {
+    const cells = line.split('|').map(cell => cell.trim());
+    for (const [, name] of cells[1].matchAll(/`([\w-]+)`/g)) seen.set(name, cells.slice(2, 5).join(' '));
+  }
+  seen.delete('large-cache-extended'); // arrives through large-cache-adaptive
+  const expected = new Map();
+  bundles.forEach((bundle, i) => list(bundle).filter(name => !bundles.includes(name)).forEach(name =>
+    expected.set(name, [0, 1, 2].map(j => (j >= i ? 'yes' : 'no')).join(' '))));
+  assert.deepEqual([...seen].sort(), [...expected].sort(), `${configurationDoc} section 3 differs from Cargo.toml`);
+}
+
 const checks = [
+  ['every_feature_is_documented_for_users', everyFeatureIsDocumentedForUsers],
+  ['every_setting_is_documented_for_users', everySettingIsDocumentedForUsers],
+  ['bundle_table_matches_cargo_toml', bundleTableMatchesCargoToml],
   ['doc_builder_methods_exist', docBuilderMethodsExist],
   ['rustdoc_repo_paths_exist', rustdocRepoPathsExist],
   ['crate_readme_feature_lists_match_cargo_toml', crateReadmeFeatureListsMatchCargoToml],
