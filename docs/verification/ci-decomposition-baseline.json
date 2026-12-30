@@ -195,7 +195,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "f979d8582e71c9a4260240cbf003e72c5d07aafaeb93e4372016b211d0997458"
+      "steps": "66b9d0dd25256e19c5a50ee37082b3401709d9cfb89ecf66a34ba5475e206838"
     },
     {
       "id": "test-macos",
@@ -210,7 +210,7 @@
     {
       "id": "msrv",
       "metadata": "82d6c581574793f7d7793be181f1c858dd5b4dd6c3643e0c5cf321fce9fb1934",
-      "steps": "1ab50dce7a2ca438ca30a0466c0d21bedb792df1e9451362580bda2c0a0a4ddd"
+      "steps": "96d265d17b6d2db532b0293e3bdd4aaa578278693815ff0e6fcf6bd2523b360b"
     },
     {
       "id": "msrv-runtime-windows",
@@ -320,7 +320,7 @@
     {
       "id": "test-arm-native",
       "metadata": "dd308d6549374a2e4c5590cc9bc3d308267a4334431256a0c4bb1b43fe5a6b14",
-      "steps": "59398f3f55a01e17cb4733bf4152f8868c84c75406ec2cd975ff7f0162865384"
+      "steps": "a305c28c8c2f9ff47f91b867e3b21021d93962e415dc6c57171624907e1d850b"
     },
     {
       "id": "tis-weak-memory-wallclock-gate",
