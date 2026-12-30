@@ -768,15 +768,15 @@ ratchet('r6-baseline-unresolved-strict', (dir) => {
 }, { expectExit: 1, expectMarker: 'RED: baseline-unresolved row -:' });
 
 // --- VER-02: protected source scope, legacy drift and exact anchors ---
-function writeSourceScopes(repo, ids, anchors = '') {
+function writeSourceScopes(repo, ids, anchors = '', paths = 'src/a.rs') {
   writeFileSync(join(repo.root, 'docs', 'evidence', 'source_scope.csv'),
     toCsv(['id', 'paths', 'scope_base', 'anchors', 'note'],
-      ids.map((id) => [id, 'src/a.rs', '', anchors, 'VER-02 fixture'])));
+      ids.map((id) => [id, paths, '', anchors, 'VER-02 fixture'])));
 }
 function sourceCase(dir, { scoped = true, changed = null, conditional = false,
-  newRow = false, refreshed = false, anchors = '' } = {}) {
+  newRow = false, refreshed = false, anchors = '', paths = 'src/a.rs' } = {}) {
   const repo = makeRatchetRepo(dir, { commit2: false });
-  if (scoped) writeSourceScopes(repo, ['A'], anchors);
+  if (scoped) writeSourceScopes(repo, ['A'], anchors, paths);
   if (changed) writeFileSync(join(repo.root, 'src', changed),
     changed === 'a.rs' ? 'pub fn a_changed() {}\n' : 'pub fn b_changed() {}\n');
   let a = repo.rowA;
@@ -809,6 +809,10 @@ ratchet('ver02-1-scoped-a-unrelated-b-green',
   (dir) => sourceCase(dir, { changed: 'b.rs' }), sourceExpect());
 ratchet('ver02-2-scoped-a-source-drift-red',
   (dir) => sourceCase(dir, { changed: 'a.rs' }), sourceExpect('evidence-src-stale'));
+ratchet('ver02-2-directory-scope-changelog-green',
+  (dir) => sourceCase(dir, { changed: 'CHANGELOG.md', paths: 'src' }), sourceExpect());
+ratchet('ver02-2-directory-scope-source-drift-red',
+  (dir) => sourceCase(dir, { changed: 'b.rs', paths: 'src' }), sourceExpect('evidence-src-stale'));
 // CONDITIONAL is pending under the existing judge: exit 0 / INCOMPLETE, not
 // literal GREEN. Keep required-cell coverage rather than weakening that rule.
 ratchet('ver02-3-source-drift-conditional-not-red',

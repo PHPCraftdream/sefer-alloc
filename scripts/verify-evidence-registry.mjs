@@ -437,7 +437,9 @@ function checkSourceScope(row) {
   const key = JSON.stringify([base, sc.paths]);
   try {
     if (!sourceDiffCache.has(key)) sourceDiffCache.set(key,
-      git(['--literal-pathspecs', 'diff', '--name-only', base, 'HEAD', '--', ...sc.paths], false));
+      // A changelog is never compiled or read by a test, so it cannot age evidence.
+      git(['--literal-pathspecs', 'diff', '--name-only', base, 'HEAD', '--', ...sc.paths], false)
+        .split('\n').filter((path) => !/(^|\/)CHANGELOG\.md$/.test(path)).join('\n'));
     const changed = sourceDiffCache.get(key);
     if (changed) violation('evidence-src-stale', row.id,
       `src scope changed since ${base}: ${changed.split('\n').join(', ')}`);
