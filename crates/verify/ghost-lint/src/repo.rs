@@ -8,7 +8,7 @@ use regex::Regex;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 struct Slot {
     text: OnceCell<Result<String, String>>,
@@ -23,13 +23,29 @@ pub struct Repo {
     ghost_cfg: String,
 }
 
+/// `src/` and `./src` name the directory `src`; rules compare paths as text.
+fn plain(dir: &str) -> String {
+    let parts: Vec<_> = Path::new(dir)
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(name) => Some(name.to_string_lossy()),
+            _ => None,
+        })
+        .collect();
+    parts.join("/")
+}
+
 fn walk(root: &Path, rel: &str, out: &mut Vec<String>) {
     let Ok(rd) = std::fs::read_dir(root.join(rel)) else {
         return;
     };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        let child = format!("{rel}/{name}");
+        let child = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
         match e.file_type() {
             Ok(t) if t.is_dir() && name != "target" => walk(root, &child, out),
             Ok(t) if t.is_file() && name.ends_with(".rs") => out.push(child),
@@ -76,7 +92,7 @@ impl Repo {
     ) -> Repo {
         let mut paths = Vec::new();
         for r in &settings.source_dirs {
-            walk(root, r, &mut paths);
+            walk(root, &plain(r), &mut paths);
         }
         let mut files: BTreeMap<String, Slot> =
             paths.into_iter().map(|p| (p, slot_with(None))).collect();

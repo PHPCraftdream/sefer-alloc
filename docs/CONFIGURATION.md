@@ -297,8 +297,9 @@ Each entry has the same lines. **In** says which bundles contain the feature; "n
   them in larger groups and loads the next block into the processor cache early. Larger blocks keep 16.
 - **In:** `production-fast`, `production-max`. **Acts on:** every system. **Off under:** `hardened`.
 - **Price:** about 34 KiB per heap and up to eight times as many cached small blocks. One corruption check is weaker:
-  every build stops the process when it meets a damaged link between free blocks, but with this feature a write after free
-  that adds 1 to 7 to the first word of a block is not recognised as damage. 64-bit processors of the Pentium 4
+  a build stops the process when it recognises a damaged link between free blocks (what each build recognises is in the
+  part about `hardened`), and with this feature a write after free that adds 1 to 7 to the first word of a block is not
+  recognised. 64-bit processors of the Pentium 4
   family stop with an illegal instruction.
 
 #### `class-run-records`

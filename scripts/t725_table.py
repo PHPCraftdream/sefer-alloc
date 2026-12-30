@@ -8,7 +8,7 @@ A ratio is mimalloc time / SeferAlloc time; its range is the lowest and highest 
 
 Usage: python -I scripts/t725_table.py [--check]
 """
-import csv, gzip, hashlib, json, re, statistics, sys
+import csv, gzip, hashlib, json, math, re, statistics, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +22,26 @@ SIZES = [16, 64, 256, 1024]
 ARMS = ['sefer', 'mimalloc', 'system']
 REGIME = {'steady': 'steady', 'fresh': 'fresh:16'}
 ROUNDS, CALLS = 200, 2
+GROUPS = ['direct', 'churn', 'churn_write']
+CELLS = [(g, s, a) for g in GROUPS for s in SIZES for a in ARMS]
+OPS = 1024
+# Order of the arms: cell (group, size) of round r uses PERMS[(r + cell) % 6], as in scripts/bench-table-paired.mjs.
+PERMS = [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)]
+FIELDS = ['round', 'group', 'size', 'arm', 'order', 'calls', 'regime', 'pairs', 'ns_per_pair']
+
+
+def check_sample(s, regime, where):
+    """One raw sample is what the harness writes for its cell and round. `direct` is the same work in both regimes."""
+    k = (s.get('group'), s.get('size'), s.get('arm'))
+    assert list(s) == FIELDS and k in CELLS, (where, 'fields', s)
+    assert s['calls'] == CALLS, (where, 'calls', s)
+    direct = k[0] == 'direct'
+    assert s['regime'] == ('direct' if direct else regime), (where, 'sample regime', s)
+    assert s['pairs'] == OPS * (16 if regime == 'fresh:16' and not direct else CALLS), (where, 'pairs', s)
+    cell = GROUPS.index(k[0]) * len(SIZES) + SIZES.index(k[1])
+    assert s['order'] == PERMS[(s['round'] + cell) % 6].index(ARMS.index(k[2])), (where, 'order', s)
+    assert math.isfinite(s['ns_per_pair']) and s['ns_per_pair'] > 0, (where, 'time', s)
+    return k
 
 
 def load(name):
@@ -29,7 +49,7 @@ def load(name):
     man = json.loads((DATA / f'{name}.manifest.json').read_text('utf-8'))
     assert man['features'] == 'production' and not man['dirty'] and man['processes'] == 3, name
     assert (man['regime'], man['rounds'], man['calls']) == (REGIME[name.rsplit('-', 1)[1]], ROUNDS, CALLS), (name, 'regime')
-    assert ('Windows' in man['os']) == name.startswith('windows'), (name, 'system')
+    assert name.split('-')[0] == ('windows' if 'Windows' in man['os'] else 'linux' if 'Ubuntu' in man['os'] else None), (name, 'system')
     mins = {}
     for p in range(3):
         raw = gzip.decompress((DATA / f'{name}.p{p + 1}.jsonl.gz').read_bytes())
@@ -38,17 +58,18 @@ def load(name):
         rounds = {}
         for line in raw.decode().splitlines():
             s = json.loads(line)
-            k = (s['group'], s['size'], s['arm'])
+            k = check_sample(s, man['regime'], (name, p))
             best[k] = min(best.get(k, float('inf')), s['ns_per_pair'])
-            assert s['calls'] == CALLS, (name, p, 'calls')
             rounds.setdefault(k, []).append(s['round'])
+        assert set(rounds) == set(CELLS), (name, p, 'cells')
         assert all(sorted(r) == list(range(ROUNDS)) for r in rounds.values()), (name, p, 'rounds')
         for k, v in best.items():
             mins.setdefault(k, []).append(v)
-    assert len(mins) == 36 and all(len(v) == 3 for v in mins.values()), name
     cells = {k: statistics.median(v) for k, v in mins.items()}
     with open(DATA / f'{name}.csv', encoding='utf-8', newline='') as f:
-        for r in csv.DictReader(f):
+        listed = list(csv.DictReader(f))
+        assert sorted((r['group'], int(r['size']), r['arm']) for r in listed) == sorted(CELLS), (name, 'csv rows')
+        for r in listed:
             k = (r['group'], int(r['size']), r['arm'])
             assert abs(cells[k] - float(r['median_of_process_min_ns'])) < 0.001, (name, k)
     return cells, re.sub(r'\s*(\d+-Core Processor|CPU @.*| x\d+$).*', '', man['cpu']), man['commit']

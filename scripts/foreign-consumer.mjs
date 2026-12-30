@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { originProblems } from './foreign-consumer/origin.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] ?? '');
@@ -36,11 +37,16 @@ for (const { name, version } of packages) {
   console.log(`${id}: packed`);
 }
 
-function project(name, rust, source, dependencies) {
+// Already on crates.io and not released again: a user gets that version, not the one of this tree.
+const RELEASED = ['numa-shim', 'once-ptr-cell', 'size-classes', 'tagged-index-stack'];
+const ALLOCATOR = ['aligned-vmem', 'once-ptr-cell', 'sefer-alloc', 'sefer-alloc-core', 'sefer-ghost', 'sefer-platform',
+  'sefer-policy', 'sefer-region', 'sefer-registry', 'sefer-segment', 'size-classes', 'tagged-index-stack'];
+
+function project(name, rust, source, dependencies, expected, released = []) {
   const dir = join(out, name);
   mkdirSync(join(dir, 'src'), { recursive: true });
   copyFileSync(join(root, 'scripts/foreign-consumer', source), join(dir, 'src/main.rs'));
-  const patches = packages.map(p => `${p.name} = { path = "../crates/${p.name}-${p.version}" }`);
+  const patches = packages.filter(p => !released.includes(p.name)).map(p => `${p.name} = { path = "../crates/${p.name}-${p.version}" }`);
   writeFileSync(join(dir, 'Cargo.toml'), `[package]
 name = "${name}"
 version = "0.0.0"
@@ -55,6 +61,8 @@ ${patches.join('\n')}
   return (...features) => {
     const report = run(dir, `+${rust}`, 'run', '--release', '--features', features.join(' '));
     assert.match(report, /consumer: ok/, `${name} ${features}`);
+    const lock = readFileSync(join(dir, 'Cargo.lock'), 'utf8');
+    assert.deepEqual(originProblems(lock, packages.map(p => p.name), expected, released), [], name);
     console.log(`${name} on Rust ${rust}, features "${features}": ok`);
   };
 }
@@ -68,18 +76,19 @@ allocator = []
 production = ["allocator", "std", "sefer-alloc/production"]
 production-fast = ["allocator", "std", "sefer-alloc/production-fast"]
 production-max = ["allocator", "std", "sefer-alloc/production-max"]
-`);
+`, ALLOCATOR);
 consumer(''); // the handle containers without `std`
 consumer('std');
 consumer('production');
 consumer('production-fast');
 consumer('production-max');
-const lock = readFileSync(join(out, 'consumer/Cargo.lock'), 'utf8').replaceAll('\r\n', '\n');
-for (const [, name, rest] of lock.matchAll(/\[\[package\]\]\nname = "([^"]+)"\n([^[]*)/g)) {
-  // Every crate of ours must come from its archive, not from the registry.
-  if (packages.some(p => p.name === name)) assert.doesNotMatch(rest, /^source = /m, `${name} came from the registry`);
-}
+project('released', '1.93', 'main.rs', `[dependencies]
+sefer-alloc = { version = "0.3", features = ["production-max", "numa-aware"] }
+
+[features]
+allocator = []
+`, [...ALLOCATOR, 'numa-shim'], RELEASED)('allocator');
 project('adapter', '1.100', 'adapter.rs', `[dependencies]
 sefer-alloc-api = "0.1"
-`)('');
+`, ['sefer-alloc-api', 'sefer-alloc', 'sefer-registry'])('');
 console.log(`foreign consumer: ${packages.length} archives, all projects ok`);

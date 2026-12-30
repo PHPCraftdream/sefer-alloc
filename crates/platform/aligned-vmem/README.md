@@ -356,8 +356,8 @@ This crate's platform support falls into two categories:
 
 ### CI-verified targets
 
-The tests of this crate run in this project's CI on the following platforms, for every change of the crate and in the
-full run before a release:
+The tests of this crate run in this project's CI on the following platforms, for every pull request that changes the crate
+and in the full run before a release:
 
 - **x86_64 Linux** (Ubuntu, glibc)
 - **x86_64 Windows** (Windows Server)

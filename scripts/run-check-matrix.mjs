@@ -155,8 +155,9 @@ for (const row of rows) {
     allOk = false;
     failedRows.push(row.id);
     if (!keepGoing) break;
+  } else {
+    console.log(`\n[check-matrix] OK: ${row.id}`);
   }
-  console.log(`\n[check-matrix] OK: ${row.id}`);
   if (freeBetweenRows) freeBuildArtefacts();
 }
 

@@ -103,7 +103,7 @@ One JSON object:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `source_dirs` | `["src", "tests"]` | directories to read `.rs` files from. A workspace usually needs `"crates"` here |
+| `source_dirs` | `["src", "tests"]` | directories to read `.rs` files from. A workspace usually needs `"crates"` here; `"src/"` and `"./src"` mean `"src"`, and `"."` is the whole project |
 | `fixtures_path` | `"tests/fixtures"` | where `selftest` looks |
 | `ghost_macros` | `[]` | names of your [checking macros](#checking-macros); R6 and part of R9 need them |
 | `ghost_cfg` | `"ghost"` | regular expression for the `cfg` that turns checking code on; used by R9 |

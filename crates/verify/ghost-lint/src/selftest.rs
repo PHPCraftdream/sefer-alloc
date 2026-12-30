@@ -136,8 +136,11 @@ pub fn run(
             .flatten()
             .map(|e| e.path())
             .filter(|p| {
-                p.file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("mutant_"))
+                p.is_file()
+                    && p.file_name().is_some_and(|n| {
+                        let n = n.to_string_lossy();
+                        n.starts_with("mutant_") && n.ends_with(".rs")
+                    })
             })
             .collect();
         mutants.sort();

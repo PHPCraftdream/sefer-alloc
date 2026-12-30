@@ -1,6 +1,7 @@
 // Every publishable crate can be released: it is in both lists of release.yml
 // (tags and the manual choice) and has a CHANGELOG, and each workspace crate it
-// depends on is publishable and named with a version. No cargo call.
+// depends on is publishable and named with a version. Every toolchain that
+// release.yml installs is new enough for the crate. No cargo call.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './lib.mjs';
@@ -20,10 +21,17 @@ export function parseManifest(text) {
   }
   return {
     name: /^name\s*=\s*"([^"]+)"/m.exec(head)[1],
+    rust: /^rust-version\s*=\s*"([^"]+)"/m.exec(head)?.[1],
     publish: !/^publish\s*=\s*(false|\[\s*\])/m.test(head),
     deps,
   };
 }
+
+const older = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  return false;
+};
 
 export function problems(crates, release) {
   const tags = new Set([...release.matchAll(/^\s*- '([\w-]+)-v\*'$/gm)].map((m) => m[1]));
@@ -31,9 +39,13 @@ export function problems(crates, release) {
   const options = new Set([...choice.matchAll(/- ([\w-]+)/g)].map((m) => m[1]));
   const published = new Set(crates.filter((c) => c.publish).map((c) => c.name));
   const out = [];
+  const installs = [...release.matchAll(/uses: dtolnay\/rust-toolchain@.*\n((?: {8,}.*\n)*)/g)].map((m) => /^\s*toolchain:\s*(\d+\.\d+(?:\.\d+)?)\s*$/m.exec(m[1])?.[1]);
+  if (!installs.length || installs.includes(undefined)) out.push('release.yml: a toolchain is not pinned to a version');
   for (const c of crates.filter((x) => x.publish)) {
     if (!tags.has(c.name)) out.push(`${c.name}: no tag pattern in release.yml`);
     if (!options.has(c.name)) out.push(`${c.name}: not in the manual choice of release.yml`);
+    if (!c.rust) out.push(`${c.name}: no rust-version`);
+    else for (const t of new Set(installs)) if (t && older(t, c.rust)) out.push(`${c.name}: needs Rust ${c.rust}, release.yml installs ${t}`);
     if (!c.changelog) out.push(`${c.name}: no CHANGELOG.md`);
     for (const d of c.deps) {
       if (!published.has(d.name)) out.push(`${c.name}: depends on unpublishable ${d.name}`);
@@ -45,8 +57,10 @@ export function problems(crates, release) {
 }
 
 function selftest() {
-  const yml = "      - 'a-v*'\n      - 'b-v*'\n        options:\n          - a\n          - b\n";
-  const c = (name, o = {}) => ({ name, publish: true, changelog: true, deps: [], ...o });
+  const install = (v) => `      - uses: dtolnay/rust-toolchain@0 # master\n        with:\n          toolchain: ${v}\n`;
+  const lists = "      - 'a-v*'\n      - 'b-v*'\n        options:\n          - a\n          - b\n";
+  const yml = lists + install('1.100.0') + install('1.100.0');
+  const c = (name, o = {}) => ({ name, publish: true, changelog: true, rust: '1.88', deps: [], ...o });
   const cases = [
     [[c('a'), c('b')], 0],
     [[c('a'), c('b'), c('c')], 2],
@@ -54,9 +68,17 @@ function selftest() {
     [[c('a', { deps: [{ name: 'b', versioned: false }] }), c('b')], 1],
     [[c('a', { deps: [{ name: 'x', versioned: true }] }), c('b'), c('x', { publish: false })], 1],
     [[c('a')], 1],
+    [[c('a', { rust: '1.100' }), c('b')], 0],
+    [[c('a', { rust: '1.100.1' }), c('b')], 1],
+    [[c('a', { rust: '1.101' }), c('b')], 1],
+    [[c('a', { rust: undefined }), c('b')], 1],
+    // Only one of the two jobs is old; a version is not a decimal number.
+    [[c('a', { rust: '1.100' }), c('b')], 1, lists + install('1.100.0') + install('1.97.0')],
+    [[c('a'), c('b')], 1, lists + install('1.100.0') + install('stable')],
+    [[c('a'), c('b')], 1, lists],
   ];
-  for (const [i, [crates, n]] of cases.entries()) {
-    const got = problems(crates, yml);
+  for (const [i, [crates, n, text = yml]] of cases.entries()) {
+    const got = problems(crates, text);
     if (got.length !== n) throw new Error(`self-test ${i}: ${got.length} problems, expected ${n}: ${got}`);
   }
 }
