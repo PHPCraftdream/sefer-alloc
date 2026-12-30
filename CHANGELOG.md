@@ -23,6 +23,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### Release statements, task #725 (2026-12-30)
 
 - [docs] README and `docs/ARCHITECTURE.md` no longer call the build unaccepted: a crate is published only from a commit of `main` whose full CI run is green. The known defect P1-box stays described.
+
 ### `ghost-lint` becomes a crate of its own, task #728 (2026-12-30)
 
 - [build] `ghost-lint`, the source checker for atomic orderings and step order, is prepared for crates.io as a library and a program (0.1.0). The names of checking macros, their cfg and the directories to read are now settings of the catalog; `docs/verification/ghost-rules.json` states ours, and its rules are unchanged. New CI job `ghost-lint package gates`. No allocator behavior changes.
