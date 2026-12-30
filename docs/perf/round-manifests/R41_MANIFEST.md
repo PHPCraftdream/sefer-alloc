@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..e140ce9140d17e34927de7cd6c717c383a0ce9c9` (59 commits: `bench` 9, `build` 3, `build(ghost-lint)` 1, `ci(evidence)` 20, `docs` 15, `docs(config)` 2, `perf(runtime)` 2, `test` 7). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 26 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..8b111e74452897548a9fa71aef1e853480475033` (62 commits: `bench` 9, `build` 3, `build(ghost-lint)` 1, `ci(evidence)` 20, `docs` 17, `docs(config)` 2, `perf(runtime)` 2, `test` 8). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 26 merge commits in the range are left out by `--no-merges`.
 
 The range starts where the R40 manifest ends. It ends at the last commit before this manifest.
 
@@ -67,6 +67,9 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 57 | `01b637c51dca` | 2026-12-30T08:35:29+01:00 | `ci(evidence)` | ci(evidence): EV-1 request for the broad group on the release tree, task #534 |
 | 58 | `fc0699223bae` | 2026-12-30T08:37:58+01:00 | `docs` | docs: log the Anneal check of round 41, task #534 |
 | 59 | `e140ce9140d1` | 2026-12-30T09:12:15+01:00 | `ci(evidence)` | ci(evidence): receipts for the last 12 rows, task #534 |
+| 60 | `65d6af5a86fc` | 2026-12-30T09:12:43+01:00 | `docs` | docs: round 41 manifest, task #534 |
+| 61 | `94a2e62f20a1` | 2026-12-30T09:22:36+01:00 | `test` | test: keep the registry judge at its size limit, task #534 |
+| 62 | `8b111e744528` | 2026-12-30T09:23:11+01:00 | `docs` | docs: refresh the test inventory, task #534 |
 
 ## Default-feature impact
 
