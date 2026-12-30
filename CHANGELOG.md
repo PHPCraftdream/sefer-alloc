@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Release statements, task #725 (2026-12-30)
+
+- [docs] README and `docs/ARCHITECTURE.md` no longer call the build unaccepted: a crate is published only from a commit of `main` whose full CI run is green. The known defect P1-box stays described.
+- [docs] New `docs/CONFIGURATION.md`: every Cargo feature and every setting in plain words, with default, price, platform and what silently switches what off, plus recipes and the memory worst case. It covers settings the README did not explain (`primordial_huge_page`, `large_region`, `low_memory`). The long measurement texts moved from the README to `docs/CONFIGURATION_EVIDENCE.md`. The memory-limit example in `docs/INTEGRATION.md` now limits the pool of small segments too; before, it did not keep its own limit. `scripts/verify-doc-inventories.mjs` fails when a feature or a setting has no entry.
+- [docs] `numa-aware` (opt-in, in no bundle) was not run on a machine with two processor sockets for this release (`docs/NUMA_GATE_2026-12-30_0.3.0_two_socket_waiver.md`). Check page placement on your own hardware before relying on it. No code changes.
+
 ### README speed table of the current build, task #725 (2026-12-29)
 
 - [measurement] The README has a table of `production` against mimalloc on three Linux and three Windows CI hosts, small blocks, one thread. SeferAlloc is slower in 7 of 96 host cells, all at 16 or 64 bytes (down to 0.86 of mimalloc's speed: bulk allocation of 16 bytes on Linux). Older tables are marked as earlier builds. No code changes.

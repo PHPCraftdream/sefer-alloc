@@ -38,9 +38,10 @@ Other valid feature shapes:
 | `no_std` + `alloc` core | `default-features = false` | embedded targets |
 | Global allocator (`alloc-global` implies `alloc-xthread`, R5-01) | `["alloc-global"]` | multi-thread process, no segment recycling (4096-segment ceiling) |
 | **Recommended for servers** | `["production"]` | long-running multi-thread (DBMS, async runtime) |
-| `production` + NUMA | `["production", "numa-aware"]` | multi-socket NUMA hardware; turns off the Large-block huge-page advice that is on by default on Linux, so measure both |
+| `production` + NUMA | `["production", "numa-aware"]` | multi-socket NUMA hardware only; silently turns off all huge pages on Linux and about ten other features ([list](CONFIGURATION.md#numa-aware)); measure both |
 
-Full feature matrix: [`README.md`](../README.md#features-matrix).
+Two more bundles, `production-fast` and `production-max`, trade memory for speed. **What every feature and every
+setting does, in plain words, is in [`CONFIGURATION.md`](CONFIGURATION.md)**; read it before you tune anything.
 
 ## 2. Install as `#[global_allocator]`
 
@@ -123,8 +124,8 @@ trigger below).
 | `.mode(m)` | `LargeCacheMode::Lazy` | Selects how the decay tick fires. |
 
 - **`LargeCacheMode::Lazy` (default, fully implemented).** Event-driven:
-  each large `alloc` and `free` checks whether `decay_interval_ms` has
-  elapsed since the previous tick; if so, one decay step per elapsed interval,
+  while the cache is above its level, every 64th large `alloc` or `free` of the
+  thread checks whether `decay_interval_ms` has elapsed since the previous tick; if so, one decay step per elapsed interval,
   at most eight, runs **inline on that call**. No background thread, no extra syscall on the
   common path, no allocation. Idle process → no work. This is the
   mobile/embedded/serverless-friendly mode.
@@ -139,8 +140,9 @@ trigger below).
 
 **Practical recommendation:** keep the default `Lazy`. It already covers
 DBMS / tokio servers / async runtimes where allocation pressure is
-continuous, as well as idle workloads (a tick is gated by the next large
-op, but `headroom` bounds how much can accumulate before that op fires).
+continuous. A thread that goes quiet after a burst keeps its cache, because no
+later call runs a step: call `trim_current_thread()` there. Only `budget_bytes`
+limits the cache; `headroom_bytes` does not.
 
 ### 3.4 Large-block THP selectors (Linux, task #332 stage A)
 
@@ -156,7 +158,7 @@ before these knobs existed.
 | `.huge_page_origins(o)` | `ThpOrigins::Both` | Which allocator origins may apply Large-THP policy. Every fresh Large mapping's origin is threaded explicitly through the advice call — never inferred from size or pointer: ordinary allocations (including `alloc_zeroed`, batch, aligned) are `Alloc`; destinations of a realloc move (own move leg, foreign move leg, Small/medium→Large promotion) are `ReallocMove`. `AllocOnly` and `ReallocMoveOnly` restrict policy to one origin. A denied origin attempts neither the positive advice nor a `MADV_NOHUGEPAGE` pin and has no accounting effect (no ledger change, no diagnostics). Cache hits and in-place growth never advise regardless. |
 
 Both knobs share the existing policy rules: process-wide, first config
-wins (the first heap materialised with any of the six large-THP knobs
+wins (the first heap materialised with any of the seven large-THP knobs
 publishes the whole write-once tuple; later differing configs are ignored
 and counted in `AllocStats::thp_tuple_conflicts`), explicit-only (a
 knobless config publishes nothing), and a no-op under `numa-aware`.
@@ -219,11 +221,14 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 ```rust
 // src/main.rs
-use sefer_alloc::{CachedPayloadDecommit, SeferAlloc, LargeCacheConfig, LargeCacheMode};
+use sefer_alloc::{
+    CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode, SeferAlloc, SmallSegmentPoolConfig,
+};
 
 const CACHE_CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
-    .budget_bytes(48 * 1024 * 1024)       // per thread: 5 threads x 48 = 240 MiB
-    .headroom_bytes(16 * 1024 * 1024)     // floor: don't decay below 16 MiB
+    .budget_bytes(24 * 1024 * 1024)       // freed Large blocks, per thread: 5 threads x 24 = 120 MiB
+    .headroom_bytes(8 * 1024 * 1024)      // gradual release stops at 8 MiB
+    .pool(SmallSegmentPoolConfig::new().adaptive_pool_segments(4)) // empty small segments: 5 x 16 = 80 MiB
     .decay_interval_ms(200)               // tick every 200 ms
     .decay_rate_percent(25)               // release 25 % of excess per tick
     .mode(LargeCacheMode::Lazy);          // event-driven (no background thread)
@@ -238,11 +243,14 @@ async fn main() {
 ```
 
 What this means in practice:
-- No heap caches more than 48 MiB of large segments; the main thread and four
-  workers together at most 240 MiB, which leaves room for live data under 512 MiB.
-- Below 16 MiB the cache is left alone (anti-thrashing).
-- Every 200 ms, on the next large alloc/free, 25 % of the excess above
-  16 MiB is returned to the OS.
+- No heap caches more than 24 MiB of Large blocks and 16 MiB of empty small
+  segments; the main thread and four workers together at most 200 MiB. Smaller
+  items (parked blocks, lookup cache, the first segment of a heap) add up to about
+  15 MiB per thread, so about 235 MiB remain for live data. For less, see the
+  recipe "Small container" in [`CONFIGURATION.md`](CONFIGURATION.md#small-container).
+- Below 8 MiB the Large cache is left alone.
+- For every 200 ms that passed, a large alloc or free gives back 25 % of the excess
+  above 8 MiB; the clock is read at every 64th such call.
 - Idle process → no ticks, no work, no syscalls.
 
 For a desktop / dev profile that retains memory more aggressively for
@@ -255,56 +263,29 @@ are already tuned for the throughput-first case.
 
 ## 5. Verifying the configuration is live
 
-**Honest scope:** the `dbg_*` config accessors (`dbg_decay_config`,
-`dbg_large_cache_mode`, `dbg_large_cache_used`, `dbg_large_cache_hits`, …)
-live on [`AllocCore`], the low-level per-thread segment substrate — **not**
-on [`SeferAlloc`] itself. They need the `internals` feature; without it the
-root `AllocCore` has only `new`, `new_with_config`, `alloc`, `alloc_zeroed`,
-`dealloc` and `realloc`. There is currently no method on `SeferAlloc` (the
-type you actually hold as `#[global_allocator]`) that reaches into its
-internal per-thread `AllocCore` to read these back; the accessors are
-exercised directly against a standalone `AllocCore::new_with_config(cfg)`
-instance in the crate's own test suite (see `tests/large_cache_config_knobs.rs`,
-`tests/large_cache_mode.rs`), which is a **different, additional** `AllocCore`
-built purely to assert the config plumbing — not the one servicing your
-process's actual `#[global_allocator]` allocations.
-
-If you want to confirm your `LargeCacheConfig` is wired the way you expect
-**before** deploying it as `#[global_allocator]`, build the identical config
-against a standalone `AllocCore` in a unit test and read it back the same
-way the crate's own tests do:
+Ask the configuration itself. The `resolved_*` methods return the values after
+rounding and after the enabled features are taken into account, and need no extra
+feature, so a unit test in your own crate can pin them:
 
 ```rust
-# #[cfg(feature = "alloc-decommit")]
-# {
-use sefer_alloc::alloc_core::{AllocCore, CachedPayloadDecommit, LargeCacheConfig, LargeCacheMode};
-
-const CONFIG: LargeCacheConfig = LargeCacheConfig::new(CachedPayloadDecommit::Keep)
-    .budget_bytes(512 * 1024 * 1024)
-    .decay_rate_percent(25)
-    .mode(LargeCacheMode::Lazy);
-
-let ac = AllocCore::new_with_config(CONFIG).expect("OS reservation failed");
-let (rate_bp, _interval_ms, _headroom) = ac.dbg_decay_config();
-assert_eq!(rate_bp, 2500); // dbg_decay_config's rate is in basis points (25% = 2500 bp)
-assert_eq!(ac.dbg_large_cache_mode(), LargeCacheMode::Lazy);
-# }
+#[test]
+fn allocator_configuration_is_what_i_meant() {
+    assert_eq!(CACHE_CONFIG.resolved_budget_bytes(), Some(24 << 20));
+    assert_eq!(CACHE_CONFIG.resolved_headroom_bytes(), 8 << 20);
+    assert_eq!(CACHE_CONFIG.resolved_decay_rate_bp(), 2500); // hundredths of a percent
+}
 ```
 
-This verifies the `LargeCacheConfig` builder produced the values you
-intended — it does NOT verify the `#[global_allocator]` process's live
-per-thread heap, because that heap is not reachable from outside the crate.
+In the running program `GLOBAL.current_retention_limits()` returns the Large-cache
+limit of the calling thread's heap, and `GLOBAL.stats()` counts ignored settings
+(`config_conflicts`, `process_config_conflicts`, `thp_tuple_conflicts`; all should
+be 0). More in [`CONFIGURATION.md`](CONFIGURATION.md#10-checking-what-is-in-force).
 
 **Track RSS over time** with `ps`/`top`/`docker stats` against the REAL
-running process instead — this is the only externally-observable signal for
-the live `#[global_allocator]` configuration today. The decay profile
+running process instead. The decay profile
 becomes visible: aggressive settings produce a sawtooth that damps toward
-`headroom`; default settings produce a gentle slope. A follow-up
-improvement (not yet implemented) would be a public `SeferAlloc::dbg_*`
-passthrough for exactly this purpose.
+`headroom`; default settings produce a gentle slope.
 
-[`AllocCore`]: https://docs.rs/sefer-alloc/latest/sefer_alloc/struct.AllocCore.html
-[`SeferAlloc`]: https://docs.rs/sefer-alloc/latest/sefer_alloc/struct.SeferAlloc.html
 
 ---
 
