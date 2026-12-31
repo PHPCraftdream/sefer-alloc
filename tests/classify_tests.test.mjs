@@ -44,6 +44,17 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const HEX64 = 'a'.repeat(64);
 
+test('Windows lazy-commit regressions pin literal commands and grep logs', () => {
+  const action = readFileSync(join(repoRoot, '.github/actions/ci-test-windows/action.yml'), 'utf8');
+  for (const [target, count, log] of [['lazy_commit_b2_grow', 7, 'b2-grow'], ['lazy_commit_b3_recycle', 5, 'b3-recycle'], ['lazy_commit_b4_matrix', 21, 'b4-matrix'], ['lazy_commit_frontier', 5, 'frontier']]) {
+    const path = `$RUNNER_TEMP/lazy-commit-${log}-windows.log`;
+    assert(action.includes(`cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test ${target} -- --test-threads=1 2>&1 | tee "${path}"`));
+    assert(action.includes(`grep -F "result: ok. ${count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "${path}"`));
+  }
+  assert(action.includes('cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test oxx_r2_02_realloc_lazy_commit_frontier 2>&1 | tee "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));
+  assert(action.includes('grep -F "test realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed ... ok" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));
+  assert(action.includes('grep -F "result: ok. 1 passed; 0 failed; 1 ignored;" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));
+});
 /** Create a fresh temp workspace dir with optional relative-path files. */
 function makeTree(files = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'classify-tests-'));
@@ -728,9 +739,9 @@ test('CLI --json: counts match today\'s pinned values and structure holds', () =
   // p481_prefer_used_large_prefix, p481_dense_config_first_wins) = 559.
   // T715 adds one Python contract inventory entry (non-target), not a Rust
   // integration target; examples/t715_ingress.rs adds no tests/ target.
-  assert.equal(c.nonTargets, 1444);
-  assert.equal(c.topLevelNonTargets, 72);
-  assert.equal(c.totalEntries, 2059);
+  assert.equal(c.nonTargets, 1446);
+  assert.equal(c.topLevelNonTargets, 73);
+  assert.equal(c.totalEntries, 2061);
   assert.equal(c.targets, 615); // +2: second_static_of_a_bound_thread, region_creation_allocates; +1: t706_bounded_ingress_sweep_resume; +1: t704_bounded_ingress_sweep; +1: t701_large_realloc_growth_room; +1: aligned_medium_classes; +3: p693_primordial_huge_page_*; +1: t671_judge_contract; +1: t671b_judge_contract; +1: peak_retention; +1: small_lane_batch; +1: free_lane_own_bank; +6: p619_decommit_flag_* root test targets; +3: p504_compact_prefix_on/off and state_byte_heap_magazine_tail; +1: free_route_bank_first; +5: p590_class_div_block, p590_directory_class_summary, p590_refill_followup, p590_same_segment_half_flush, p591_flush_lookup_bank_first; +5: class-record, slow-path, limit and teardown targets of the second audit wave; +1: p664_slab_reserve_unlocked
   assert.equal(c.targetsTestFalse, 9);
   // declaredExplicit: main's 30 + the seven carve-first test targets + the

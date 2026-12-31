@@ -364,7 +364,7 @@ function extractLiteralMarkers(stepText) {
   let m;
   while ((m = re.exec(stepText))) {
     const body = m[1];
-    if (body.startsWith('test ')) continue; // handled by extractSentinels
+    if (body.startsWith('test ') || body.startsWith('result: ok.')) continue; // libtest result summaries are not emitted by tests
     if (grepMatchIsCommented(stepText, m.index)) {
       markers.push({ raw: body, dead: true });
       continue;
