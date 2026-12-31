@@ -137,8 +137,7 @@ fn carve_at_frontier_commits_next_chunk() {
                 "allocation returned null before frontier cross"
             );
             if (p as usize) & !(SEGMENT - 1) != base {
-                // Moved to a THIRD segment — didn't detect the cross.
-                break;
+                panic!("the segment filled up without crossing its frontier");
             }
             // Check if the frontier advanced.
             let frontier_now = a.dbg_committed_payload_end_for(p).unwrap();
@@ -230,35 +229,33 @@ fn carve_batch_one_commit_per_batch() {
         let grow_chunk = a.dbg_grow_chunk();
 
         // Issue a batch that should cross the frontier.
+        let commits_before = a.dbg_grow_commit_count();
         let mut batch = [core::ptr::null_mut(); 512];
         let n = a.dbg_carve_batch(0, &mut batch);
-        assert!(n > 0, "carve_batch returned 0 blocks");
+        assert_eq!(n, batch.len(), "the batch must carve fully");
+        assert_eq!(
+            a.dbg_grow_commit_count() - commits_before,
+            1,
+            "one commit covers the whole batch"
+        );
 
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
 
-        // The batch should have advanced the frontier in ONE jump (verified
-        // by the frontier value being GROW_CHUNK-aligned and covering the
-        // batch end — if per-block commits happened, we'd see an intermediate
-        // partial frontier value that doesn't cover the whole batch).
-        if frontier_after > frontier_before {
-            // The frontier advanced — it should be GROW_CHUNK-aligned.
-            assert!(
-                frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
-                "frontier ({frontier_after}) should be GROW_CHUNK-aligned \
-                 after a batch commit"
-            );
-            // The frontier should cover the entire batch: all n blocks are
-            // writable (they're within the committed region).
-            let batch_span = n * 16; // class 0 = 16 bytes
-                                     // The batch starts from wherever the bump was; the frontier
-                                     // should be at least batch_span past the old frontier.
-            assert!(
-                frontier_after >= frontier_before + batch_span
-                    || frontier_after == SEGMENT
-                    || frontier_after.is_multiple_of(grow_chunk),
-                "frontier should cover the entire batch"
-            );
-        }
+        assert!(
+            frontier_after > frontier_before,
+            "the batch must cross the frontier"
+        );
+        assert!(
+            frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
+            "frontier ({frontier_after}) should be GROW_CHUNK-aligned \
+             after a batch commit"
+        );
+        let last_block_end = (batch[n - 1] as usize - base) + block_size;
+        assert!(
+            frontier_after >= last_block_end,
+            "frontier ({frontier_after}) should cover the batch end \
+             ({last_block_end})"
+        );
     }
 }
 
@@ -291,38 +288,43 @@ fn batch_crossing_several_boundaries_one_commit() {
         // We want a batch that covers a large span. Use class 0 (16-byte
         // blocks) with a very large batch: 32768 blocks = 512 KiB span,
         // which crosses two 256 KiB chunk boundaries.
+        let commits_before = a.dbg_grow_commit_count();
         let mut batch = [core::ptr::null_mut(); 32768];
         let n = a.dbg_carve_batch(0, &mut batch);
+        assert_eq!(n, batch.len(), "the batch must carve fully");
+        assert_eq!(
+            a.dbg_grow_commit_count() - commits_before,
+            1,
+            "one commit covers the whole batch"
+        );
 
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-
-        if n > 0 && frontier_after > initial_frontier {
-            // Verify all carved blocks are writable — if the commit only
-            // covered a partial range, writing to later blocks would fault.
-            for &p in &batch[..n] {
-                // SAFETY: `p` is a valid 16-byte allocation.
-                unsafe {
-                    p.write(0xBB);
-                    assert_eq!(p.read(), 0xBB);
-                }
+        assert!(frontier_after > initial_frontier, "the frontier must grow");
+        // Verify all carved blocks are writable — if the commit only
+        // covered a partial range, writing to later blocks would fault.
+        for &p in &batch[..n] {
+            // SAFETY: `p` is a valid 16-byte allocation.
+            unsafe {
+                p.write(0xBB);
+                assert_eq!(p.read(), 0xBB);
             }
-            // The frontier must be GROW_CHUNK-aligned (the grow logic
-            // always rounds up) or equal to SEGMENT.
-            assert!(
-                frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
-                "frontier ({frontier_after}) should be GROW_CHUNK-aligned"
-            );
-            // The frontier should have jumped past the batch's final block.
-            // The last carved block is at an offset within the segment; the
-            // frontier must be >= that offset + block_size.
-            let base = seg_base(second_ptr);
-            let last_block_end = (batch[n - 1] as usize - base) + 16;
-            assert!(
-                frontier_after >= last_block_end,
-                "frontier ({frontier_after}) should be >= last_block_end \
-                 ({last_block_end})"
-            );
         }
+        // The frontier must be GROW_CHUNK-aligned (the grow logic
+        // always rounds up) or equal to SEGMENT.
+        assert!(
+            frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
+            "frontier ({frontier_after}) should be GROW_CHUNK-aligned"
+        );
+        // The frontier should have jumped past the batch's final block.
+        // The last carved block is at an offset within the segment; the
+        // frontier must be >= that offset + block_size.
+        let base = seg_base(second_ptr);
+        let last_block_end = (batch[n - 1] as usize - base) + 16;
+        assert!(
+            frontier_after >= last_block_end,
+            "frontier ({frontier_after}) should be >= last_block_end \
+             ({last_block_end})"
+        );
     }
 }
 
