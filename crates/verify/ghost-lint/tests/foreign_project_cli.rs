@@ -39,7 +39,7 @@ const FIXTURES: [Fixture; 10] = [
     Fixture {
         id: "r1",
         ok: "struct Work; impl Work { fn r1(cell: Cell) { cell.load(Ordering::Acquire); } }",
-        mutant: "struct Work; impl Work { fn r1(cell: Cell) { cell.load(Ordering::Relaxed); } }",
+        mutant: "// expect: ordering [\"Relaxed\"], rule requires [\"Acquire\"]\nstruct Work; impl Work { fn r1(cell: Cell) { cell.load(Ordering::Relaxed); } }",
     },
     Fixture {
         id: "r2",
@@ -625,18 +625,52 @@ fn every_spelling_of_a_source_directory_gives_the_same_file_names() {
                 {{"id":"by/pattern","kind":"R5","files":["src/**"],"target":{{"name":"load"}},"allowed":["Work::other"]}}]}}"#
             ),
         );
-        project.write("src/lib.rs", &passing_source("check", "Relaxed"));
+        let source = "struct Work;\nimpl Work {\n    fn check(cell: Cell) {\n        cell.load(Ordering::Relaxed);\n    }\n}\n";
+        project.write("src/lib.rs", source);
         let result = project.run(&["check"]);
         let text = stdout(&result);
         assert_eq!(status_code(&result), 1, "{dirs}: {text}{}", stderr(&result));
         assert!(text.contains("2 violation(s)"), "{dirs}: {text}");
-        for id in ["by/file", "by/pattern"] {
-            assert!(
-                text.lines()
-                    .any(|l| l.starts_with("src/lib.rs:") && l.contains(&format!("[{id}]"))),
-                "{dirs}: {text}"
-            );
-        }
+        let r1 = text
+            .lines()
+            .find(|line| line.contains("[by/file]"))
+            .unwrap_or_else(|| panic!("{dirs}: missing R1 violation in {text}"));
+        assert_eq!(
+            r1,
+            "src/lib.rs:4: [by/file] Work::check: cell.load ordering [\"Relaxed\"], rule requires [\"Acquire\"]",
+            "{dirs}: R1 must report the exact call line and ordering mismatch"
+        );
+        let r5 = text
+            .lines()
+            .find(|line| line.contains("[by/pattern]"))
+            .unwrap_or_else(|| panic!("{dirs}: missing R5 violation in {text}"));
+        assert!(
+            r5.starts_with("src/lib.rs:4: [by/pattern]"),
+            "{dirs}: R5 must report the call line, not a line-0 scope error: {r5}"
+        );
+
+        project.write("src/lib.rs", &source.replace("Relaxed", "Acquire"));
+        let acquire = project.run(&["check"]);
+        let text = stdout(&acquire);
+        assert_eq!(
+            status_code(&acquire),
+            1,
+            "{dirs}: {text}{}",
+            stderr(&acquire)
+        );
+        assert!(text.contains("1 violation(s)"), "{dirs}: {text}");
+        assert!(
+            !text.contains("[by/file]"),
+            "{dirs}: R1 should pass: {text}"
+        );
+        let r5 = text
+            .lines()
+            .find(|line| line.contains("[by/pattern]"))
+            .unwrap_or_else(|| panic!("{dirs}: missing R5 violation in {text}"));
+        assert!(
+            r5.starts_with("src/lib.rs:4: [by/pattern]"),
+            "{dirs}: only R5 should remain, on the call line: {r5}"
+        );
     }
 }
 
@@ -650,12 +684,32 @@ fn write_fixture(project: &Project, root: &str, fixture: &Fixture, mutant_file: 
 const ONE_RULE: &str = r#"{"rules":[{"id":"r1","kind":"R1","file":"$SRC","fn":"Work::r1","site":{"name":"load","receiver":"^cell$"},"orderings":["Acquire"],"count":1}]}"#;
 
 /// Rejects: another default than the documented `tests/fixtures` of the
-/// current directory, and a `--fixtures` that does not win over it.
+/// current directory, `settings.fixtures_path` being ignored, and a
+/// `--fixtures` override that does not win over the catalog setting.
 #[test]
 fn selftest_without_options_reads_the_documented_directory() {
     let project = Project::new();
     write_catalog(&project, ONE_RULE);
-    write_fixture(&project, "tests/fixtures", &FIXTURES[0], "mutant_a.rs");
+    write_fixture(
+        &project,
+        "tests/fixtures",
+        &FIXTURES[0],
+        "mutant_default.rs",
+    );
+    write_fixture(
+        &project,
+        "settings/fixtures",
+        &FIXTURES[0],
+        "mutant_settings_a.rs",
+    );
+    project.write(
+        "settings/fixtures/r1/mutant_settings_b.rs",
+        FIXTURES[0].mutant,
+    );
+    write_fixture(&project, "other", &FIXTURES[0], "mutant_cli_a.rs");
+    project.write("other/r1/mutant_cli_b.rs", FIXTURES[0].mutant);
+    project.write("other/r1/mutant_cli_c.rs", FIXTURES[0].mutant);
+
     let selftest = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_ghost-lint"))
             .current_dir(&project.0)
@@ -668,11 +722,19 @@ fn selftest_without_options_reads_the_documented_directory() {
     assert_eq!(status_code(&default), 0, "{}", stderr(&default));
     assert!(stdout(&default).contains("1 case(s), 1 mutant(s), 0 failure(s)"));
 
-    write_fixture(&project, "other", &FIXTURES[0], "mutant_a.rs");
-    project.write("other/r1/mutant_b.rs", FIXTURES[0].mutant);
+    let settings_catalog = ONE_RULE.replacen(
+        r#"{"rules":["#,
+        r#"{"settings":{"fixtures_path":"settings/fixtures"},"rules":["#,
+        1,
+    );
+    write_catalog(&project, &settings_catalog);
+    let settings = selftest(&[]);
+    assert_eq!(status_code(&settings), 0, "{}", stderr(&settings));
+    assert!(stdout(&settings).contains("1 case(s), 2 mutant(s), 0 failure(s)"));
+
     let chosen = selftest(&["--fixtures", "other"]);
     assert_eq!(status_code(&chosen), 0, "{}", stderr(&chosen));
-    assert!(stdout(&chosen).contains("1 case(s), 2 mutant(s), 0 failure(s)"));
+    assert!(stdout(&chosen).contains("1 case(s), 3 mutant(s), 0 failure(s)"));
 }
 
 /// Rejects: anything whose name only begins with `mutant_` taken for a mutant.
