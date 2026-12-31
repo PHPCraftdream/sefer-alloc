@@ -97,15 +97,20 @@ impl AllocCore {
             // `large_size`/`large_align`: a reused span can serve a smaller
             // request (bug #134). `reserved_capacity` is carried over likewise.
             let usable_size = header.span_usable;
-            self.large_cache_note_free(usable_size);
+            let cache_eligible = header.large_align < os::SEGMENT;
+            // Only cache-eligible alignments were credited at alloc; an
+            // ineligible free must not debit the adaptive live ledger.
+            if cache_eligible {
+                self.large_cache_note_free(usable_size);
+            }
             // `large-region`: while regions serve `Auto`, smaller spans leave.
             #[cfg(feature = "large-region")]
             let replaced = self.region_refuses_cache(usable_size);
             #[cfg(not(feature = "large-region"))]
             let replaced = false;
-            let cacheable = header.large_align < os::SEGMENT && !replaced;
+            let cacheable = cache_eligible && !replaced;
             if cacheable {
-                if let Some(slot) = self.large_cache_admit(base, usable_size) {
+                if let Some(slot) = self.large_cache_admit(usable_size) {
                     self.large_cache_deposit(slot, base, header, state, generation);
                     return;
                 }
@@ -126,19 +131,19 @@ impl AllocCore {
     /// for every deposit, a slot and the byte budget; while one of them fails,
     /// the oldest entry by `CachedLarge::seq` leaves.
     #[cfg(feature = "alloc-decommit")]
-    fn large_cache_admit(&mut self, base: *mut u8, usable_size: usize) -> Option<usize> {
+    fn large_cache_admit(&mut self, usable_size: usize) -> Option<usize> {
         // Before the search: a span that never fits must not materialise the
         // slot extension.
         if self.large_cache_deposit_budget_infeasible(usable_size) {
             return None;
         }
         loop {
-            let free_slot = self.large_cache_find_free_slot();
+            let free_slot = self.large_cache_find_free_slot(usable_size);
             let budget_ok = self
                 .large_cache_effective_budget()
                 .is_none_or(|budget| self.large_cache_used_bytes + usable_size <= budget);
             if let Some(idx) = free_slot {
-                if budget_ok && self.large_cache_peak_admits(idx, usable_size, base) {
+                if budget_ok && self.large_cache_peak_admits(idx, usable_size) {
                     return Some(idx);
                 }
             } else if budget_ok
