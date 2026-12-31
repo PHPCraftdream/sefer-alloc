@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Sixth review before the release, tasks #764 to #769 (2026-12-31)
+
+- [tests] No shipped code changed. Tests of lazy commit on Windows now require the growth, the full batch and the refused commit they describe; one of them passed without any refusal. The full pool cycle is measured from a full segment to a refilled one.
+- [tests] The density gate of Large regions is also tested with `medium-classes`. `sefer-alloc-api` tests use only the pointer that `grow_zeroed` returned, and check its zero tail after a refusal.
+- [tests] A test that always slept 120 seconds ends as soon as its child processes do.
+
 ### Fifth review before the release, tasks #759 to #761 (2026-12-31)
 
 - [tests] No shipped code changed. Two tests of the size classes expected the wrong class on Windows with `aligned-medium-classes` (in `production-max`); the allocator was right. Windows runs them in that configuration now.
