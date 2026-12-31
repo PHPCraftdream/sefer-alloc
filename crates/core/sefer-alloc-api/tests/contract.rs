@@ -190,7 +190,7 @@ fn zeroed_allocation_clears_reused_requested_bytes() {
 
 #[test]
 #[allow(unsafe_code)]
-fn grow_zeroed_clears_reused_same_class_extension() {
+fn grow_zeroed_into_a_reused_block_keeps_prefix_and_clears_tail() {
     let a = allocator();
     let old = Layout::from_size_align(48, 16).unwrap();
     let new = Layout::from_size_align(96, 16).unwrap();
@@ -218,6 +218,57 @@ fn grow_zeroed_clears_reused_same_class_extension() {
     assert!(bytes[old.size()..].iter().all(|byte| *byte == 0));
     // SAFETY: grown is the live allocation returned with new layout.
     unsafe { a.deallocate(grown.cast::<u8>(), new) };
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn grow_zeroed_in_place_clears_the_bytes_the_shrink_gave_up() {
+    let a = allocator();
+    // One 16-byte step of sizes, so one size class: the block must not move.
+    let large = Layout::from_size_align(48, 16).unwrap();
+    let small = Layout::from_size_align(33, 16).unwrap();
+    let block = a.allocate(large).unwrap().cast::<u8>();
+    // SAFETY: block is a live allocation of large.size() bytes.
+    unsafe { fill(block, 0xA5, large.size()) };
+    // SAFETY: block/large are the live pair and small is smaller.
+    let shrunk = unsafe { a.shrink(block, large, small) }.unwrap();
+    assert_eq!(shrunk.cast::<u8>(), block, "shrink moved the block");
+    // SAFETY: shrunk/small are the live pair and large is larger.
+    let grown = unsafe { a.grow_zeroed(shrunk.cast::<u8>(), small, large) }.unwrap();
+    assert_eq!(grown.cast::<u8>(), block, "grow moved the block");
+    assert_eq!(grown.len(), large.size());
+    // SAFETY: grown covers the live allocation of large.size() bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr(), large.size()) };
+    assert!(holds(&bytes[..small.size()], 0xA5));
+    assert!(bytes[small.size()..].iter().all(|b| *b == 0));
+    // SAFETY: block/large are the live pair, freed once.
+    unsafe { a.deallocate(block, large) };
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn grow_zeroed_to_a_larger_alignment_clears_a_reused_target() {
+    let a = allocator();
+    let old = Layout::from_size_align(48, 8).unwrap();
+    let new = Layout::from_size_align(192, 64).unwrap();
+    let source = a.allocate(old).unwrap().cast::<u8>();
+    // SAFETY: source is a live allocation of old.size() bytes.
+    unsafe { fill(source, 0xA5, old.size()) };
+    let target = a.allocate(new).unwrap().cast::<u8>();
+    // SAFETY: target is a live allocation of new.size() bytes, freed once with its layout.
+    unsafe {
+        target.as_ptr().write_bytes(0xCC, new.size());
+        a.deallocate(target, new);
+    }
+    // SAFETY: source/old are the live pair; new is larger.
+    let grown = unsafe { a.grow_zeroed(source, old, new) }.unwrap();
+    assert_eq!(grown.cast::<u8>(), target, "the dirty block was not reused");
+    // SAFETY: grown covers the live allocation of new.size() bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(target.as_ptr(), new.size()) };
+    assert!(holds(&bytes[..old.size()], 0xA5));
+    assert!(bytes[old.size()..].iter().all(|b| *b == 0));
+    // SAFETY: target/new are the live pair, freed once.
+    unsafe { a.deallocate(target, new) };
 }
 
 #[test]
