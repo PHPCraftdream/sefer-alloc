@@ -1,8 +1,10 @@
-# Round 41 manifest - over-aligned small frees, and the release of 0.3.0 made ready (29-30 December)
+# Round 41 manifest - over-aligned small frees, and the release of 0.3.0 made ready (29-31 December)
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..da5d06f23bc603d229ce2af157c19af5bbb1edee` (86 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 24, `docs` 24, `docs(config)` 3, `docs(evidence)` 1, `docs(perf)` 2, `docs(research)` 1, `fix` 1, `perf(runtime)` 2, `test` 12). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 32 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..87556a2aae1c43f351dfafe110fc1d1ba8cdc227` (114 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 27, `docs` 27, `docs(changelog)` 2, `docs(config)` 3, `docs(evidence)` 3, `docs(perf)` 2, `docs(plans)` 2, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 24). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 36 merge commits in the range are left out by `--no-merges`.
+
+Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
 The range starts where the R40 manifest ends. It ends at the last commit before this manifest.
 
@@ -94,15 +96,44 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 84 | `686dd329ee1e` | 2026-12-30T18:08:07+01:00 | `test` | test: refresh the CI receipts and inventories, tasks #740 to #745 |
 | 85 | `a1357ead1f13` | 2026-12-30T18:10:09+01:00 | `ci(evidence)` | ci(evidence): EV-1 request for the 8 rows aged by the second release review, task #746 |
 | 86 | `da5d06f23bc6` | 2026-12-30T18:48:59+01:00 | `docs(evidence)` | docs(evidence): receipts of the 8 rows aged by the second release review, task #746 |
+| 87 | `e6a8e8358d8e` | 2026-12-30T18:49:54+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #740 to #746 |
+| 88 | `e9f4f6395e50` | 2026-12-31T04:04:56+01:00 | `test` | test: README imports, reason of an R1 violation, fixture directory, growth from size 0 |
+| 89 | `4920ff106e56` | 2026-12-31T04:48:42+01:00 | `test` | test: zero bytes only where the platform promises them, NUMA refusal falls back |
+| 90 | `e6a788e3ac91` | 2026-12-31T04:52:33+01:00 | `docs` | docs: test file and unsafe counts after the new tests |
+| 91 | `c63e5de5ad23` | 2026-12-31T05:17:12+01:00 | `test` | test: sefer-concurrent removals that must remove, two threads with one handle |
+| 92 | `7341d7505f5f` | 2026-12-31T05:21:23+01:00 | `docs(plans)` | docs(plans): plan of the third release review, card for two unmeasured costs, Anneal check |
+| 93 | `9d253f8a54ec` | 2026-12-31T05:42:12+01:00 | `test` | test: Windows runs the lazy commit tests, a refused commit must be seen |
+| 94 | `f6b644c1aa30` | 2026-12-31T05:42:25+01:00 | `test` | test: CI receipt for the NUMA fallback row |
+| 95 | `4ec85bc5447f` | 2026-12-31T06:35:53+01:00 | `test` | test: the second refused commit, the retry and the released segment are required; sefer-policy tests run |
+| 96 | `9033d1985861` | 2026-12-31T06:36:13+01:00 | `style` | style: keep the length of the sentinel check |
+| 97 | `785c8e5c579b` | 2026-12-31T06:47:54+01:00 | `fix(perf)` | fix(perf): the Large cache counts every live block it can hold exactly once |
+| 98 | `41f91590a0d0` | 2026-12-31T06:48:08+01:00 | `docs(changelog)` | docs(changelog): third review before the release, tasks #748 to #752 |
+| 99 | `910841bf8215` | 2026-12-31T06:49:35+01:00 | `ci(evidence)` | ci(evidence): EV-1 request, group miri-a of the rows aged by the third release review, task #753 |
+| 100 | `21f3901bddf7` | 2026-12-31T06:49:50+01:00 | `ci(evidence)` | ci(evidence): EV-1 request, group miri-b of the rows aged by the third release review, task #753 |
+| 101 | `2f8b3efd4a13` | 2026-12-31T06:50:05+01:00 | `ci(evidence)` | ci(evidence): EV-1 request, group rest of the rows aged by the third release review, task #753 |
+| 102 | `7eff876a9b2a` | 2026-12-31T06:57:08+01:00 | `fix(perf)` | fix(perf): the Large cache counts every live block it can hold exactly once |
+| 103 | `abf50374e471` | 2026-12-31T06:57:08+01:00 | `test` | test: README imports, reason of an R1 violation, fixture directory, growth from size 0 |
+| 104 | `b78f343e9a45` | 2026-12-31T06:57:08+01:00 | `test` | test: zero bytes only where the platform promises them, NUMA refusal falls back |
+| 105 | `64da0b4e307f` | 2026-12-31T06:57:08+01:00 | `docs` | docs: test file and unsafe counts after the new tests |
+| 106 | `920e30037da3` | 2026-12-31T06:57:08+01:00 | `test` | test: sefer-concurrent removals that must remove, two threads with one handle |
+| 107 | `d4fd3dc56fdb` | 2026-12-31T06:57:08+01:00 | `docs(plans)` | docs(plans): plan of the third release review, card for two unmeasured costs, Anneal check |
+| 108 | `8ad10620914c` | 2026-12-31T06:57:09+01:00 | `test` | test: Windows runs the lazy commit tests, a refused commit must be seen |
+| 109 | `e29540401510` | 2026-12-31T06:57:09+01:00 | `test` | test: CI receipt for the NUMA fallback row |
+| 110 | `4234061fdf60` | 2026-12-31T06:57:09+01:00 | `test` | test: the second refused commit, the retry and the released segment are required; sefer-policy tests run |
+| 111 | `8e5a6ffa48bb` | 2026-12-31T06:57:09+01:00 | `style` | style: keep the length of the sentinel check |
+| 112 | `a2818e7a2745` | 2026-12-31T06:57:09+01:00 | `docs(changelog)` | docs(changelog): third review before the release, tasks #748 to #752 |
+| 113 | `b0c66e54410a` | 2026-12-31T07:21:34+01:00 | `docs(evidence)` | docs(evidence): receipts of 10 rows re-checked on the third release review, task #753 |
+| 114 | `87556a2aae1c` | 2026-12-31T07:27:00+01:00 | `docs(evidence)` | docs(evidence): receipts of the other 15 rows re-checked on the third release review, task #753 |
 
 ## Default-feature impact
 
-The composition of `production`, `production-fast`, `production-max` and `default` is unchanged, and no feature was added or removed. `production` code changed once, in two commits with the prefix `perf(runtime)`:
+The composition of `production`, `production-fast`, `production-max` and `default` is unchanged, and no feature was added or removed. `production` code changed twice: once in two commits with the prefix `perf(runtime)`, once in one with `fix(perf)`:
 
 | commit | task | what changed |
 |---|---|---|
 | `595ef2132` | #723 | a thread that frees its own small block aligned above 16 takes the short free lane; not with `hardened` |
 | `dc4fbc3f2` | #723 | removes a lint allowance that this no longer needs; no change of behaviour |
+| `7eff876a9` | #748 | the Large cache counts every live block it can hold exactly once; a heap may keep more freed memory than before, at most its recent peak. No speed is claimed and none was measured |
 
 `docs/perf/IAI_BASELINE.md` is not in the diff of the range. Its scenarios use alignments up to 16, which keep their instruction counts in `T723_RESULTS.md`.
 
@@ -130,6 +161,10 @@ The composition of `production`, `production-fast`, `production-max` and `defaul
 | `aligned-vmem` on ARM64, optimized `production-max` on Windows, Rust 1.88 for four crates (#732, #734) | INFRASTRUCTURE | `.github/actions/ci-test-arm-native`, `ci-test-windows`, `ci-msrv` |
 | caption of the README comparison table (#733) | CORRECTION | `scripts/t725_table.py`, `tests/t725_table_contract.py` |
 | packed crates used from a foreign project (#735) | INFRASTRUCTURE | `scripts/foreign-consumer.mjs` |
+| second release review: Rust for `sefer-alloc-api` in the release workflow, origin of crates in the foreign project, README numbers, `ghost-lint` paths, Windows and MSRV rows (#740 to #745) | CORRECTION, INFRASTRUCTURE | `docs/plans/2026-12-30-release-review-2-plan.md` |
+| live bytes of the Large cache (#748) | CORRECTION in `production` | `tests/large_cache_live.rs`, `tests/large_reserved_capacity.rs` |
+| incremental and refused commits on Windows, tests that ran nowhere (#749) | INFRASTRUCTURE; no allocator defect found | `.github/actions/ci-test-windows`, `tests/lazy_commit_b4_matrix.rs` |
+| exact tests: concurrent removal, README imports, rule reasons, growth from size 0, zero bytes on BSD, NUMA fallback (#750, #751, #752) | tests | `docs/plans/2026-12-31-release-review-3-plan.md` |
 | evidence registry (#534) | INFRASTRUCTURE: 102 stale rows re-checked on the current code | `docs/evidence/REGISTRY.md` |
 
 ## Corrections
@@ -145,4 +180,4 @@ Report paths without a directory are under `docs/perf/`.
 
 ## Evidence inventory and byte policy
 
-141 evidence files added under `docs/`, 3772680 bytes in total (`.gz` 63, `.log` 45, `.csv` 17, `.json` 12, `.txt` 4). Largest file: 119014 bytes. Over the 200 KiB ceiling: none. Counted as files added in the range other than `.md`, `.py`, `.js` and re-check recipes; receipts that were rewritten in place are not counted.
+141 evidence files added under `docs/`, 3796754 bytes in total (`.gz` 63, `.log` 45, `.csv` 17, `.json` 12, `.txt` 4). Largest file: 119014 bytes. Over the 200 KiB ceiling: none. Counted as files added in the range other than `.md`, `.py`, `.js` and re-check recipes; receipts that were rewritten in place are not counted.
