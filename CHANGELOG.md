@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Fourth review before the release, tasks #755 to #757 (2026-12-31)
+
+- [tests] No shipped code changed. The test that switches the policy of the Large cache back on failed to notice a missing recount; it now does, and a block in a region is shown never to be counted as live.
+- [tests] The lazy commit tests take one lock per test program, because injected failures and the commit counters belong to the process. A batch must cause exactly one commit, not at least one.
+- [tests] `ShardedRegion`: every handed over value must be removed. A refused NUMA policy is not tried on another node. `sefer-alloc-api`: moved or repeated bytes of a resized block are seen. `ghost-lint`: the exact violation is compared.
+
 ### Third review before the release, tasks #748 to #752 (2026-12-31)
 
 - [correctness fix] The Large cache counts the live blocks it can hold exactly once, also in plain `production`. Blocks aligned to 4 MiB or more were taken off the count when freed but never added; a request the system refused stayed in it for ever; the block that replaces a cached one Windows cannot restore was missing, and so were blocks older than the count and, with `large-reserved-capacity`, growth in place. The count limits how much freed memory the cache keeps, so a heap may now keep more than before, still at most its recent peak of Large blocks in use, or less after a refused huge request. No memory was corrupted and no speed was measured.
