@@ -264,13 +264,13 @@ commit-date: 2026-12-29
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
 LLVM version: 23.1.8",Miri SB strict-provenance,90b4408063a91f0f63ada37cd60ba06d1febe299,14c8adae1e5c1a40ca276c71a654b2d2c3480169,—,cargo miri test --test r11_ph4b_lease_miri,"тест PASS под Miri SB (strict-provenance), переприёмка Ph4b-свидетеля",мутант P1-box Node::write_next не встретился,false,docs/evidence/_raw_reverify_R4c-04.log,23a36da25b1ec783bae4be9061f1ef05b5559aa27adb38871ed24f285a1729d1,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-4b
-R4c-05,регрессия regression_r2_06_header_race_miri под Miri SB,tests::regression_r2_06_header_race_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+R4c-05,регрессия regression_r2_06_header_race_miri под Miri SB,tests::regression_r2_06_header_race_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri SB strict-provenance,90b4408063a91f0f63ada37cd60ba06d1febe299,14c8adae1e5c1a40ca276c71a654b2d2c3480169,—,MIRIFLAGS='-Zmiri-strict-provenance -Zmiri-disable-isolation' cargo +nightly miri test --locked --features 'alloc-global alloc-xthread alloc-decommit internals bench-internals' --test regression_r2_06_header_race_miri,"SB strict-provenance: error: unsupported operation: integer-to-pointer casts and `ptr::with_exposed_provenance` are not supported with `-Zmiri-strict-provenance` (scaffold int->ptr cast); в PLAIN-модели PASS (1 passed, 1013 s)",класс известной красноты scaffold,false,docs/evidence/_raw_reverify_R4c-05.log,c2ff11fd3946d6f0cc02dac700e4e6dfdb3a94c4588479851f7a0933c5b6c135,crate-internal,KNOWN-RED,E0 verified; preserve KNOWN-RED,Ph4c,ph4c:miri-r2-06
+LLVM version: 23.1.8",Miri SB strict-provenance,21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,MIRIFLAGS='-Zmiri-strict-provenance -Zmiri-disable-isolation' cargo +nightly miri test --locked --features 'alloc-global alloc-xthread alloc-decommit internals bench-internals' --test regression_r2_06_header_race_miri,"SB strict-provenance: error: unsupported operation: integer-to-pointer casts and `ptr::with_exposed_provenance` are not supported with `-Zmiri-strict-provenance` (scaffold int->ptr cast); в PLAIN-модели PASS (1 passed, 1013 s)",класс известной красноты scaffold,false,docs/evidence/_raw_reverify_R4c-05.log,ef49b709e4adc61995d1170858c1d4d475f7aeec48e5e7df5c4b710326cc191f,crate-internal,KNOWN-RED,E0 verified; preserve KNOWN-RED,Ph4c,ph4c:miri-r2-06
 R4c-06,регрессия regression_xthread_small_ring_miri под Miri SB,tests::regression_xthread_small_ring_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
 binary: rustc
 commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
@@ -278,13 +278,13 @@ commit-date: 2026-12-29
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
 LLVM version: 23.1.8",Miri SB strict-provenance,90b4408063a91f0f63ada37cd60ba06d1febe299,14c8adae1e5c1a40ca276c71a654b2d2c3480169,—,MIRIFLAGS='-Zmiri-strict-provenance -Zmiri-disable-isolation' cargo +nightly miri test --locked --features 'alloc-global alloc-xthread alloc-decommit internals bench-internals' --test regression_xthread_small_ring_miri,"SB strict-provenance: error: unsupported operation: integer-to-pointer casts and `ptr::with_exposed_provenance` are not supported with `-Zmiri-strict-provenance` (scaffold int->ptr cast); в PLAIN-модели PASS (1 passed, 120 s)",класс известной красноты scaffold,false,docs/evidence/_raw_reverify_R4c-06.log,dbe9cab2d7a0fb94a39a8141ba372dacb8deb7b5500eae17e1326604718710e9,crate-internal,KNOWN-RED,E0 verified; preserve KNOWN-RED,Ph4c,ph4c:miri-small-ring
-R4c-07,регрессия regression_xthread_thread_free_alias_miri PLAIN,tests::regression_xthread_thread_free_alias_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+R4c-07,регрессия regression_xthread_thread_free_alias_miri PLAIN,tests::regression_xthread_thread_free_alias_miri,alloc-global alloc-xthread alloc-decommit internals bench-internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri SB (default),90b4408063a91f0f63ada37cd60ba06d1febe299,14c8adae1e5c1a40ca276c71a654b2d2c3480169,—,MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5' cargo +nightly miri test --locked --features 'alloc-global alloc-xthread alloc-decommit internals bench-internals' --test regression_xthread_thread_free_alias_miri,PLAIN-модель Miri: xthread_thread_free_write_overlaps_owner_alloc_mut 1 passed,—,false,docs/evidence/_raw_reverify_R4c-07.log,e4f3b79ce064e8dfe4390886104fdc68b0ddcb81f49081eed33dedd7e66bd376,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-thread-free-alias
+LLVM version: 23.1.8",Miri SB (default),21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-preemption-rate=0.5' cargo +nightly miri test --locked --features 'alloc-global alloc-xthread alloc-decommit internals bench-internals' --test regression_xthread_thread_free_alias_miri,PLAIN-модель Miri: xthread_thread_free_write_overlaps_owner_alloc_mut 1 passed,—,false,docs/evidence/_raw_reverify_R4c-07.log,8507e26d2fa791d62fabc257dc2ad8d7e726618db78dfb52d17e15d6d50fd849,crate-internal,PASS,E0 verified; preserve PASS,Ph4c,ph4c:miri-thread-free-alias
 R4c-08,decommit_miri_cycle SB,tests::decommit_miri_cycle,alloc-core alloc-decommit internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
 binary: rustc
 commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
@@ -536,42 +536,42 @@ commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
 commit-date: 2026-12-22
 host: x86_64-unknown-linux-gnu
 release: 1.101.0
-LLVM version: 23.1.8",debug,325be5842e587d121d63dedafac6bc517d61d6cb,52b7030510486f489e32b6b333c1c16c3d81ccfc,—,"cargo test --test r11_ph5c_global_realloc_high_align --features ""production internals"" (native)",align 32..4096 и 2*page_size(): содержимое побайтно; alloc_zeroed нули; 2/2,мутант realloc own-segment move leg красный (R5c-13),false,docs/evidence/_raw_reverify_R5c-03.log,90072f910212998f1b975683fc6a91b91226dfd577d4f657706f2010b9c6f621,shipping-installed,PASS,align>16 сам по себе не уводит в Large — выбор размеров (Small 512B; Large >= SEGMENT),Ph5c,ph5c:realloc-high-align
-R5c-04,(д) realloc high align под Miri SB,tests/r11_ph5c_global_realloc_high_align.rs,production internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+LLVM version: 23.1.8",debug,21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,"cargo test --test r11_ph5c_global_realloc_high_align --features ""production internals"" (native)",align 32..4096 и 2*page_size(): содержимое побайтно; alloc_zeroed нули; 2/2,мутант realloc own-segment move leg красный (R5c-13),false,docs/evidence/_raw_reverify_R5c-03.log,c2b0406276b49cccfe1947243d917d610a69ddae09e7e59bd2622da4a9765e49,shipping-installed,PASS,align>16 сам по себе не уводит в Large — выбор размеров (Small 512B; Large >= SEGMENT),Ph5c,ph5c:realloc-high-align
+R5c-04,(д) realloc high align под Miri SB,tests/r11_ph5c_global_realloc_high_align.rs,production internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri SB strict-provenance,6ecb2b1dce198e5035ab039be0002eec422abf01,b5363bf724e3dcf34d765ca56d9e7b1f44481414,—,cargo miri test (MIRIFLAGS -Zmiri-strict-provenance),Miri SB (strict-provenance): 2/2 PASS,—,false,docs/evidence/_raw_reverify_R5c-04.log,fb222d6510bb17c252de09e01c8b17f99031d0698bb900d61fe8433feddb63f1,shipping-installed,PASS,Miri SB 2/2,Ph5c,ph5c:realloc-sb
-R5c-05,(д) realloc high align под Miri TB,tests/r11_ph5c_global_realloc_high_align.rs,production internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+LLVM version: 23.1.8",Miri SB strict-provenance,910841bf82150a127ba87d037391534d57984014,439d20e7a9238f6aebe6aa29c46a118dbc232534,—,cargo miri test (MIRIFLAGS -Zmiri-strict-provenance),Miri SB (strict-provenance): 2/2 PASS,—,false,docs/evidence/_raw_reverify_R5c-04.log,aebeb1dd067842be7c8b7f1aabe85916a4100b3400a11983de1750cbd770c79e,shipping-installed,PASS,Miri SB 2/2,Ph5c,ph5c:realloc-sb
+R5c-05,(д) realloc high align под Miri TB,tests/r11_ph5c_global_realloc_high_align.rs,production internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri TB,6ecb2b1dce198e5035ab039be0002eec422abf01,b5363bf724e3dcf34d765ca56d9e7b1f44481414,—,cargo miri test (MIRIFLAGS -Zmiri-tree-borrows),Miri TB (tree-borrows): 2/2 PASS,—,false,docs/evidence/_raw_reverify_R5c-05.log,8d9f6392b60faa345d031068b8ffde53960ed58543762a35c9f0d542f59a68f6,shipping-installed,PASS,Miri TB 2/2,Ph5c,ph5c:realloc-tb
+LLVM version: 23.1.8",Miri TB,910841bf82150a127ba87d037391534d57984014,439d20e7a9238f6aebe6aa29c46a118dbc232534,—,cargo miri test (MIRIFLAGS -Zmiri-tree-borrows),Miri TB (tree-borrows): 2/2 PASS,—,false,docs/evidence/_raw_reverify_R5c-05.log,35c459025f0319d512b38f8b7e6e1cb25c05d277155872bafbf643d825ae9a75,shipping-installed,PASS,Miri TB 2/2,Ph5c,ph5c:realloc-tb
 R5c-06,(е) narrow-reborrow Box<[u8;N]> N=1..7; Box/Vec/String через global_allocator,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs,production internals,linux x64,"rustc 1.101.0 (4fe83d837 2026-12-22)
 binary: rustc
 commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
 commit-date: 2026-12-22
 host: x86_64-unknown-linux-gnu
 release: 1.101.0
-LLVM version: 23.1.8",debug,325be5842e587d121d63dedafac6bc517d61d6cb,52b7030510486f489e32b6b333c1c16c3d81ccfc,—,"cargo test --test r11_ph5c_narrow_reborrow_box_vec_string --features ""production internals"" (native)",Box<[u8;N]> N=1..7 by-value consume с narrow reborrow; dirty-reuse оракул (alloc->0xff->free->alloc_zeroed->нули); Vec 8->5МиБ Small->Large; String UTF-8,мутант HeapCore::alloc_zeroed красный (R5c-14),false,docs/evidence/_raw_reverify_R5c-06.log,f38da467ee1d95bdf2aef16ee228b0654aa2f617bad3fbe04b4656e6b7f68969,shipping-installed,PASS,полная вертикаль N=1..7; не дублирует miri-свидетеля C1,Ph5c,ph5c:narrow
-R5c-07,(е) narrow box-нога под Miri SB,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs::narrow_reborrow_box_arrays,production internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+LLVM version: 23.1.8",debug,21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,"cargo test --test r11_ph5c_narrow_reborrow_box_vec_string --features ""production internals"" (native)",Box<[u8;N]> N=1..7 by-value consume с narrow reborrow; dirty-reuse оракул (alloc->0xff->free->alloc_zeroed->нули); Vec 8->5МиБ Small->Large; String UTF-8,мутант HeapCore::alloc_zeroed красный (R5c-14),false,docs/evidence/_raw_reverify_R5c-06.log,e3d375ed2040e2dd9751ca5a7dffdd7e736f5dcca1282698ec2c17c81d07c315,shipping-installed,PASS,полная вертикаль N=1..7; не дублирует miri-свидетеля C1,Ph5c,ph5c:narrow
+R5c-07,(е) narrow box-нога под Miri SB,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs::narrow_reborrow_box_arrays,production internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri SB strict-provenance,6ecb2b1dce198e5035ab039be0002eec422abf01,b5363bf724e3dcf34d765ca56d9e7b1f44481414,—,cargo miri test (MIRIFLAGS -Zmiri-strict-provenance),1/1 PASS (только box-нога),—,false,docs/evidence/_raw_reverify_R5c-07.log,1de2988c18eb05318475bff32a560b4f50482c68dd53d6cd957f39e7644cad15,shipping-installed,PASS,Vec/String-ноги вне вычислимости Miri; box-нога покрыта,Ph5c,ph5c:narrow-sb
-R5c-08,(е) narrow box-нога под Miri TB,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs::narrow_reborrow_box_arrays,production internals,linux x64,"rustc 1.103.0-nightly (86e1353db 2026-12-29)
+LLVM version: 23.1.8",Miri SB strict-provenance,910841bf82150a127ba87d037391534d57984014,439d20e7a9238f6aebe6aa29c46a118dbc232534,—,cargo miri test (MIRIFLAGS -Zmiri-strict-provenance),1/1 PASS (только box-нога),—,false,docs/evidence/_raw_reverify_R5c-07.log,a53c019009d59fadee1a6dc202858f4d8f95e70652225b69719516ba2adb9234,shipping-installed,PASS,Vec/String-ноги вне вычислимости Miri; box-нога покрыта,Ph5c,ph5c:narrow-sb
+R5c-08,(е) narrow box-нога под Miri TB,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs::narrow_reborrow_box_arrays,production internals,linux x64,"rustc 1.103.0-nightly (528ecff3e 2026-12-30)
 binary: rustc
-commit-hash: 86e1353db4c8212dfaf83a171a1202b20ee1cbe6
-commit-date: 2026-12-29
+commit-hash: 528ecff3ed43d8d150d368469243e80157b8df86
+commit-date: 2026-12-30
 host: x86_64-unknown-linux-gnu
 release: 1.103.0-nightly
-LLVM version: 23.1.8",Miri TB,6ecb2b1dce198e5035ab039be0002eec422abf01,b5363bf724e3dcf34d765ca56d9e7b1f44481414,—,cargo miri test (MIRIFLAGS -Zmiri-tree-borrows),1/1 PASS (только box-нога),—,false,docs/evidence/_raw_reverify_R5c-08.log,39b1127c4f17e0458e9adc216bf96f9a19828e1f25ca0993c4f9342eb7fba136,shipping-installed,PASS,Vec/String-ноги вне вычислимости Miri,Ph5c,ph5c:narrow-tb
+LLVM version: 23.1.8",Miri TB,910841bf82150a127ba87d037391534d57984014,439d20e7a9238f6aebe6aa29c46a118dbc232534,—,cargo miri test (MIRIFLAGS -Zmiri-tree-borrows),1/1 PASS (только box-нога),—,false,docs/evidence/_raw_reverify_R5c-08.log,7aea52fb7d91d0bc96e9e7400b366f601f655364c6af5dfc43021263e83edd9f,shipping-installed,PASS,Vec/String-ноги вне вычислимости Miri,Ph5c,ph5c:narrow-tb
 R5c-09,(б) saturation fallback под Miri,tests/r11_ph5c_registry_saturation_fallback.rs,production internals,Windows x86_64 (host-Miri),cargo +nightly miri,Miri SB (strict-provenance),ba557ca4d4719a09da70ebe7c7debe0e51bce4ee,матрица снята в worktree ph5c до приземления,—,не запускалось — вне вычислимости,NOT_APPLICABLE под Miri: дрен 2216 слотов ~ материализация тысяч куч + реальные TLS-потоки,—,false,docs/reviews/2026-10-05-ph5c-hardening-matrix.md,12e7a594330c746d4313daeb91f93d0e18adb4d9125c25035917b13689c379af,shipping-installed,NOT_RUN,вне вычислимости Miri (дрен 2216 слотов ≈ материализация тысяч куч + реальные TLS-потоки),Ph5c,ph5c:saturation-miri
 R5c-10,(в) trim idempotent под Miri,tests/r11_ph5c_trim_idempotent_after_join.rs,production internals,Windows x86_64 (host-Miri),cargo +nightly miri,Miri SB (strict-provenance),ba557ca4d4719a09da70ebe7c7debe0e51bce4ee,матрица снята в worktree ph5c до приземления,—,не запускалось — вне вычислимости,NOT_APPLICABLE под Miri: 6 МиБ живых Small-блоков + cross-thread join,—,false,docs/reviews/2026-10-05-ph5c-hardening-matrix.md,12e7a594330c746d4313daeb91f93d0e18adb4d9125c25035917b13689c379af,shipping-installed,NOT_RUN,Miri не воспроизводит реальный teardown-порядок; 6 МиБ живых Small-блоков вне вычислимости,Ph5c,ph5c:trim-miri
 R5c-11,мутант finish_bind exhaustion-ветка -> panic!,tests/r11_ph5c_registry_saturation_fallback.rs,production internals,linux x64,"rustc 1.101.0 (4fe83d837 2026-12-22)
@@ -594,14 +594,14 @@ commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
 commit-date: 2026-12-22
 host: x86_64-unknown-linux-gnu
 release: 1.101.0
-LLVM version: 23.1.8",debug,d74aed24e36162a2da1d6568e504ae15aa2a0de7,f40e739ef9c24e982fd6d39145dbb365dee5c9fe,—,мутант применён; прогон теста; откат (git diff --stat -- src пуст),global_realloc_high_align_small_large_roundtrip FAILED: S→L content; откат: ok. 2 passed,мутант KILLED,true,docs/evidence/_raw_reverify_R5c-13.log,c6bd74312c3bfb5103021bf5ff431552d872f30089680bac3caddf4858311e5e,shipping-installed,PASS,мутант сужен до align > 16 (2026-12-30): прежний портил realloc всего процесса и ронял libtest до теста,Ph5c,ph5c:mut-realloc
+LLVM version: 23.1.8",debug,21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,мутант применён; прогон теста; откат (git diff --stat -- src пуст),global_realloc_high_align_small_large_roundtrip FAILED: S→L content; откат: ok. 2 passed,мутант KILLED,true,docs/evidence/_raw_reverify_R5c-13.log,32373acc6c3783477cbb231407ed8b09681c83e8d136b8af9481c84439626f92,shipping-installed,PASS,мутант сужен до align > 16 (2026-12-30): прежний портил realloc всего процесса и ронял libtest до теста,Ph5c,ph5c:mut-realloc
 R5c-14,мутант HeapCore::alloc_zeroed Small-нога Node::zero отключён,tests/r11_ph5c_narrow_reborrow_box_vec_string.rs,production internals,linux x64,"rustc 1.101.0 (4fe83d837 2026-12-22)
 binary: rustc
 commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
 commit-date: 2026-12-22
 host: x86_64-unknown-linux-gnu
 release: 1.101.0
-LLVM version: 23.1.8",debug,d74aed24e36162a2da1d6568e504ae15aa2a0de7,f40e739ef9c24e982fd6d39145dbb365dee5c9fe,—,мутант применён (if false); прогон теста; откат,красный: dirty-reuse vec![0;512] nonzero; откат зелёный,мутант KILLED,true,docs/evidence/_raw_reverify_R5c-14.log,e887564ca9873d50f5fa67a38cd8344808ec24e644cfd3dc1eecdd2c91df5652,shipping-installed,PASS,первая версия без dirty-оракула SURVIVED — усилена (alloc->0xff->free->alloc_zeroed),Ph5c,ph5c:mut-zeroed
+LLVM version: 23.1.8",debug,21f3901bddf7c769386342313dc2b5ef5589c1d2,c2b2569d4f2f84476208affda65dc7e1ea3e7de1,—,мутант применён (if false); прогон теста; откат,красный: dirty-reuse vec![0;512] nonzero; откат зелёный,мутант KILLED,true,docs/evidence/_raw_reverify_R5c-14.log,9f3d4731187eb47d092a0208612c75dcadd3a608af78884daeff6ad9d4661e30,shipping-installed,PASS,первая версия без dirty-оракула SURVIVED — усилена (alloc->0xff->free->alloc_zeroed),Ph5c,ph5c:mut-zeroed
 R5c-15,мутант realloc чужой move leg (~строка 418),tests/r11_ph5c_global_realloc_high_align.rs,production internals,Windows x86_64,—,native debug,ba557ca4d4719a09da70ebe7c7debe0e51bce4ee,матрица снята в worktree ph5c до приземления,—,мутант применён; прогон теста,мутант SURVIVED — не путь под production (реальный путь own-segment ~строка 336),мутант не пойман,false,docs/reviews/2026-10-05-ph5c-hardening-matrix.md,12e7a594330c746d4313daeb91f93d0e18adb4d9125c25035917b13689c379af,shipping-installed,INCONCLUSIVE,не путь под production (реальный путь own-segment ~:336); coverage не заявляется,Ph5c,ph5c:mut-realloc-other
 R5c-16,мутант AllocCore::alloc_zeroed (не-zero Small),tests/r11_ph5c_narrow_reborrow_box_vec_string.rs,production internals,Windows x86_64,—,native debug,ba557ca4d4719a09da70ebe7c7debe0e51bce4ee,матрица снята в worktree ph5c до приземления,—,мутант применён; прогон теста,мутант SURVIVED — под production GlobalAlloc-путь идёт через HeapCore::alloc_zeroed,мутант не пойман,false,docs/reviews/2026-10-05-ph5c-hardening-matrix.md,12e7a594330c746d4313daeb91f93d0e18adb4d9125c25035917b13689c379af,shipping-installed,INCONCLUSIVE,под production GlobalAlloc-путь идёт через HeapCore::alloc_zeroed; coverage не заявляется,Ph5c,ph5c:mut-alloc-core-zeroed
 R6a-A1,native Windows production internals: полный cargo test,cargo test (native Windows),production internals,Windows x86_64,rustc 1.97.0 (2d8144b78 2026-07-07),native debug,fd954856acab9aa3015b30d49c87c58d2436d796,"матрица на ba557ca4d4719a09da70ebe7c7debe0e51bce4ee + D1/D2 (tests/), влиты в fd954856acab9aa3015b30d49c87c58d2436d796; src/ чист",—,"cargo test --features ""production internals""",лог native_win_production_internals.log: test registry_saturation_routes_to_fallback_and_back ... ok,positive-marker из лога,false,docs/reviews/2026-10-05-ph6a-correctness-matrix.md;docs/reviews/2026-10-05-ph6a-correctness-matrix.csv,6b0af118477fb1d75102be28daeb680148c3d4405228b7d2c9114436f8158149;a804b2a2d13de32c22fe058d673ed9981087b7df80fe4f0b2b300bd2e402bc91,crate-internal,PASS,клетка A1 матрицы Ph6a,Ph6a,cell A1
