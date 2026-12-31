@@ -5,7 +5,7 @@ Four read-only reviews (#75 to #78, `docs/research/20261231-1033*`): binding a t
 ## What was found
 
 - **No defect in the allocator.**
-- **Two tests expect the wrong class** (report 76, confirmed by reading). With `aligned-medium-classes` and without `medium-classes`, as in `production-max`, Windows has six more classes that only requests with an alignment above 16 may use. The models in `size_classes_lookup` and `class_for_small_align_equivalence` search them for every alignment. The allocator is right. No CI row ran these files in that configuration, so nobody saw it.
+- **Two tests expect the wrong class** (report 76, confirmed by reading; the new Windows row found a third such check in `size_classes_lookup`). With `aligned-medium-classes` and without `medium-classes`, as in `production-max`, Windows has six more classes that only requests with an alignment above 16 may use. The models in `size_classes_lookup` and `class_for_small_align_equivalence` search them for every alignment. The allocator is right. No CI row ran these files in that configuration, so nobody saw it.
 - **Missing tests** (reports 75 and 77): a failed registration of the thread's release, growth that stays in place, growth to a larger alignment into a dirty block.
 
 ## Wave E: before the release, tests and CI only
