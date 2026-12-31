@@ -300,7 +300,6 @@ struct HandoffState {
     finished_inserters: usize,
 }
 
-type SurvivorList = Arc<Mutex<Vec<(ShardedHandle<Counted>, u64)>>>;
 type HandoffQueue = Arc<(Mutex<HandoffState>, Condvar)>;
 
 /// Marks an inserter complete even when its body unwinds, allowing removers to
@@ -321,7 +320,8 @@ impl Drop for InserterCompletion {
 /// Several inserter threads mint handles and push them into a shared queue;
 /// several remover threads drain the queue and remove them cross-thread. At
 /// completion: every inserter has finished, the queue is empty, no double-free
-/// occurred, and accounting holds (len == survivors). This exercises the
+/// occurred, and nothing is left: each handle has one holder, so no remove may
+/// be refused. This exercises the
 /// remote-evict path under real concurrency (not just two sequential threads).
 #[test]
 fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
@@ -346,7 +346,6 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     ));
     let total_inserted = Arc::new(AtomicUsize::new(0));
     let total_removed = Arc::new(AtomicUsize::new(0));
-    let survivors: SurvivorList = Arc::new(Mutex::new(Vec::new()));
 
     scope(|s| {
         // Inserters.
@@ -363,15 +362,16 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
                         v: id,
                         drops: Arc::clone(&drops),
                     };
-                    if let Ok(h) = region.insert(v) {
-                        let (state, available) = &*queue;
-                        let mut state = state
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        state.pending.push((h, id));
-                        total_inserted.fetch_add(1, Ordering::Relaxed);
-                        available.notify_one();
-                    }
+                    let Ok(h) = region.insert(v) else {
+                        panic!("every shard has room for all values");
+                    };
+                    let (state, available) = &*queue;
+                    let mut state = state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    state.pending.push((h, id));
+                    total_inserted.fetch_add(1, Ordering::Relaxed);
+                    available.notify_one();
                 }
             });
         }
@@ -382,7 +382,6 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
             let region = Arc::clone(&region);
             let queue = Arc::clone(&queue);
             let total_removed = Arc::clone(&total_removed);
-            let survivors = Arc::clone(&survivors);
             s.spawn(move || loop {
                 let next = {
                     let (state, available) = &*queue;
@@ -402,19 +401,18 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
                     }
                 };
                 let Some((h, id)) = next else { break };
-                if region.remove(h) {
-                    total_removed.fetch_add(1, Ordering::Relaxed);
-                    // Second remove must be a no-op (no double-free).
-                    assert!(
-                        !region.remove(h),
-                        "second cross-thread remove must be a no-op (no double-free)"
-                    );
-                } else {
-                    survivors
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .push((h, id));
-                }
+                assert_eq!(
+                    region.get_with(h, Counted::id),
+                    Some(id),
+                    "a handle resolves until its only holder removes it (I1)"
+                );
+                assert!(region.remove(h), "nobody competes for this handle");
+                total_removed.fetch_add(1, Ordering::Relaxed);
+                // Second remove must be a no-op (no double-free).
+                assert!(
+                    !region.remove(h),
+                    "second cross-thread remove must be a no-op (no double-free)"
+                );
             });
         }
     });
@@ -433,46 +431,19 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     );
     drop(state);
 
-    let survivors = Arc::try_unwrap(survivors)
-        .unwrap_or_else(|_| panic!("removers relinquished survivor list"))
-        .into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let survivor_count = survivors.len();
-    for (h, id) in &survivors {
-        assert_eq!(
-            region.get_with(*h, Counted::id),
-            Some(*id),
-            "survivor must resolve after concurrent cross-thread churn (I1)"
-        );
-    }
-
     let inserted = total_inserted.load(Ordering::Relaxed);
-    let removed = total_removed.load(Ordering::Relaxed);
-    assert!(
-        removed > 0,
-        "the concurrent removers must win at least once"
-    );
+    assert_eq!(inserted, CAP, "every value was inserted");
     assert_eq!(
+        total_removed.load(Ordering::Relaxed),
         inserted,
-        removed + survivor_count,
-        "inserted == removed + survivors"
+        "every handle was removed"
     );
-    assert_eq!(
-        region.len(),
-        survivor_count,
-        "I4: len == survivors after concurrent cross-thread churn"
-    );
+    assert_eq!(region.len(), 0, "I4: nothing is left");
 
-    // Drop the region; every survivor's destructor runs synchronously (I5 for
-    // survivors). Removed values may drop deferred (epoch caveat) — so the
-    // drop count is AT LEAST survivors and AT MOST inserted (no double-free).
+    // Removed values may drop deferred (epoch caveat), so only the upper bound
+    // is exact here.
     drop(region);
-    drop(survivors);
     let observed_drops = drops.load(Ordering::Relaxed);
-    assert!(
-        observed_drops >= survivor_count,
-        "at least every survivor dropped once (survivors={survivor_count}, drops={observed_drops})"
-    );
     assert!(
         observed_drops <= inserted,
         "no double-free: drops ({observed_drops}) <= inserted ({inserted})"

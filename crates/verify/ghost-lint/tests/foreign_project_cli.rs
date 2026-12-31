@@ -232,7 +232,8 @@ fn check_cli_uses_default_catalog_and_returns_success_or_violation_exit_code() {
         stderr(&mutant)
     );
     assert!(
-        stdout(&mutant).contains("[cli/order]"),
+        stdout(&mutant).lines().any(|line| line
+            == "src/lib.rs:1: [cli/order] Work::check: cell.load ordering [\"Relaxed\"], rule requires [\"Acquire\"]"),
         "{}",
         stdout(&mutant)
     );

@@ -1,9 +1,11 @@
 #![deny(unsafe_code)]
 
 use std::alloc::{Allocator, Layout};
+use std::mem::MaybeUninit;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
+use std::ptr::NonNull;
 use std::thread;
 
 use sefer_alloc::SeferAlloc;
@@ -99,6 +101,28 @@ fn grow_zeroed_from_zero_clears_entire_reused_allocation() {
     }
 }
 
+/// A byte that depends on its place, so moved or repeated parts are seen.
+fn mark(seed: u8, at: usize) -> u8 {
+    seed ^ (at % 251) as u8
+}
+
+/// # Safety
+///
+/// `p` is valid for writes of `len` bytes.
+#[allow(unsafe_code)]
+unsafe fn fill(p: NonNull<u8>, seed: u8, len: usize) {
+    // SAFETY: the caller's contract; `MaybeUninit<u8>` needs no initial value.
+    let bytes =
+        unsafe { std::slice::from_raw_parts_mut(p.as_ptr().cast::<MaybeUninit<u8>>(), len) };
+    for (at, byte) in bytes.iter_mut().enumerate() {
+        byte.write(mark(seed, at));
+    }
+}
+
+fn holds(bytes: &[u8], seed: u8) -> bool {
+    bytes.iter().enumerate().all(|(at, b)| *b == mark(seed, at))
+}
+
 #[test]
 #[allow(unsafe_code)]
 fn grow_shrink_change_alignment_and_zero_tail() {
@@ -108,14 +132,14 @@ fn grow_shrink_change_alignment_and_zero_tail() {
     let initial = a.allocate(old).unwrap();
     let p = initial.cast::<u8>();
     // SAFETY: p denotes a live 96-byte block allocated by a with old layout.
-    unsafe { p.as_ptr().write_bytes(0xA5, old.size()) };
+    unsafe { fill(p, 0xA5, old.size()) };
     // SAFETY: p/old are the live allocation pair; replacement has greater size.
     let grown = unsafe { a.grow_zeroed(p, old, grown_layout) }.unwrap();
     assert_eq!(grown.len(), grown_layout.size());
     assert_eq!(grown.cast::<u8>().as_ptr().addr() % grown_layout.align(), 0);
     // SAFETY: returned slice covers the full allocation.
     let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), grown.len()) };
-    assert!(bytes[..old.size()].iter().all(|b| *b == 0xA5));
+    assert!(holds(&bytes[..old.size()], 0xA5));
     assert!(bytes[old.size()..].iter().all(|b| *b == 0));
 
     let p = grown.cast::<u8>();
@@ -125,7 +149,7 @@ fn grow_shrink_change_alignment_and_zero_tail() {
     assert_eq!(shrunk.cast::<u8>().as_ptr().addr() % smaller.align(), 0);
     // SAFETY: returned slice covers the live 31-byte allocation.
     let bytes = unsafe { std::slice::from_raw_parts(shrunk.cast::<u8>().as_ptr(), smaller.size()) };
-    assert!(bytes.iter().all(|b| *b == 0xA5));
+    assert!(holds(bytes, 0xA5));
     // SAFETY: returned pointer and layout form the live allocation pair.
     unsafe { a.deallocate(shrunk.cast::<u8>(), smaller) };
 
@@ -173,7 +197,7 @@ fn grow_zeroed_clears_reused_same_class_extension() {
     let source = a.allocate(old).unwrap();
     let source_ptr = source.cast::<u8>();
     // SAFETY: source is a live allocation of exactly old.size() bytes.
-    unsafe { source_ptr.as_ptr().write_bytes(0xA5, old.size()) };
+    unsafe { fill(source_ptr, 0xA5, old.size()) };
     let dirty_target = a.allocate(new).unwrap();
     // SAFETY: dirty_target is a live allocation of exactly new.size() bytes.
     unsafe {
@@ -190,7 +214,7 @@ fn grow_zeroed_clears_reused_same_class_extension() {
     assert_eq!(grown.cast::<u8>(), dirty_target.cast::<u8>());
     // SAFETY: grown covers the full new allocation.
     let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), new.size()) };
-    assert!(bytes[..old.size()].iter().all(|byte| *byte == 0xA5));
+    assert!(holds(&bytes[..old.size()], 0xA5));
     assert!(bytes[old.size()..].iter().all(|byte| *byte == 0));
     // SAFETY: grown is the live allocation returned with new layout.
     unsafe { a.deallocate(grown.cast::<u8>(), new) };
@@ -211,36 +235,30 @@ fn equal_alignment_resize_keeps_prefix_and_zeroes_only_the_grown_tail() {
         let new = Layout::from_size_align(large, 16).unwrap();
         let block = a.allocate(old).unwrap().cast::<u8>();
         // SAFETY: block is a live allocation of small bytes.
-        unsafe { block.as_ptr().write_bytes(0x5A, small) };
+        unsafe { fill(block, 0x5A, small) };
         // SAFETY: block/old are the live pair and new is larger at the same alignment.
         let grown = unsafe { a.grow(block, old, new) }.unwrap();
         assert_eq!(grown.len(), large);
         // SAFETY: grown covers the live allocation of large bytes.
         let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), small) };
-        assert!(
-            bytes.iter().all(|b| *b == 0x5A),
-            "grow lost the prefix at {small}"
-        );
+        assert!(holds(bytes, 0x5A), "grow lost the prefix at {small}");
         // Dirty the whole block, then shrink and grow it back: a resize in place leaves the old
         // bytes beyond the shrunk size, and grow_zeroed must clear them again.
         // SAFETY: grown is a live allocation of large bytes.
-        unsafe { grown.cast::<u8>().as_ptr().write_bytes(0xA5, large) };
+        unsafe { fill(grown.cast::<u8>(), 0xA5, large) };
         // SAFETY: grown/new are the live pair and old is smaller at the same alignment.
         let shrunk = unsafe { a.shrink(grown.cast::<u8>(), new, old) }.unwrap();
         assert_eq!(shrunk.len(), small);
         // SAFETY: shrunk covers the live allocation of small bytes.
         let bytes = unsafe { std::slice::from_raw_parts(shrunk.cast::<u8>().as_ptr(), small) };
-        assert!(
-            bytes.iter().all(|b| *b == 0xA5),
-            "shrink lost the prefix at {small}"
-        );
+        assert!(holds(bytes, 0xA5), "shrink lost the prefix at {small}");
         // SAFETY: shrunk/old are the live pair and new is larger at the same alignment.
         let regrown = unsafe { a.grow_zeroed(shrunk.cast::<u8>(), old, new) }.unwrap();
         assert_eq!(regrown.len(), large);
         // SAFETY: regrown covers the live allocation of large bytes.
         let bytes = unsafe { std::slice::from_raw_parts(regrown.cast::<u8>().as_ptr(), large) };
         assert!(
-            bytes[..small].iter().all(|b| *b == 0xA5),
+            holds(&bytes[..small], 0xA5),
             "grow_zeroed lost the prefix at {small}"
         );
         assert!(

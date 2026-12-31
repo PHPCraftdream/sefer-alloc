@@ -76,6 +76,18 @@ fn numa_policy_failure_falls_back_for_fresh_segment() {
     assert_eq!(
         policy_calls
             .iter()
+            .filter(|call| matches!(
+                call,
+                mock::MockCall::ReservePreferredOnNode { .. }
+                    | mock::MockCall::InstallPolicy { .. }
+            ))
+            .count(),
+        2,
+        "one reservation and one policy attempt on any node: {policy_calls:?}"
+    );
+    assert_eq!(
+        policy_calls
+            .iter()
             .filter(|call| matches!(call, mock::MockCall::ReservePreferredOnNode { node: 3, .. }))
             .count(),
         1,
