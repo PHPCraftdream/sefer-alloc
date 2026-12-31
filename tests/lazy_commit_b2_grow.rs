@@ -374,36 +374,25 @@ fn commit_failure_leaves_state_unchanged() {
             }
         }
 
-        // Snapshot state BEFORE the fault. (`dbg_grow_commit_count` is a
-        // process-global counter shared by every `#[test]` in this binary —
-        // running on parallel test threads by default — so it is NOT used
-        // here as a before/after oracle: an unrelated concurrent test in this
-        // same file, e.g. `fill_entire_lazy_segment`, can bump it during this
-        // test's own `for _ in 0..1000` allocation loop, producing a
-        // false-failure race unrelated to this test's own fault injection.
-        // The segment-LOCAL frontier below is process-safe and is the
-        // load-bearing oracle for "no successful commit happened.")
+        // Snapshot the segment-local frontier before fault injection. This is
+        // the process-safe oracle for "no successful commit happened."
         let frontier_before = a.dbg_committed_payload_end_for(second_ptr).unwrap();
 
-        // Arm the fault injector: the next commit_pages call will fail.
-        a.dbg_arm_commit_fail(1);
-
-        // Allocate enough blocks to cross the frontier. The next carve that
-        // needs to grow should fail.
-        for _ in 0..1000 {
+        // Keep failing commits until allocation observes the refusal or moves
+        // to a fallback segment; a single failure can be hidden by retries.
+        a.dbg_arm_commit_fail(2048);
+        let mut observed_failure = false;
+        for _ in 0..2048 {
             let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            if p.is_null() {
-                break;
-            }
-            // If we're still in the same segment and haven't hit the frontier
-            // yet, the commit wasn't needed — keep going.
-            if (p as usize) & !(SEGMENT - 1) != base {
-                // Moved to a new segment — the reserve itself may have
-                // triggered a commit failure on the initial chunk. Check that
-                // the allocation from a fallback segment worked.
+            if p.is_null() || (p as usize) & !(SEGMENT - 1) != base {
+                observed_failure = true;
                 break;
             }
         }
+        assert!(
+            observed_failure,
+            "allocation should observe commit refusal (frontier_before={frontier_before}, base={base:#x})"
+        );
 
         // The frontier should NOT have advanced (the commit failed).
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
@@ -412,8 +401,8 @@ fn commit_failure_leaves_state_unchanged() {
             "frontier should not advance on commit failure"
         );
 
-        // The fault hook is disarmed now (it was armed for 1 failure).
-        // A subsequent allocation should succeed normally.
+        // Explicitly disarm any remaining failures before recovery.
+        a.dbg_arm_commit_fail(0);
         let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
         assert!(
             !p.is_null(),
@@ -484,40 +473,29 @@ fn carve_batch_commit_failure_returns_zero() {
         let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
         assert!(initial_frontier < SEGMENT);
 
-        // Push near the frontier.
-        let block_size = 16;
-        for _ in 0..100_000 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            assert!(!p.is_null());
-            if (p as usize) & !(SEGMENT - 1) != base {
-                panic!("moved to a new segment too early");
-            }
-            let ptr_off = (p as usize) - base;
-            if ptr_off + block_size * 4 > initial_frontier {
-                break;
-            }
-        }
-
-        let frontier_before = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-
-        // Arm the fault injector.
+        // Arm the fault injector and issue a batch larger than the first chunk
+        // on the fresh second segment.
         a.dbg_arm_commit_fail(1);
-
-        // Issue a batch that should cross the frontier.
-        let mut batch = [core::ptr::null_mut(); 512];
+        let mut batch = vec![core::ptr::null_mut(); 32768];
         let n = a.dbg_carve_batch(0, &mut batch);
-
-        // If the batch needed a commit (crossed the frontier), it should have
-        // returned 0 and the frontier should be unchanged.
+        assert_eq!(n, 0, "failed commit must refuse the entire batch");
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-        if frontier_before == frontier_after && frontier_before < SEGMENT {
-            // The commit failed and the batch returned 0 (or the batch fit
-            // within the frontier — both are correct).
-            assert!(
-                n == 0 || frontier_after == frontier_before,
-                "if commit failed, batch should return 0 or frontier unchanged"
-            );
-        }
+        assert_eq!(
+            frontier_after, initial_frontier,
+            "failed batch changed frontier"
+        );
+
+        // The one-shot failure is consumed; retry the complete batch.
+        let n_retry = a.dbg_carve_batch(0, &mut batch);
+        assert_eq!(n_retry, batch.len(), "full batch retry should succeed");
+        let last_ptr = batch[n_retry - 1];
+        let expected_frontier =
+            ((last_ptr as usize - base) + 16).next_multiple_of(a.dbg_grow_chunk());
+        assert_eq!(
+            a.dbg_committed_payload_end_for(second_ptr).unwrap(),
+            expected_frontier,
+            "successful retry should commit exactly through the last block"
+        );
     }
 }
 

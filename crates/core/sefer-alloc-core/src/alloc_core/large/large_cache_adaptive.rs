@@ -31,7 +31,7 @@ use crate::alloc_core::alloc_core::AllocCore;
 use crate::alloc_core::alloc_core::LARGE_CACHE_OCC_WORDS;
 #[cfg(feature = "large-cache-adaptive")]
 use crate::alloc_core::alloc_core::{LARGE_CACHE_SIZE_FACTOR, LARGE_CACHE_SLOTS};
-#[cfg(feature = "peak-retention")]
+#[cfg(feature = "large-cache-adaptive")]
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind};
 #[cfg(feature = "peak-retention")]
 use crate::peak_share::PeakShare;
@@ -78,7 +78,8 @@ pub(crate) struct AdaptiveState {
     hist: [u32; BUCKETS],
     /// Learned retention above the decay headroom, in bytes.
     pub(in crate::alloc_core) extra: usize,
-    /// Live Large bytes since the sidecar exists (frees of older blocks saturate at 0).
+    /// Live cache-eligible Large bytes, seeded from registered spans when
+    /// the adaptive extension is first materialised.
     pub(in crate::alloc_core) live: usize,
     /// Recent peak of `live`, decaying by 1/8 of its distance to `live` per interval.
     pub(in crate::alloc_core) peak: usize,
@@ -98,9 +99,6 @@ pub(crate) struct AdaptiveState {
     /// Combined-slot bits of the spans counted in `peak_held`.
     #[cfg(feature = "peak-retention")]
     peak_bits: [u64; LARGE_CACHE_OCC_WORDS],
-    /// `live` includes the spans allocated before the sidecar.
-    #[cfg(feature = "peak-retention")]
-    seeded: bool,
 }
 
 #[cfg(feature = "large-cache-adaptive")]
@@ -208,7 +206,7 @@ impl AllocCore {
         self.adaptive_ref().is_some_and(|e| e.adapt.learning())
     }
 
-    /// A Large allocation of `usable` bytes was served by the cache.
+    /// A cache-eligible Large allocation of `usable` bytes was served by the cache.
     #[inline]
     pub(in crate::alloc_core) fn large_cache_note_hit(&mut self, usable: usize) {
         if let Some(e) = self.adaptive_ext() {
@@ -219,8 +217,9 @@ impl AllocCore {
         }
     }
 
-    /// A Large allocation of `usable` bytes missed the cache: if a gone span would
-    /// have served it, that is a mistake; its distance enters the histogram.
+    /// A cache-eligible Large allocation of `usable` bytes missed the cache:
+    /// if a gone span would have served it, that is a mistake; its distance
+    /// enters the histogram.
     #[inline]
     pub(in crate::alloc_core) fn large_cache_note_miss(&mut self, usable: usize) {
         let headroom = self.decay_config.headroom_bytes;
@@ -243,7 +242,41 @@ impl AllocCore {
         }
     }
 
-    /// A live Large span of `usable` bytes was freed.
+    /// Live registered cache-eligible Large bytes, used only to seed when the
+    /// adaptive extension first appears; not walked on the ordinary hot path.
+    #[allow(unsafe_code)] // owner-only scan of registered Large header metadata.
+    fn other_live_large(&self) -> usize {
+        let mut bytes = 0usize;
+        for other in self.table.bases() {
+            #[cfg(feature = "large-region")]
+            if self.region_run_at(other).is_some() {
+                continue;
+            }
+            // SAFETY: a registered base is a live mapping of this core.
+            if matches!(unsafe { SegmentHeader::kind_at(other) }, SegmentKind::Large) {
+                // SAFETY: the same live registered Large header.
+                let header = unsafe { SegmentHeader::read_at(other) };
+                if header.large_align < crate::alloc_core::os::SEGMENT {
+                    bytes = bytes.saturating_add(header.span_usable);
+                }
+            }
+        }
+        bytes
+    }
+
+    /// Count the live bytes anew: once after extension publication, and when a
+    /// test switches the policy back on. The just-freed block
+    /// was unregistered first; the scan sees survivors and adds this block's
+    /// pre-free bytes to the peak used by peak-retention admission.
+    pub(in crate::alloc_core) fn large_cache_seed_live(&mut self, current_usable: usize) {
+        let live = self.other_live_large();
+        if let Some(e) = self.adaptive_ext() {
+            e.adapt.live = live;
+            e.adapt.peak = e.adapt.peak.max(live.saturating_add(current_usable));
+        }
+    }
+
+    /// A live cache-eligible Large span of `usable` bytes was freed.
     #[inline]
     pub(in crate::alloc_core) fn large_cache_note_free(&mut self, usable: usize) {
         if let Some(e) = self.adaptive_ext() {
@@ -251,19 +284,25 @@ impl AllocCore {
         }
     }
 
-    /// A live Large span grew IN PLACE by `delta` bytes (the #701
-    /// reserved-capacity grow advanced `span_usable` without a move): credit
-    /// the delta so `live` stays balanced against `large_cache_note_free`'s
-    /// span-sized debit at the eventual dealloc.
+    /// A live cache-eligible Large span grew in place by `delta` bytes.
+    /// `align` prevents an ineligible span from entering the ledger.
     #[cfg(all(
-        target_os = "linux",
-        feature = "large-realloc-growth-room",
+        feature = "alloc-decommit",
         not(feature = "numa-aware"),
-        not(feature = "large-reserved-capacity"),
-        feature = "alloc-decommit"
+        any(
+            feature = "large-reserved-capacity",
+            all(
+                target_os = "linux",
+                feature = "large-realloc-growth-room",
+                not(feature = "large-reserved-capacity")
+            )
+        )
     ))]
     #[inline]
-    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, delta: usize) {
+    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, align: usize, delta: usize) {
+        if align >= crate::alloc_core::os::SEGMENT {
+            return;
+        }
         if let Some(e) = self.adaptive_ext() {
             let a = &mut e.adapt;
             a.live = a.live.saturating_add(delta);
@@ -360,7 +399,11 @@ impl AllocCore {
     #[cfg(feature = "internals")]
     #[doc(hidden)]
     pub fn dbg_set_large_cache_adaptive(&mut self, on: bool) {
-        self.decay_config.adaptive = on;
+        let was_on = core::mem::replace(&mut self.decay_config.adaptive, on);
+        if on && !was_on {
+            // Nothing was counted while the policy was off.
+            self.large_cache_seed_live(0);
+        }
         // The fixed extension (policy off) has the extended default budget.
         if self.decay_config.adaptive_budget {
             self.large_cache_budget_bytes = (!on)
@@ -379,13 +422,19 @@ impl AllocCore {
     pub(in crate::alloc_core) fn large_cache_note_free(&mut self, _usable: usize) {}
     /// No-op twin of the adaptive `large_cache_note_grow` (feature off).
     #[cfg(all(
-        target_os = "linux",
-        feature = "large-realloc-growth-room",
+        feature = "alloc-decommit",
         not(feature = "numa-aware"),
-        not(feature = "large-reserved-capacity")
+        any(
+            feature = "large-reserved-capacity",
+            all(
+                target_os = "linux",
+                feature = "large-realloc-growth-room",
+                not(feature = "large-reserved-capacity")
+            )
+        )
     ))]
     #[inline(always)]
-    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, _delta: usize) {}
+    pub(in crate::alloc_core) fn large_cache_note_grow(&mut self, _align: usize, _delta: usize) {}
     #[inline(always)]
     pub(in crate::alloc_core) fn large_cache_note_gone(&mut self, _usable: usize) {}
     #[inline(always)]
@@ -439,50 +488,15 @@ impl AllocCore {
         self.peak_large_share() != 0
     }
 
-    /// Live Large bytes of the table without `base`.
-    #[allow(unsafe_code)] // header reads of this core's own registered segments.
-    fn other_live_large(&self, base: *mut u8) -> usize {
-        let mut bytes = 0usize;
-        for other in self.table.bases() {
-            if other == base {
-                continue;
-            }
-            // `large-region`: runs are not spans the Large cache can hold.
-            #[cfg(feature = "large-region")]
-            if self.region_run_at(other).is_some() {
-                continue;
-            }
-            // SAFETY: a registered base is a live mapping of this core.
-            if matches!(unsafe { SegmentHeader::kind_at(other) }, SegmentKind::Large) {
-                // SAFETY: the same live registered Large header.
-                bytes = bytes.saturating_add(unsafe { SegmentHeader::read_at(other) }.span_usable);
-            }
-        }
-        bytes
-    }
-
-    /// May the span of `usable` bytes at `base` go into the free `slot`?
-    /// Charges the share when the slot is above what `production` opens.
+    /// May a span of `usable` bytes go into the free `slot`? Charges the share
+    /// when the slot is above what `production` opens.
     pub(in crate::alloc_core) fn large_cache_peak_admits(
         &mut self,
         slot: usize,
         usable: usize,
-        base: *mut u8,
     ) -> bool {
         if !self.peak_retention_on() {
             return true;
-        }
-        let Some(seeded) = self.adaptive_ref().map(|e| e.adapt.seeded) else {
-            return true;
-        };
-        if !seeded {
-            // Spans allocated before the sidecar are part of the peak.
-            let others = self.other_live_large(base);
-            if let Some(e) = self.adaptive_ext() {
-                e.adapt.seeded = true;
-                e.adapt.live = others;
-                e.adapt.peak = e.adapt.peak.max(others.saturating_add(usable));
-            }
         }
         let used = self.large_cache_used_bytes;
         let opened = |e: &large_cache_extended::LargeCacheExtension| LARGE_CACHE_SLOTS + e.active;
@@ -609,7 +623,6 @@ impl AllocCore {
         &mut self,
         _slot: usize,
         _usable: usize,
-        _base: *mut u8,
     ) -> bool {
         true
     }

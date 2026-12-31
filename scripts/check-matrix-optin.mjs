@@ -529,6 +529,13 @@ export const OPTIN_ROWS = [
       'span_usable`, a within-capacity growth stays in place with data preserved — and the ' +
       'Off policy pins `nh` (never `hg`) on the fresh mapping (Linux-only body).',
   },
+  {
+    id: 'test-t748-reserved-capacity-accounting',
+    kind: 'test',
+    features: 'production large-reserved-capacity internals bench-internals lazy-commit-fault-injection',
+    target: { flag: '--test', name: 'large_reserved_capacity' },
+    note: 'Task #748: injected commit refusal must preserve large reserved-capacity accounting.',
+  },
   // `bounded-ingress-sweep` (tasks #704/#706): these three configurations
   // run both integration suites. Slice counters measure bounded work, not
   // completion; the T706 suite checks resume and route re-arming.

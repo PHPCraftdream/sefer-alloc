@@ -85,6 +85,7 @@ as a normal task (§6); do not start it from inside the check. A failed or unrea
 | 2026-12-27 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged since the 2026-12-22 check | no (still alpha) | no (not re-examined, same release) | watch only |
 | 2026-12-28 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged; start of round 40 | no (still alpha) | no (not re-examined, same release) | watch only |
 | 2026-12-30 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged; round 41 | no (still alpha) | no (not re-examined, same release) | watch only |
+| 2026-12-31 | `anneal-v0.2.0-alpha.19` (2026-12-16, pre-release), unchanged; third release review | no (still alpha) | no (not re-examined, same release) | watch only |
 
 ## 6. Pilot design (applies only after Tier A)
 

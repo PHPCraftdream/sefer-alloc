@@ -13,6 +13,14 @@ runs:
     - run: RUSTDOCFLAGS="-D warnings" cargo doc -p sefer-policy --all-features --no-deps
       # ci-default-shell: preserve original implicit runner shell
       shell: bash -e {0}
+    - run: |
+        set -euo pipefail
+        cargo test --locked -p sefer-policy --features alloc-decommit --test large_thp_request_group_index 2>&1 | tee "$RUNNER_TEMP/sefer-policy-large-thp-request-group-index.log"
+        grep -F "test index_matches_of_bytes_at_every_boundary ... ok" "$RUNNER_TEMP/sefer-policy-large-thp-request-group-index.log"
+        grep -F "test index_values_are_distinct_and_cover_zero_to_five ... ok" "$RUNNER_TEMP/sefer-policy-large-thp-request-group-index.log"
+        grep -F "result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/sefer-policy-large-thp-request-group-index.log"
+      # ci-default-shell: preserve original implicit runner shell
+      shell: bash -e {0}
     # Packaging verification — the crate must package and build in isolation
     # against the published manifest. (No cargo-semver-checks row yet: the
     # crate is version 0.1.0 and has no published baseline to compare

@@ -70,6 +70,27 @@
 use core::alloc::Layout;
 use sefer_alloc::{AllocCore, SegmentLayout};
 
+#[cfg(any(
+    all(
+        feature = "production",
+        feature = "large-reserved-capacity",
+        feature = "lazy-commit-fault-injection",
+        feature = "bench-internals",
+        not(feature = "numa-aware"),
+        not(miri)
+    ),
+    all(
+        target_os = "linux",
+        feature = "alloc-global",
+        feature = "alloc-decommit",
+        feature = "large-reserved-capacity",
+        not(feature = "numa-aware"),
+        not(miri)
+    )
+))]
+#[path = "support/child_process.rs"]
+mod child_process;
+
 // `#[allow(dead_code)]`: used only inside `#[cfg(feature = "large-reserved-
 // capacity")]`-gated test bodies below, so a feature-off build (which still
 // compiles this file's shared helpers, e.g. `without_feature_...` below)
@@ -88,6 +109,164 @@ fn layout(bytes: usize) -> Layout {
 /// (`medium-classes`) is active in the build.
 fn just_above_small_max() -> usize {
     SegmentLayout::SMALL_MAX + SegmentLayout::PAGE
+}
+
+/// Materialize the adaptive sidecar before creating two live Large blocks.
+#[cfg(all(
+    feature = "production",
+    feature = "large-reserved-capacity",
+    not(feature = "numa-aware")
+))]
+fn adaptive_two_blocks() -> (AllocCore, *mut u8, *mut u8, Layout) {
+    let mut ac = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("primordial");
+    ac.dbg_set_large_cache_adaptive(true);
+    let l = layout(just_above_small_max() + 1);
+    let warm: Vec<_> = (0..9)
+        .map(|_| {
+            let p = ac.alloc(l);
+            assert!(!p.is_null(), "adaptive warm-up allocation");
+            p
+        })
+        .collect();
+    // SAFETY: each pointer is live and was allocated above with `l`.
+    for p in warm {
+        unsafe { ac.dealloc(p, l) };
+    }
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, 0);
+    let survivor = ac.alloc(l);
+    let growing = ac.alloc(l);
+    assert!(!survivor.is_null() && !growing.is_null());
+    (ac, survivor, growing, l)
+}
+
+/// #748: in-span growth is ledger-neutral; reserved-capacity growth charges
+/// the committed-span delta, and freeing it leaves the survivor counted.
+#[test]
+#[cfg(all(
+    feature = "production",
+    feature = "large-reserved-capacity",
+    not(feature = "numa-aware")
+))]
+fn adaptive_ledger_tracks_reserved_capacity_growth_and_survivor() {
+    let (mut ac, survivor, growing, old_layout) = adaptive_two_blocks();
+    let old_size = old_layout.size();
+    let span0 = ac.dbg_span_usable_of(growing);
+    let (_, _, _, payload_offset, reserved) = ac.large_geometry_for_test(growing).unwrap();
+    let payload_span = span0.checked_sub(payload_offset).unwrap();
+    let survivor_span = ac.dbg_span_usable_of(survivor);
+    let live0 = ac.dbg_large_cache_adaptive().unwrap().1;
+    assert_eq!(live0, survivor_span + span0);
+    let within_size = old_size + 1;
+    assert!(within_size <= payload_span, "need committed in-span slack");
+
+    // SAFETY: both pointers are live and exclusively owned at `old_layout`.
+    unsafe {
+        survivor.write_bytes(0x5A, old_size);
+        growing.write_bytes(0xA5, old_size);
+    }
+    // SAFETY: `growing` is live at `old_layout`, consumed on success.
+    let within = unsafe { ac.realloc(growing, old_layout, within_size) };
+    assert_eq!(within, growing);
+    assert_eq!(ac.dbg_span_usable_of(within), span0);
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, live0);
+
+    let beyond_size = payload_span + SegmentLayout::PAGE;
+    assert!(beyond_size > within_size && payload_offset + beyond_size <= reserved);
+    // SAFETY: `within` is live at `within_layout`, consumed on success.
+    let grown = unsafe { ac.realloc(within, layout(within_size), beyond_size) };
+    assert_eq!(grown, growing, "reserved-capacity grow stays in place");
+    let span1 = ac.dbg_span_usable_of(grown);
+    assert!(span1 > span0, "grow must commit additional span");
+    assert_eq!(
+        ac.dbg_large_cache_adaptive().unwrap().1,
+        live0 + span1 - span0
+    );
+    // SAFETY: both live blocks retain their stamped payload prefixes.
+    unsafe {
+        for i in 0..old_size {
+            assert_eq!(grown.add(i).read(), 0xA5);
+            assert_eq!(survivor.add(i).read(), 0x5A);
+        }
+        ac.dealloc(grown, layout(beyond_size));
+    }
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, survivor_span);
+    // SAFETY: survivor remains live at `old_layout` and is freed once.
+    unsafe { ac.dealloc(survivor, old_layout) };
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, 0);
+}
+
+/// Injected refusal must use the in-place-only API, so a moving fallback
+/// cannot hide failure of the reserved-capacity commit.
+#[test]
+#[cfg(all(
+    feature = "production",
+    feature = "large-reserved-capacity",
+    feature = "lazy-commit-fault-injection",
+    feature = "bench-internals",
+    not(feature = "numa-aware"),
+    not(miri)
+))]
+fn refused_reserved_capacity_commit_leaves_live_state_unchanged() {
+    const CHILD: &str = "SEFER_LARGE_RESERVED_LEDGER_REFUSAL_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = child_process::child_process()
+            .args([
+                "--exact",
+                "refused_reserved_capacity_commit_leaves_live_state_unchanged",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .expect("isolated refusal child");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "refusal child must run exactly one test; stdout:\n{stdout}\nstderr:\n{stderr}"
+        );
+        return;
+    }
+    let (mut ac, survivor, growing, l) = adaptive_two_blocks();
+    let old_size = l.size();
+    let span = ac.dbg_span_usable_of(growing);
+    let size_before = ac.dbg_large_size_of(growing);
+    let (_, _, _, off, reserved) = ac.large_geometry_for_test(growing).unwrap();
+    let payload_span = span - off;
+    let new_size = payload_span + SegmentLayout::PAGE;
+    assert!(new_size > old_size && off + new_size <= reserved);
+    let survivor_span = ac.dbg_span_usable_of(survivor);
+    let live = ac.dbg_large_cache_adaptive().unwrap().1;
+    assert_eq!(live, survivor_span + span);
+    let base = ac.canonical_root_for(growing).unwrap();
+    // SAFETY: both pointers are live, exclusively owned allocations.
+    unsafe {
+        survivor.write_bytes(0x3C, old_size);
+        growing.write_bytes(0xC3, old_size);
+    }
+    let failures_before = aligned_vmem::fault_injection::dbg_commit_failure_count();
+    ac.dbg_arm_commit_fail(1);
+    // SAFETY: canonical root, exact live start and matching layout.
+    let result = unsafe { ac.try_realloc_inplace_known_base(base, growing, l, new_size) };
+    ac.dbg_arm_commit_fail(0);
+    let failures_after = aligned_vmem::fault_injection::dbg_commit_failure_count();
+    assert_eq!(
+        failures_after,
+        failures_before + 1,
+        "exactly one injected commit refusal"
+    );
+    assert!(result.is_none());
+    assert_eq!(ac.dbg_span_usable_of(growing), span);
+    assert_eq!(ac.dbg_large_size_of(growing), size_before);
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, live);
+    // SAFETY: refusal kept both original allocations live at `l`.
+    unsafe {
+        for i in 0..old_size {
+            assert_eq!(growing.add(i).read(), 0xC3);
+            assert_eq!(survivor.add(i).read(), 0x3C);
+        }
+        ac.dealloc(growing, l);
+        ac.dealloc(survivor, l);
+    }
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, 0);
 }
 
 /// (a) A SINGLE growth that needs the reserved-capacity mechanism: alloc at
@@ -668,9 +847,6 @@ fn without_feature_reserved_capacity_equals_span_usable() {
 ))]
 fn thp_runtime_flip_keeps_legacy_growth_tail_nh() {
     use sefer_alloc::{HugePagePolicy, LargeThpMode};
-
-    #[path = "support/child_process.rs"]
-    mod child_process;
 
     // Local env const: only this test's child body and its own parent leg
     // share it, and a feature-off build sees no dead item.

@@ -335,39 +335,17 @@ fn decommit_recommit_roundtrip() {
             recommit(base, span / 2, span),
             "recommit of a live reservation's decommitted range must succeed"
         );
-        // After recommit the page reads as zero (fresh OS page). Skipped under
-        // miri AND under the `aligned_vmem_mock` cfg: both model decommit/recommit as
-        // no-ops (no real RSS / zero-fill-on-recommit), so the previously-
-        // written byte legally persists — this zero-fill guarantee is a
-        // real-OS property.
-        //
-        // ALSO skipped on the Darwin family (confirmed as a real,
-        // failing-test-level gap by this crate's first real-macOS CI run,
-        // 2026-08-13 -- the underlying hazard was already known repo-wide
-        // since Round 9, see docs/CORRECTNESS_OPEN_ITEMS.md item 48 and
-        // decommit()'s own rustdoc):
-        // `MADV_DONTNEED` is advisory-only for anonymous memory on all XNU-
-        // based targets (macOS/iOS/tvOS/watchOS share the same kernel and
-        // MADV_DONTNEED semantics, not just macOS) and does NOT reliably
-        // unmap/zero the pages the way it does on Linux, so this assertion
-        // is not a platform bug in the crate under test -- it is a real,
-        // confirmed gap in decommit()'s "return physical backing to the OS"
-        // promise on the Darwin family specifically. The guarantee genuinely
-        // holds on Linux (MADV_DONTNEED) and Windows (VirtualFree(MEM_DECOMMIT)
-        // + VirtualAlloc(MEM_COMMIT)).
-        #[cfg(not(any(
-            miri,
-            aligned_vmem_mock,
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "tvos",
-            target_os = "watchos"
-        )))]
-        assert_eq!(
-            base.add(span / 2).read(),
-            0,
-            "recommitted page must be zeroed"
-        );
+        // A zero-fill check is meaningful only when the compiled backend
+        // promises reclaim+zero semantics. miri and the recording backend
+        // model decommit as a no-op, so keep the read excluded there too.
+        #[cfg(not(any(miri, aligned_vmem_mock)))]
+        if Reservation::decommit_reclaims_and_zeroes() {
+            assert_eq!(
+                base.add(span / 2).read(),
+                0,
+                "recommitted page must be zeroed"
+            );
+        }
     }
 }
 
@@ -1368,25 +1346,16 @@ fn reservation_decommit_in_bounds_matches_free_function() {
         );
     }
 
-    // Verify the range is now zeroed on re-access (Linux). Skipped under miri,
-    // under the `aligned_vmem_mock` cfg, and on the Darwin family — same exclusions as
-    // `decommit_recommit_roundtrip` above, for the same reasons: miri and the
-    // `aligned_vmem_mock` cfg both model decommit as a no-op (no real RSS / zero-fill),
-    // so the previously-written 0xAB byte legally persists; and
-    // `MADV_DONTNEED` is advisory-only on XNU-based targets (macOS/iOS/tvOS/
-    // watchOS), so the zero-fill guarantee does not reliably hold there either.
-    #[cfg(not(any(
-        windows,
-        miri,
-        aligned_vmem_mock,
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "tvos",
-        target_os = "watchos"
-    )))]
-    unsafe {
-        let p = base.add(start);
-        assert_eq!(*p, 0, "Linux should zero-fill on re-access after decommit");
+    // Check zero-fill only when this backend promises it. The capability is
+    // true for the real Linux and Windows backends and false for advisory-only
+    // platforms, miri, and the recording backend.
+    #[cfg(not(any(miri, aligned_vmem_mock)))]
+    if Reservation::decommit_reclaims_and_zeroes() {
+        // SAFETY: base is still a live reservation; `start` is in bounds.
+        unsafe {
+            let p = base.add(start);
+            assert_eq!(*p, 0, "decommit should zero-fill on a capable backend");
+        }
     }
 }
 
