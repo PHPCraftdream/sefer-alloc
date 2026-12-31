@@ -526,7 +526,7 @@ crate boundary.
 | File | Sites | Audit notes |
 |---|---:|---|
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for `SeferAllocator`. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
-| [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 10 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
+| [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 12 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
 | [`crates/core/sefer-alloc-api/tests/refusal.rs`](crates/core/sefer-alloc-api/tests/refusal.rs) | 1 | Refusal contract test: writes, resizes and frees live blocks while the test hook refuses reservations. |
 | [`src/registry/p660_ranges_diag.rs`](src/registry/p660_ranges_diag.rs) | 2 | TEST-ONLY (`bench-internals` + `internals`): the bounded-trim experiment and the release counters of task #660, one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
@@ -1415,7 +1415,7 @@ The throughput tables above are dated; each describes the build it names.
 This is a verification-first project. The release workflow publishes a crate only
 from a commit of `main` whose full CI run is green: the feature matrix on Linux,
 Windows and macOS, Miri, loom, ThreadSanitizer and the evidence registry
-(`docs/evidence/`). The present tree contains **617 integration test files**
+(`docs/evidence/`). The present tree contains **618 integration test files**
 (count basis: root `tests/*.rs` targets as reported by `classify-tests --json`,
 confirmed by a direct file inventory),
 **119 example binaries**, **31 benches**, and **29 root Loom models**
@@ -1427,7 +1427,7 @@ and support modules. Nested helpers and fixtures are not separate integration ta
 
 | Tool | What it proves | Where in repo |
 |---|---|---|
-| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (617 files) |
+| Unit / integration tests | Construction, edge cases, end-to-end behaviour | `tests/*.rs` (618 files) |
 | Examples | Executable soak, burn-in, RSS, and macro verification harnesses | `examples/*.rs` (119 files) |
 | Benches | Reproducible performance and gate harnesses | `benches/*.rs` (31 files) |
 | `proptest` differential | Op-stream agreement with a reference model (M1–M4) | `tests/alloc_core_differential.rs`, `tests/differential.rs` |

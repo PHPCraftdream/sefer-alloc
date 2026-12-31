@@ -18,6 +18,19 @@
 
 use sefer_alloc::SegmentLayout;
 
+/// How many classes a request with `align <= MIN_BLOCK` may use. Written out here,
+/// not read from the crate: under `aligned-medium-classes` alone Windows has six
+/// more classes, for larger alignments only.
+const SMALL_ALIGN_CLASSES: usize = if cfg!(all(
+    target_os = "windows",
+    feature = "aligned-medium-classes",
+    not(feature = "medium-classes")
+)) {
+    49
+} else {
+    SegmentLayout::SIZE_CLASS_TABLE.len()
+};
+
 /// The reference classifier — a faithful re-implementation of the current
 /// contract, rebuilt here over the public `SIZE_CLASS_TABLE` so the test does
 /// not trust the crate's own `class_for`. Returns the smallest class index
@@ -28,8 +41,13 @@ use sefer_alloc::SegmentLayout;
 fn linear_scan_class_for(size: usize, align: usize) -> Option<usize> {
     let need = if size > align { size } else { align };
     let table = SegmentLayout::SIZE_CLASS_TABLE;
+    let classes = if align <= SegmentLayout::MIN_BLOCK {
+        SMALL_ALIGN_CLASSES
+    } else {
+        table.len()
+    };
     let mut i = 0;
-    while i < table.len() {
+    while i < classes {
         if table[i] >= need && table[i].is_multiple_of(align) {
             return Some(i);
         }
@@ -154,13 +172,20 @@ fn boundary_size_just_above_a_class_uses_next_class() {
 
 #[test]
 fn boundary_size_small_max_is_small_not_large() {
-    // size == SMALL_MAX exactly is still the small path (the largest class).
+    // The largest size a small alignment may ask for is still the small path,
+    // one byte more is Large.
+    let last = SMALL_ALIGN_CLASSES - 1;
+    let top = SegmentLayout::SIZE_CLASS_TABLE[last];
+    for align in [1, SegmentLayout::SMALL_ALIGN_MAX] {
+        assert_eq!(o1_class_for(top, align), Some(last));
+        assert_eq!(o1_class_for(top + 1, align), None);
+    }
+    // SMALL_MAX, the top of the whole table, with a larger alignment.
     let smax = SegmentLayout::SMALL_MAX;
-    let last = SegmentLayout::SIZE_CLASS_TABLE.len() - 1;
-    assert_eq!(o1_class_for(smax, 1), Some(last));
+    let over = SegmentLayout::SMALL_ALIGN_MAX * 2;
     assert_eq!(
-        o1_class_for(smax, SegmentLayout::SMALL_ALIGN_MAX),
-        Some(last)
+        o1_class_for(smax, over),
+        Some(SegmentLayout::SIZE_CLASS_TABLE.len() - 1)
     );
 }
 

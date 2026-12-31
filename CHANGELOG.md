@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Fifth review before the release, tasks #759 to #761 (2026-12-31)
+
+- [tests] No shipped code changed. Two tests of the size classes expected the wrong class on Windows with `aligned-medium-classes` (in `production-max`); the allocator was right. Windows runs them in that configuration now.
+- [tests] `sefer-alloc-api`: growth in place and growth to a larger alignment clear dirty bytes. On Linux a thread that gets no thread key is served by the fallback, and its heap slot is not lost.
+
 ### Fourth review before the release, tasks #755 to #757 (2026-12-31)
 
 - [tests] No shipped code changed. The test that switches the policy of the Large cache back on failed to notice a missing recount; it now does, and a block in a region is shown never to be counted as live.

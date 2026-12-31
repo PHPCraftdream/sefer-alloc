@@ -104,7 +104,7 @@ runs:
       if: ${{ !cancelled() }}
       run: |
         cargo test --locked --features "production-fast aligned-medium-classes batch-api internals bench-internals" --test aligned_medium_classes
-        cargo test --locked --features "hardened alloc-decommit aligned-medium-classes internals" --test aligned_medium_classes
+        cargo test --locked --features "hardened alloc-decommit aligned-medium-classes internals" --test aligned_medium_classes --test size_classes_lookup --test class_for_small_align_equivalence --test size_classes_slow_path_equivalence
       shell: bash
     # Task #698: the aligned reservation call and its probe fallback.
     - name: aligned reservation (aligned-vmem, Windows)
