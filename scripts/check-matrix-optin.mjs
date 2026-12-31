@@ -146,6 +146,14 @@ export const OPTIN_ROWS = [
     extraArgs: [...LARGE_REGION_TESTS, '--test', 'r34_18_heap_core_stack_pressure_pin'],
     note: 'In the bundle, with the layout pin (compiled out under `alloc-stats`).',
   },
+  {
+    id: 'test-large-region-medium-classes',
+    kind: 'test',
+    env: NEEDS_THP,
+    features: 'production-fast medium-classes internals bench-internals',
+    extraArgs: ['--test', 'large_region_gate'],
+    note: 'Blocks up to 1 MiB are Small here: the gate sees only larger ones.',
+  },
   // `production` without `free-lane-own-bank` (in the bundle since task #623):
   // the memo-first own-free lane. Every `production` row runs the bank-only
   // lane, so the bundle is spelled out here.
