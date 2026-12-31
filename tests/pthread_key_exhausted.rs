@@ -18,12 +18,13 @@ use std::os::raw::{c_int, c_uint, c_void};
 
 use sefer_alloc::global::dbg_fallback_lock_acquisitions;
 use sefer_alloc::global::tls_heap::dbg_slot_and_cell;
-use sefer_alloc::registry::heaps_claimed_high_water;
+use sefer_alloc::registry::{heaps_claimed_high_water, HeapRegistry};
 use sefer_alloc::{CachedPayloadDecommit, SeferAlloc};
 
 // Not the global allocator: the test decides when a thread uses it first.
 static A: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 const ROUNDS: usize = 200;
+const THREADS: usize = 2;
 
 extern "C" {
     fn pthread_key_create(
@@ -54,6 +55,14 @@ fn use_the_allocator() {
     }
 }
 
+/// Slots handed out so far, first use or not.
+fn claims() -> u64 {
+    HeapRegistry::dbg_registry_claim_sources()
+        .iter()
+        .sum::<u64>()
+        + HeapRegistry::dbg_registry_free_set_claims()
+}
+
 #[test]
 fn a_thread_without_a_key_uses_the_fallback_and_returns_the_slot() {
     // A first thread, so that std owns every key it needs before they run out.
@@ -71,13 +80,18 @@ fn a_thread_without_a_key_uses_the_fallback_and_returns_the_slot() {
     assert!(!keys.is_empty());
     assert_eq!(heaps_claimed_high_water(), 0);
 
-    for _ in 0..2 {
+    let before = claims();
+    for _ in 0..THREADS {
         std::thread::spawn(use_the_allocator)
             .join()
             .expect("the worker failed");
     }
-    // Every call claimed a slot and gave it back: always the same one.
+    assert_eq!(claims() - before, (THREADS * ROUNDS) as u64);
+    // Always the same slot, and the last call gave it back too.
+    let last = HeapRegistry::dbg_claim_lease(CachedPayloadDecommit::Keep);
+    assert!(last.is_some());
     assert_eq!(heaps_claimed_high_water(), 1);
+    drop(last);
 
     for key in keys {
         // SAFETY: created above, no value was ever set.
