@@ -82,6 +82,11 @@ fn a_refusal_is_an_error_and_keeps_the_old_block() {
         // SAFETY: a live block of `new.size()` bytes.
         let moved = unsafe { std::slice::from_raw_parts(q.as_ptr(), n) };
         assert!(moved.iter().all(|&b| b == 0xA5), "{name}: prefix");
+        if name.starts_with("grow_zeroed") {
+            // SAFETY: `grow_zeroed` initialised all `new.size()` bytes.
+            let all = unsafe { std::slice::from_raw_parts(q.as_ptr(), new.size()) };
+            assert!(all[n..].iter().all(|&b| b == 0), "{name}: tail");
+        }
         // SAFETY: live block, its layout, freed once.
         unsafe { a.deallocate(q, new) };
     }

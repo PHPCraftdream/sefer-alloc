@@ -95,8 +95,13 @@ mod heap {
 
     /// Below today's advice minimum, so its residency is judged.
     const DENSE: usize = 2 * MIB + 512 * KIB;
-    /// A check takes it at once.
-    const SMALL: usize = 512 * KIB;
+    /// The smallest Large block used here. A check takes it at once, but not
+    /// under `medium-classes`, where up to 1 MiB is served by size classes.
+    const SMALL: usize = if cfg!(feature = "medium-classes") {
+        MIB + 64 * KIB
+    } else {
+        512 * KIB
+    };
 
     static SERIAL: Mutex<()> = Mutex::new(());
 

@@ -90,8 +90,7 @@ mod tests {
     const FATAL_DIAGNOSTIC: &str = "bitmap_cut: invalid sidecar class encoding";
     #[cfg(unix)]
     const SIGABRT: i32 = 6;
-    // The fixed gate makes fast children consume this full budget; process and
-    // filesystem calls themselves have no absolute OS deadline guarantee.
+    // An upper limit: a child that exits earlier is seen at once.
     const CHILD_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
     const CHILD: &str = "SEFER_R6_SIDECAR_INVALID_CLASS_CHILD";
 

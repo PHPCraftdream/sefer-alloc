@@ -87,7 +87,7 @@ fn decommit_partial_recommit_continue() {
 /// fresh carve target and the FIRST carve into it re-grew the frontier via a
 /// real grow-commit, so arming a fault at commit #1 directly targeted the
 /// reused segment's own recommit.
-#[cfg(feature = "lazy-commit-fault-injection")]
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn pool_reuse_with_fault_mid_reuse() {
     let _serial = commit_serial();
@@ -130,33 +130,40 @@ fn pool_reuse_with_fault_mid_reuse() {
              (no grow-commit on the free-list reuse path to fault)"
         );
 
-        // Now arm the B4 fault hook: the NEXT grow-commit (necessarily on
-        // some other, fresh or growing segment, since the reused one carves
-        // from its intact free list with no commit involved) should fail
-        // gracefully — allocator stays functional (falls back / returns null
-        // per the honest-OOM contract), never crashes.
+        // Refuse the next commit: it belongs to some other segment, since the
+        // reused one carves from its intact free list. The refused call may fall
+        // back to a fresh segment or return null (honest OOM).
+        let layout = Layout::from_size_align(4096, 8).unwrap();
+        let refusals = aligned_vmem::fault_injection::dbg_commit_failure_count;
+        let refused_before = refusals();
         a.dbg_arm_commit_fail_at(1);
-        let block_size = 4096;
-        let mut allocations_succeeded = 0;
-        for _ in 0..600_000 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            if p.is_null() {
-                break;
-            }
-            allocations_succeeded += 1;
-        }
-        assert!(
-            allocations_succeeded > 0,
-            "allocator should remain functional after a fault on some \
-             later segment's grow-commit"
-        );
+        // Two segments of blocks: more than any uncommitted rest.
+        let refused = (0..2 * SEGMENT / layout.size()).any(|_| {
+            let p = a.alloc(layout);
+            let refused = refusals() != refused_before;
+            assert!(refused || !p.is_null(), "null without a refused commit");
+            refused
+        });
+        assert!(refused, "no commit was refused");
 
-        // The pooled/reused segment's own frontier is unaffected by a fault
-        // that fired elsewhere; still readable, still >= its grown value.
-        let frontier_after = a.dbg_committed_payload_end_for(base as *mut u8).unwrap();
-        assert!(
-            frontier_after >= expected_initial,
-            "frontier should be at least the initial lazy value"
+        // The allocator goes on: blocks, and commits that succeed.
+        let grown_before = a.dbg_grow_commit_count();
+        for _ in 0..2 * SEGMENT / layout.size() {
+            let p = a.alloc(layout);
+            assert!(!p.is_null(), "allocation after the refused commit");
+            // SAFETY: a live block of 4096 bytes.
+            unsafe {
+                p.write(0x5A);
+                p.add(layout.size() - 1).write(0x5A);
+            }
+        }
+        assert!(a.dbg_grow_commit_count() > grown_before);
+        assert_eq!(refusals() - refused_before, 1, "exactly one refusal");
+
+        assert_eq!(
+            a.dbg_committed_payload_end_for(base as *mut u8),
+            Some(frontier_pooled),
+            "a refusal elsewhere must not move the pooled segment's frontier"
         );
     }
 }

@@ -2,10 +2,10 @@ use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_STDERR_BYTES: u64 = 64 * 1024;
+const PROBE_INTERVAL: Duration = Duration::from_millis(10);
 
 pub(super) enum ChildRun {
     Completed { status: ExitStatus, stderr: Vec<u8> },
@@ -90,9 +90,9 @@ fn read_stderr(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-// A fixed deadline gate observes the owned direct launcher, not inherited stream
-// EOF. Fast children intentionally consume the full budget; std process and file
-// calls are not guaranteed to honor an absolute OS deadline.
+// Probes the owned direct launcher, not inherited stream EOF, until it exits or
+// the budget ends. std process and file calls are not guaranteed to honor an
+// absolute OS deadline.
 pub(super) fn run_child_bounded(
     command: &mut Command,
     dir: &Path,
@@ -117,27 +117,24 @@ pub(super) fn run_child_bounded(
         .map_err(|error| format!("spawn child: {error}"))?;
     let mut child = OwnedChild::new(child);
 
-    let (tx, rx) = mpsc::channel::<()>();
-    let gate = rx.recv_timeout(budget);
-    drop(tx);
-    match gate {
-        Err(mpsc::RecvTimeoutError::Timeout) => {}
-        Ok(()) => return Err("child deadline gate unexpectedly received a message".to_string()),
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            return Err("child deadline gate sender disconnected unexpectedly".to_string())
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child
+            .probe()
+            .map_err(|error| format!("child status probe failed: {error}"))?
+        {
+            let stderr = if capture_stderr {
+                read_stderr(&stderr_path)?
+            } else {
+                Vec::new()
+            };
+            return Ok(ChildRun::Completed { status, stderr });
         }
-    }
-
-    if let Some(status) = child
-        .probe()
-        .map_err(|error| format!("child status probe failed: {error}"))?
-    {
-        let stderr = if capture_stderr {
-            read_stderr(&stderr_path)?
-        } else {
-            Vec::new()
-        };
-        return Ok(ChildRun::Completed { status, stderr });
+        let left = budget.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            break;
+        }
+        std::thread::sleep(left.min(PROBE_INTERVAL));
     }
 
     let (status, killed) = child.kill_and_reap()?;

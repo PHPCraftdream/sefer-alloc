@@ -238,11 +238,11 @@ fn grow_zeroed_in_place_clears_the_bytes_the_shrink_gave_up() {
     assert_eq!(grown.cast::<u8>(), block, "grow moved the block");
     assert_eq!(grown.len(), large.size());
     // SAFETY: grown covers the live allocation of large.size() bytes.
-    let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr(), large.size()) };
+    let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), large.size()) };
     assert!(holds(&bytes[..small.size()], 0xA5));
     assert!(bytes[small.size()..].iter().all(|b| *b == 0));
-    // SAFETY: block/large are the live pair, freed once.
-    unsafe { a.deallocate(block, large) };
+    // SAFETY: grown/large are the live pair, freed once.
+    unsafe { a.deallocate(grown.cast::<u8>(), large) };
 }
 
 #[test]
@@ -264,11 +264,11 @@ fn grow_zeroed_to_a_larger_alignment_clears_a_reused_target() {
     let grown = unsafe { a.grow_zeroed(source, old, new) }.unwrap();
     assert_eq!(grown.cast::<u8>(), target, "the dirty block was not reused");
     // SAFETY: grown covers the live allocation of new.size() bytes.
-    let bytes = unsafe { std::slice::from_raw_parts(target.as_ptr(), new.size()) };
+    let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), new.size()) };
     assert!(holds(&bytes[..old.size()], 0xA5));
     assert!(bytes[old.size()..].iter().all(|b| *b == 0));
-    // SAFETY: target/new are the live pair, freed once.
-    unsafe { a.deallocate(target, new) };
+    // SAFETY: grown/new are the live pair, freed once.
+    unsafe { a.deallocate(grown.cast::<u8>(), new) };
 }
 
 #[test]

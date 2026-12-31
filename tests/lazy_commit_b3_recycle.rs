@@ -106,10 +106,8 @@ fn seg_base(ptr: *mut u8) -> usize {
     (ptr as usize) & !(SEGMENT - 1)
 }
 
-/// Fill a non-primordial segment completely, then free all blocks so it
-/// empties and gets pooled. Returns the base of the emptied segment and
-/// the vector of freed pointers (for inspection).
-fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*mut u8>) {
+/// Fill the segment of `seg_ptr` completely; returns its blocks.
+fn fill_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> Vec<*mut u8> {
     let base = seg_base(seg_ptr);
     let block_size = 16;
     let mut ptrs = vec![seg_ptr];
@@ -130,15 +128,25 @@ fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*m
         ptrs.push(p);
     }
 
-    // Free all blocks in the segment so it empties and gets pooled.
-    for &p in &ptrs {
-        // SAFETY: `p` is a valid allocation from `a`.
+    ptrs
+}
+
+/// Free all blocks of a filled segment so it empties and gets pooled.
+fn empty_segment(a: &mut AllocCore, ptrs: &[*mut u8]) {
+    for &p in ptrs {
+        // SAFETY: `p` is a valid 16-byte allocation from `a`.
         unsafe {
-            a.dealloc(p, Layout::from_size_align(block_size, 8).unwrap());
+            a.dealloc(p, Layout::from_size_align(16, 8).unwrap());
         }
     }
+}
 
-    (base, ptrs)
+/// Both steps. Returns the base of the emptied segment and the vector of freed
+/// pointers (for inspection).
+fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*mut u8>) {
+    let ptrs = fill_segment(a, seg_ptr);
+    empty_segment(a, &ptrs);
+    (seg_base(seg_ptr), ptrs)
 }
 
 // ── Test: frontier is UNCHANGED across pool admission ──────────────────────
@@ -245,30 +253,38 @@ fn zero_syscalls_across_empty_pool_reuse_refill_cycle() {
 
     #[cfg(all(windows, not(miri), not(feature = "numa-aware")))]
     {
-        // empty -> pool.
-        let (base, _ptrs) = fill_and_empty_segment(&mut a, second_ptr);
-        assert!(a.dbg_pooled_count() > 0, "segment should be pooled");
-
+        let base = seg_base(second_ptr);
+        let mut filled = fill_segment(&mut a, second_ptr);
+        // The filling grows the frontier; the cycle starts after it.
         let grow_before = a.dbg_grow_commit_count();
         let decommit_before = AllocCore::dbg_decommit_count();
+
+        // empty -> pool.
+        empty_segment(&mut a, &filled);
+        assert!(a.dbg_pooled_count() > 0, "segment should be pooled");
 
         // reuse -> refill: keep allocating (this drives `small_cur`'s current
         // segment to exhaustion and beyond if needed, forcing
         // `find_segment_with_free` to scan and reuse the pooled segment's
-        // free list) until we observe an allocation landing back in the
-        // pooled segment's address range.
-        let mut reused = false;
+        // free list) until every block of the pooled segment is live again.
+        let mut refilled = Vec::with_capacity(filled.len());
         for _ in 0..600_000 {
             let p = a.alloc(Layout::from_size_align(16, 8).unwrap());
             assert!(!p.is_null());
             if seg_base(p) == base {
-                reused = true;
-                break;
+                refilled.push(p);
+                if refilled.len() == filled.len() {
+                    break;
+                }
             }
         }
+        filled.sort_unstable();
+        refilled.sort_unstable();
         assert!(
-            reused,
-            "expected the pooled segment to be reused within the loop bound"
+            refilled == filled,
+            "the pooled segment must be refilled with its own {} blocks, got {}",
+            filled.len(),
+            refilled.len()
         );
 
         let grow_after = a.dbg_grow_commit_count();
@@ -277,14 +293,14 @@ fn zero_syscalls_across_empty_pool_reuse_refill_cycle() {
         assert_eq!(
             grow_after - grow_before,
             0,
-            "expected ZERO GROW_COMMIT_COUNT delta across empty->pool->reuse: \
+            "expected ZERO GROW_COMMIT_COUNT delta across empty->pool->reuse->refill: \
              a pooled segment must stay fully committed, so reuse via the \
              free-list path never needs to grow the frontier"
         );
         assert_eq!(
             decommit_after - decommit_before,
             0,
-            "expected ZERO decommit delta across empty->pool->reuse: pool \
+            "expected ZERO decommit delta across empty->pool->reuse->refill: pool \
              admission must not decommit the segment (that is the R8-10 fix)"
         );
     }
@@ -310,13 +326,15 @@ fn repeated_cycles_stay_zero_syscall() {
     #[cfg(all(windows, not(miri), not(feature = "numa-aware")))]
     {
         // Cycle 1: fill, empty, pool.
-        let (base, _ptrs) = fill_and_empty_segment(&mut a, second_ptr);
+        let base = seg_base(second_ptr);
+        let filled = fill_segment(&mut a, second_ptr);
+        let grow_before = a.dbg_grow_commit_count();
+        let decommit_before = AllocCore::dbg_decommit_count();
+        empty_segment(&mut a, &filled);
         assert!(
             a.dbg_pooled_count() > 0,
             "cycle 1: segment should be pooled"
         );
-
-        let decommit_after_cycle1_pool = AllocCore::dbg_decommit_count();
 
         // Reuse: allocate a few blocks (partially fill) — should land back in
         // the pooled segment via the free-list path with no syscalls.
@@ -343,10 +361,15 @@ fn repeated_cycles_stay_zero_syscall() {
             }
         }
 
-        let decommit_after_cycle2_pool = AllocCore::dbg_decommit_count();
         assert_eq!(
-            decommit_after_cycle2_pool, decommit_after_cycle1_pool,
-            "cycle 2: re-admission to the pool must not decommit either"
+            AllocCore::dbg_decommit_count(),
+            decommit_before,
+            "neither admission to the pool may decommit"
+        );
+        assert_eq!(
+            a.dbg_grow_commit_count(),
+            grow_before,
+            "reuse must not grow the frontier"
         );
     }
 }
@@ -371,6 +394,7 @@ fn metadata_survives_pool_cycle() {
     {
         let base = seg_base(second_ptr);
 
+        let decommit_before = AllocCore::dbg_decommit_count();
         let frontier_before = a.dbg_committed_payload_end_for(second_ptr).unwrap();
         assert!(frontier_before > 0, "frontier should be readable");
 
@@ -384,9 +408,9 @@ fn metadata_survives_pool_cycle() {
         // R8-10: pool admission performs NO decommit at all, so
         // `dbg_decommit_count` must NOT have advanced by this point (contrast
         // with the pre-fix test, which asserted the opposite).
-        let decommit_count = AllocCore::dbg_decommit_count();
         assert_eq!(
-            decommit_count, 0,
+            AllocCore::dbg_decommit_count(),
+            decommit_before,
             "expected NO decommit events from an empty->pool cycle alone \
              (no release happened yet)"
         );

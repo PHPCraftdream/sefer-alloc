@@ -277,10 +277,11 @@ fn dead_thread_live_slots_stay_resolvable_and_removable_cross_thread() {
 // 3. Concurrent cross-thread churn: inserters hand handles to removers.
 // ---------------------------------------------------------------------------
 
-/// A drop-counting value so the concurrent test can assert no double-free.
+/// Counts its own drops: a sum over all values would hide a double drop behind
+/// another value that is still waiting for its deferred one.
 struct Counted {
     v: u64,
-    drops: Arc<AtomicUsize>,
+    drops: Arc<Vec<AtomicUsize>>,
 }
 impl Counted {
     fn id(&self) -> u64 {
@@ -289,7 +290,7 @@ impl Counted {
 }
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.drops.fetch_add(1, Ordering::Relaxed);
+        self.drops[self.v as usize].fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -333,7 +334,7 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     const CAP: usize = VALS_PER_INSERTER * N_INSERTERS;
 
     let region = Arc::new(ShardedRegion::<Counted>::with_shards(N_SHARDS, CAP));
-    let drops = Arc::new(AtomicUsize::new(0));
+    let drops: Arc<Vec<AtomicUsize>> = Arc::new((0..CAP).map(|_| AtomicUsize::new(0)).collect());
 
     // The queue and completion count share a mutex, preventing a completion
     // notification from being lost between the empty-queue check and wait.
@@ -357,7 +358,7 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
             s.spawn(move || {
                 let _completion = InserterCompletion(Arc::clone(&queue));
                 for seq in 0..VALS_PER_INSERTER as u64 {
-                    let id = u64::try_from(inserter_tid).unwrap() * 1_000_000 + seq;
+                    let id = (inserter_tid * VALS_PER_INSERTER) as u64 + seq;
                     let v = Counted {
                         v: id,
                         drops: Arc::clone(&drops),
@@ -440,14 +441,13 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     );
     assert_eq!(region.len(), 0, "I4: nothing is left");
 
-    // Removed values may drop deferred (epoch caveat), so only the upper bound
-    // is exact here.
+    // Removed values may drop deferred (epoch caveat), so a value may still be
+    // undropped here, but none may be dropped twice.
     drop(region);
-    let observed_drops = drops.load(Ordering::Relaxed);
-    assert!(
-        observed_drops <= inserted,
-        "no double-free: drops ({observed_drops}) <= inserted ({inserted})"
-    );
+    for (id, count) in drops.iter().enumerate() {
+        let count = count.load(Ordering::Relaxed);
+        assert!(count <= 1, "value {id} was dropped {count} times");
+    }
 }
 
 // ---------------------------------------------------------------------------
