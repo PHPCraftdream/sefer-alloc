@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..5e0928c252b28c186d9b9bc39ede7d80bc473881` (121 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 27, `docs` 29, `docs(changelog)` 3, `docs(config)` 3, `docs(evidence)` 3, `docs(perf)` 2, `docs(plans)` 3, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 27). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 37 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..037b7a210b77588bbeb939ac0184bab0bb5b60b3` (125 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 31, `docs(changelog)` 3, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 3, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 27). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 38 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -131,6 +131,10 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 119 | `ee188f4134cf` | 2026-12-31T09:09:55+01:00 | `test` | test: one lock per binary for the lazy commit tests, exactly one commit per batch, task #756 |
 | 120 | `958ed06d01cc` | 2026-12-31T09:09:56+01:00 | `test` | test: every ShardedRegion handle is removed, no other NUMA node is tried, moved bytes and the exact violation are seen, task #757 |
 | 121 | `5e0928c252b2` | 2026-12-31T09:11:27+01:00 | `docs(changelog)` | docs(changelog): fourth review before the release, tasks #755 to #757 |
+| 122 | `e2cb74a9face` | 2026-12-31T09:11:28+01:00 | `ci(evidence)` | ci(evidence): EV-1 request, the rows aged by the fourth release review, task #758 |
+| 123 | `bbbae8e87d26` | 2026-12-31T09:12:20+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #755 to #757 |
+| 124 | `56110f96fa31` | 2026-12-31T09:25:33+01:00 | `docs` | docs: counts of unsafe sites and test support files, task #757 |
+| 125 | `037b7a210b77` | 2026-12-31T09:34:05+01:00 | `docs(evidence)` | docs(evidence): receipts of the three rows re-checked on the fourth release review, task #758 |
 
 ## Default-feature impact
 
