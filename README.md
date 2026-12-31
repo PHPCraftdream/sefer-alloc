@@ -526,7 +526,7 @@ crate boundary.
 | File | Sites | Audit notes |
 |---|---:|---|
 | [`crates/core/sefer-alloc-api/src/lib.rs`](crates/core/sefer-alloc-api/src/lib.rs) | 9 | `GlobalAlloc` callback function pointer and non-unwind trampoline; `Allocator` implementation for `SeferAllocator`. Each raw pointer dereference/call, `realloc` call and resize copy or tail clear carries a local `// SAFETY:` proof. |
-| [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 10 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
+| [`crates/core/sefer-alloc-api/tests/contract.rs`](crates/core/sefer-alloc-api/tests/contract.rs) | 12 | Contract integration tests: direct byte access/deallocation and observing allocated buffers. |
 | [`crates/core/sefer-alloc-api/tests/miri_zst.rs`](crates/core/sefer-alloc-api/tests/miri_zst.rs) | 1 | Isolated zero-sized layout/no-op deallocation Miri test. |
 | [`crates/core/sefer-alloc-api/tests/refusal.rs`](crates/core/sefer-alloc-api/tests/refusal.rs) | 1 | Refusal contract test: writes, resizes and frees live blocks while the test hook refuses reservations. |
 | [`src/registry/p660_ranges_diag.rs`](src/registry/p660_ranges_diag.rs) | 2 | TEST-ONLY (`bench-internals` + `internals`): the bounded-trim experiment and the release counters of task #660, one scoped `unsafe` deref each of this thread's bound `HeapCore` under the `current_for_trim` contract. |
