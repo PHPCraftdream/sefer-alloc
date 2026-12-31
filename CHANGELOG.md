@@ -20,6 +20,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Third review before the release, tasks #748 to #752 (2026-12-31)
+
+- [correctness fix] The Large cache counts the live blocks it can hold exactly once, also in plain `production`. Blocks aligned to 4 MiB or more were taken off the count when freed but never added; a request the system refused stayed in it for ever; the block that replaces a cached one Windows cannot restore was missing, and so were blocks older than the count and, with `large-reserved-capacity`, growth in place. The count limits how much freed memory the cache keeps, so a heap may now keep more than before, still at most its recent peak of Large blocks in use, or less after a refused huge request. No memory was corrupted and no speed was measured.
+- [CI] Windows runs the 38 tests of incremental and refused commits in small segments. They had been compiled there to nothing, and on Linux each returned at once. They now require that the commit was refused, that nothing changed and that the retry works. They found no defect in the allocator. Two tests of `sefer-policy` that no job ran are run.
+- [tests] `sefer-concurrent`: the test of concurrent removal must remove something; two threads race for one handle in all three regions. Comments say where the short lock of the remote queue is taken.
+- [tests] A refused NUMA policy is followed by an ordinary reservation, checked through the allocator. `aligned-vmem` tests expect zero bytes only on systems where the crate promises them. README examples of `sefer-region` must keep the end of their imports; `ghost-lint` tests check the reason of a violation and all three sources of the fixture directory; `sefer-alloc-api` is tested growing from size 0.
+
 ### Second review before the release, tasks #740 to #745 (2026-12-30)
 
 - [process fix] The release workflow installs Rust 1.100.0: `sefer-alloc-api` needs it and could not be released with 1.97.0. `scripts/verify-release-crates.mjs` refuses a crate that needs a newer Rust than the workflow installs.
