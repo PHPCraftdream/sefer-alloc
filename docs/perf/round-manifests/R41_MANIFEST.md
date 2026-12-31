@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..54f0e52f70f5c853b738e2f83e731488366f4dba` (142 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 36, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 35, `test(api)` 1). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 41 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..15a98c8f3fba1f85f62aa6983ff29b63fa49056c` (146 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 30, `docs` 37, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 5, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 35, `test(api)` 1). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 42 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -152,6 +152,10 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 140 | `ccb219bd35ee` | 2026-12-31T23:28:35+01:00 | `test` | test: the density gate of Large regions with medium-classes, task #767 |
 | 141 | `b0282d69c859` | 2026-12-31T23:28:35+01:00 | `test` | test: return when the child process exits instead of sleeping the whole limit, task #769 |
 | 142 | `54f0e52f70f5` | 2026-12-31T23:28:36+01:00 | `docs` | docs: plan and changelog of the sixth review before the release, tasks #764 to #769 |
+| 143 | `6c12e99e0552` | 2026-12-31T23:37:12+01:00 | `ci(evidence)` | ci(evidence): EV-1 request, the rows aged by the sixth release review, task #768 |
+| 144 | `af9b2d6efd88` | 2026-12-31T23:37:12+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #764 to #769 |
+| 145 | `f7e37137eb11` | 2026-12-31T23:43:36+01:00 | `ci(evidence)` | ci(evidence): name the three rows of the EV-1 request, task #768 |
+| 146 | `15a98c8f3fba` | 2027-01-01T00:13:08+01:00 | `docs(evidence)` | docs(evidence): receipts of the three rows re-checked on the sixth release review, task #768 |
 
 ## Default-feature impact
 
