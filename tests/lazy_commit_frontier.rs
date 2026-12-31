@@ -50,6 +50,10 @@ use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
 
+#[path = "support/commit_serial.rs"]
+mod commit_serial;
+use commit_serial::commit_serial;
+
 /// The segment size constant (4 MiB).
 const SEGMENT: usize = SegmentLayout::SEGMENT;
 
@@ -71,6 +75,7 @@ fn small_meta_end() -> usize {
 /// frontier check before moving on to the SECOND (ordinary small) segment.
 #[test]
 fn fresh_small_segment_frontier_is_correct() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
     assert!(!prim_ptr.is_null());
@@ -198,6 +203,7 @@ fn fresh_small_segment_frontier_is_correct() {
 /// roundtrip.
 #[test]
 fn alloc_from_lazy_segment_is_writable() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Exhaust the primordial to get a second segment.
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
@@ -238,6 +244,7 @@ fn alloc_from_lazy_segment_is_writable() {
 /// exercise the bump cursor across different block sizes within the first chunk.
 #[test]
 fn multiple_classes_from_lazy_segment() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     // Exhaust the primordial.
     let prim_ptr = a.alloc(Layout::from_size_align(16, 8).unwrap());
@@ -288,6 +295,7 @@ fn multiple_classes_from_lazy_segment() {
 /// invariants; the const asserts here pin them from the test side.
 #[test]
 fn header_layout_asserts_hold() {
+    let _serial = commit_serial();
     // Runtime checks that match the crate's compile-time asserts.
     let meta_end = SegmentLayout::SMALL_META_END;
     assert_ne!(meta_end, 0, "small_meta_end must be non-zero");
@@ -307,6 +315,7 @@ fn header_layout_asserts_hold() {
 #[test]
 #[cfg(feature = "numa-aware")]
 fn eager_segment_has_full_span_frontier() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
@@ -330,6 +339,7 @@ fn eager_segment_has_full_span_frontier() {
 ///     already committed the whole segment): `SEGMENT`.
 #[test]
 fn primordial_frontier_is_correct() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());

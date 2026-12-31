@@ -47,6 +47,10 @@ use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
 
+#[path = "support/commit_serial.rs"]
+mod commit_serial;
+use commit_serial::commit_serial;
+
 /// The segment size constant (4 MiB).
 const SEGMENT: usize = SegmentLayout::SEGMENT;
 
@@ -93,6 +97,7 @@ fn seg_base(ptr: *mut u8) -> usize {
 /// by exactly one `GROW_CHUNK`.
 #[test]
 fn carve_at_frontier_commits_next_chunk() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
     let grow_chunk = a.dbg_grow_chunk();
 
@@ -173,6 +178,7 @@ fn carve_at_frontier_commits_next_chunk() {
 /// `GROW_COMMIT_COUNT` counter.
 #[test]
 fn carve_batch_one_commit_per_batch() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
     let _grow_chunk = a.dbg_grow_chunk();
 
@@ -262,6 +268,7 @@ fn carve_batch_one_commit_per_batch() {
 /// commit covering all of them. The frontier advances to the rounded end.
 #[test]
 fn batch_crossing_several_boundaries_one_commit() {
+    let _serial = commit_serial();
     // This test uses a very large batch of the largest small class to cross
     // multiple chunk boundaries in one shot.
     let (mut a, second_ptr) = alloc_past_primordial();
@@ -333,6 +340,7 @@ fn batch_crossing_several_boundaries_one_commit() {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn commit_failure_leaves_state_unchanged() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     // R8-5: on the eager legs (`numa-aware`, OR Unix/miri where the
@@ -417,6 +425,7 @@ fn commit_failure_leaves_state_unchanged() {
 /// up to SEGMENT) with correct data at every block.
 #[test]
 fn fill_entire_lazy_segment() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
     let base = seg_base(second_ptr);
 
@@ -459,6 +468,7 @@ fn fill_entire_lazy_segment() {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn carve_batch_commit_failure_returns_zero() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -526,6 +536,7 @@ fn carve_batch_commit_failure_returns_zero() {
 /// segment.
 #[test]
 fn primordial_frontier_matches_reservation_gate() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());

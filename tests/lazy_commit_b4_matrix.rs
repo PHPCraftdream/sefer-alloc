@@ -2,9 +2,11 @@
 //!
 //! Feature-gated: both lazy-commit features + `alloc-decommit` (both required for the
 //! full lifecycle: lazy reserve, grow-on-carve, decommit/pool/reuse).
-//! The seven fault-injection scenarios additionally require the TEST-ONLY
+//! The eight fault-injection scenarios additionally require the TEST-ONLY
 //! `lazy-commit-fault-injection` fixture feature (R2-19: the ordinary
-//! lazy-commit edges no longer pull in `aligned-vmem/fault-injection`).
+//! lazy-commit edges no longer pull in `aligned-vmem/fault-injection`). Four of
+//! them (the k-th commit for a block and for a batch, the retry, the pool
+//! eviction) also need `bench-internals`.
 //!
 //! These tests verify the B4 scenario list from R7_PLAN.md:
 //!   - First block of each chunk; block exactly on a chunk boundary.
@@ -59,6 +61,10 @@
 use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
+
+#[path = "support/commit_serial.rs"]
+mod commit_serial;
+use commit_serial::commit_serial;
 
 /// The segment size constant (4 MiB).
 const SEGMENT: usize = SegmentLayout::SEGMENT;
@@ -142,6 +148,7 @@ fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*m
 /// initial chunk.
 #[test]
 fn first_block_of_each_chunk() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -217,6 +224,7 @@ fn first_block_of_each_chunk() {
 /// fault on uncommitted memory.
 #[test]
 fn block_exactly_on_chunk_boundary() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -271,6 +279,7 @@ fn block_exactly_on_chunk_boundary() {
 /// would fault on write.
 #[test]
 fn batch_crosses_one_boundary_one_commit() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -308,9 +317,10 @@ fn batch_crosses_one_boundary_one_commit() {
             frontier_after > initial_frontier,
             "one-boundary batch must grow the committed frontier"
         );
-        assert!(
-            commits_after > commits_before,
-            "at least one commit should have fired for the batch"
+        assert_eq!(
+            commits_after - commits_before,
+            1,
+            "one commit covers the whole batch"
         );
         assert!(
             frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
@@ -327,6 +337,7 @@ fn batch_crosses_one_boundary_one_commit() {
 /// ONE commit covering them all.
 #[test]
 fn batch_crosses_several_boundaries() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -357,9 +368,10 @@ fn batch_crosses_several_boundaries() {
             frontier_after > initial_frontier,
             "multi-boundary batch must grow the committed frontier"
         );
-        assert!(
-            commits_after > commits_before,
-            "at least one commit should have fired for the multi-boundary batch"
+        assert_eq!(
+            commits_after - commits_before,
+            1,
+            "one commit covers the whole multi-boundary batch"
         );
         assert!(
             frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
@@ -414,6 +426,7 @@ fn fill_to_commit_frontier(a: &mut AllocCore) -> (usize, u32, u32, usize) {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn carve_block_commit_failure_state_unchanged() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -486,6 +499,7 @@ fn carve_block_commit_failure_state_unchanged() {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn carve_batch_commit_failure_returns_zero_blocks() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -537,6 +551,7 @@ fn carve_batch_commit_failure_returns_zero_blocks() {
 #[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn kth_commit_fails_carve_block() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -608,6 +623,7 @@ fn kth_commit_fails_carve_block() {
 #[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn kth_commit_fails_carve_batch() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -694,6 +710,7 @@ fn kth_commit_fails_carve_batch() {
 #[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn retry_after_failure_succeeds() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]

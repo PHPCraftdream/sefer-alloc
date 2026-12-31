@@ -16,6 +16,7 @@ use super::*;
 /// via grow-on-carve — this test used to assert exactly that re-growth.
 #[test]
 fn decommit_partial_recommit_continue() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -89,6 +90,7 @@ fn decommit_partial_recommit_continue() {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn pool_reuse_with_fault_mid_reuse() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -172,6 +174,7 @@ fn pool_reuse_with_fault_mid_reuse() {
 #[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn pool_eviction_release_partial_commit() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -303,6 +306,7 @@ fn pool_eviction_release_partial_commit() {
 /// verifying the metadata is intact and the live count is correct.
 #[test]
 fn cross_thread_free_partial_segment() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -373,6 +377,7 @@ fn cross_thread_free_partial_segment() {
 /// handles partial commit correctly.
 #[test]
 fn allocator_drop_partial_commit_no_fault() {
+    let _serial = commit_serial();
     // Create an allocator, allocate from a lazy segment (partially committed),
     // and drop the allocator. If the release path is buggy, this faults.
     // R8-5: only the genuine Windows-lazy leg produces a partially-committed
@@ -432,6 +437,7 @@ fn allocator_drop_partial_commit_no_fault() {
 /// frontier-value assertion below.
 #[test]
 fn primordial_metadata_committed_up_front() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
@@ -481,6 +487,7 @@ fn primordial_metadata_committed_up_front() {
 /// all zeros on blocks from freshly committed pages.
 #[test]
 fn alloc_zeroed_on_fresh_commit() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -549,6 +556,7 @@ fn alloc_zeroed_on_fresh_commit() {
 /// = eager (frontier == SEGMENT).
 #[test]
 fn numa_lazy_commit_gate() {
+    let _serial = commit_serial();
     // This test verifies the COMPILE-TIME gate exists by observing its effect.
     // The non-primordial segment's frontier mirrors `reserve_small_segment`'s
     // own 3-way cfg gate (R8-5, task #218): genuine Windows-lazy
@@ -592,6 +600,7 @@ fn numa_lazy_commit_gate() {
 /// and grow-on-carve can fire.
 #[test]
 fn eager_path_is_pure_noop() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
@@ -668,6 +677,7 @@ fn eager_path_is_pure_noop() {
 /// allocator. No faults at any stage.
 #[test]
 fn full_lazy_segment_lifecycle() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -728,6 +738,7 @@ fn full_lazy_segment_lifecycle() {
 /// bump cursor and frontier.
 #[test]
 fn multiple_size_classes_lazy() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]
@@ -778,6 +789,7 @@ fn multiple_size_classes_lazy() {
 #[cfg(feature = "lazy-commit-fault-injection")]
 #[test]
 fn b4_hook_does_not_break_b2() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(feature = "numa-aware", not(windows), miri))]

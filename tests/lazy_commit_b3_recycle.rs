@@ -63,6 +63,10 @@ use std::alloc::Layout;
 
 use sefer_alloc::{AllocCore, SegmentLayout};
 
+#[path = "support/commit_serial.rs"]
+mod commit_serial;
+use commit_serial::commit_serial;
+
 /// The segment size constant (4 MiB).
 const SEGMENT: usize = SegmentLayout::SEGMENT;
 
@@ -147,6 +151,7 @@ fn fill_and_empty_segment(a: &mut AllocCore, seg_ptr: *mut u8) -> (usize, Vec<*m
 /// post-pool frontier must equal the pre-pool (fully-carved) frontier.
 #[test]
 fn frontier_unchanged_across_pool_admission() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
     let lazy_first_chunk = a.dbg_lazy_first_chunk();
 
@@ -216,6 +221,7 @@ fn frontier_unchanged_across_pool_admission() {
 /// old decommit-on-admission block reproduces that red result.
 #[test]
 fn zero_syscalls_across_empty_pool_reuse_refill_cycle() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(not(windows), miri, feature = "numa-aware"))]
@@ -292,6 +298,7 @@ fn zero_syscalls_across_empty_pool_reuse_refill_cycle() {
 /// later re-admission).
 #[test]
 fn repeated_cycles_stay_zero_syscall() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(not(windows), miri, feature = "numa-aware"))]
@@ -351,6 +358,7 @@ fn repeated_cycles_stay_zero_syscall() {
 /// true both before and after task #223's fix.
 #[test]
 fn metadata_survives_pool_cycle() {
+    let _serial = commit_serial();
     let (mut a, second_ptr) = alloc_past_primordial();
 
     #[cfg(any(not(windows), miri, feature = "numa-aware"))]
@@ -400,6 +408,7 @@ fn metadata_survives_pool_cycle() {
 /// not pool admission.)
 #[test]
 fn primordial_and_pool_frontier_matches_reservation_gate() {
+    let _serial = commit_serial();
     let mut a = AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).unwrap();
     let p = a.alloc(Layout::from_size_align(64, 8).unwrap());
     assert!(!p.is_null());
