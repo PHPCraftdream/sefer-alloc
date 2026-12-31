@@ -440,7 +440,7 @@ impl AllocCore {
                     let old_size =
                         // SAFETY: `base` is the canonical registered segment root resolved under the allocator's table/route ownership protocol; the mapping stays live through this read (`SegmentHeader::read_at` # Safety).
                         unsafe { crate::alloc_core::segment_header::SegmentHeader::read_at(base) }.large_size;
-                    if self.try_grow_large_reserved_capacity(base, end) {
+                    if self.try_grow_large_reserved_capacity(base, end, old_layout.align()) {
                         #[allow(unsafe_code)]
                         // R25-1: scoped unsafe block, owner-realloc contract.
                         // SAFETY: `base` is the aligned base of this owner's
@@ -535,7 +535,12 @@ impl AllocCore {
     /// (`LARGE_RESERVED_CAP_GROWTH_FACTOR`).
     #[cfg(feature = "large-reserved-capacity")]
     #[inline]
-    fn try_grow_large_reserved_capacity(&mut self, base: *mut u8, required_end: usize) -> bool {
+    fn try_grow_large_reserved_capacity(
+        &mut self,
+        base: *mut u8,
+        required_end: usize,
+        _align: usize,
+    ) -> bool {
         #[allow(unsafe_code)] // R25-1: scoped unsafe block, owner-realloc contract.
         // SAFETY: `base` is the aligned base of this owner's live segment
         // with an initialized header; read-only, owner-held.
@@ -576,6 +581,8 @@ impl AllocCore {
         unsafe {
             SegmentHeader::set_span_usable_at(base, new_span_usable);
         }
+        #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
+        self.large_cache_note_grow(_align, new_span_usable - span_usable);
         true
     }
 
@@ -598,9 +605,9 @@ impl AllocCore {
     /// the final growth leg to 4 MiB raises the span to exactly 8 MiB.
     ///
     /// The adaptive Large-cache ledger is credited the live-byte delta
-    /// (`new_span_usable - span_usable`) so `adaptive.live` stays balanced
-    /// against `large_cache_note_free`'s span-sized debit at the eventual
-    /// dealloc.
+    /// (`new_span_usable - span_usable`) only for cache-eligible alignment
+    /// (`large_align < SEGMENT`), so `adaptive.live` stays balanced against
+    /// the matching dealloc debit.
     #[cfg(all(
         target_os = "linux",
         feature = "large-realloc-growth-room",
@@ -608,7 +615,12 @@ impl AllocCore {
         not(feature = "large-reserved-capacity")
     ))]
     #[inline]
-    fn try_grow_large_reserved_capacity(&mut self, base: *mut u8, required_end: usize) -> bool {
+    fn try_grow_large_reserved_capacity(
+        &mut self,
+        base: *mut u8,
+        required_end: usize,
+        _align: usize,
+    ) -> bool {
         #[allow(unsafe_code)] // R25-1: scoped unsafe block, owner-realloc contract.
         // SAFETY: `base` is the aligned base of this owner's live segment
         // with an initialized header; read-only, owner-held.
@@ -645,12 +657,10 @@ impl AllocCore {
             SegmentHeader::set_span_usable_at(base, new_span_usable);
         }
         // Adaptive delta: the heap's live Large bytes grow by exactly the
-        // frontier advance. (The hook twins live in `large_cache_adaptive.rs`
-        // under the same growth-room cfg AND `alloc-decommit`, so the call is
-        // gated the same way — standalone `large-realloc-growth-room` without
-        // `alloc-decommit` has no ledger to credit.)
+        // frontier advance. The hook twins are enabled under this growth-room
+        // configuration when `alloc-decommit` is enabled.
         #[cfg(feature = "alloc-decommit")]
-        self.large_cache_note_grow(new_span_usable - span_usable);
+        self.large_cache_note_grow(_align, new_span_usable - span_usable);
         true
     }
 

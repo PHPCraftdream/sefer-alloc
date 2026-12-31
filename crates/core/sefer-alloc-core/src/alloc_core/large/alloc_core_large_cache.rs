@@ -493,12 +493,17 @@ impl AllocCore {
     /// `trailing_ones() == 8`, correctly falling through to the extension
     /// arm exactly as the old `.position()` returning `None` did.
     ///
-    /// J14: both the base and the extension search read the occupancy words
-    /// (`large_cache_first_free`), so the extension no longer walks its slot
-    /// array and this function needs no sidecar dereference.
+    /// J14: both the base and extension searches read occupancy words. On the
+    /// first extension materialisation only, seed the adaptive live ledger
+    /// from registered cache-eligible spans; this occurs after the just-freed
+    /// block is unregistered and includes its pre-free size in the peak. No
+    /// ordinary cache operation walks the segment table.
     #[cfg(feature = "alloc-decommit")]
     #[inline]
-    pub(in crate::alloc_core) fn large_cache_find_free_slot(&mut self) -> Option<CombinedSlot> {
+    pub(in crate::alloc_core) fn large_cache_find_free_slot(
+        &mut self,
+        _current_usable: usize,
+    ) -> Option<CombinedSlot> {
         #[cfg(feature = "large-cache-extended")]
         if let Some(base_free) = self.large_cache_first_free(0, LARGE_CACHE_SLOTS) {
             return Some(base_free);
@@ -519,6 +524,8 @@ impl AllocCore {
                 // was leaked for the process lifetime).
                 let (ptr, vm) = large_cache_extended::reserve_large_cache_extension()?;
                 self.keep_extension_token(ptr, vm);
+                #[cfg(feature = "large-cache-adaptive")]
+                self.large_cache_seed_live(_current_usable);
             }
             self.large_cache_first_free(LARGE_CACHE_SLOTS, self.large_cache_scan_bound())
         }

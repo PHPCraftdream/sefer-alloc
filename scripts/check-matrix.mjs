@@ -371,7 +371,8 @@ export const PER_PR_ROWS = [
     kind: 'test',
     features: 'production large-reserved-capacity internals bench-internals',
     target: { flag: '--test', name: 'j13b_control_reserved_capacity_invalidation' },
-    note: 'The only row exercising the reserved-capacity + exact-span invalidation boundary (successful in-place reserved grow accounts once; failed grow preserves the token for the moving leg), deliberately without numa-aware.',
+    extraArgs: ['--test', 'large_reserved_capacity', '--test', 'large_cache_live'],
+    note: 'Runs the reserved-capacity invalidation control plus the large-reserved-capacity and large-cache-live integration suites; deliberately without numa-aware.',
   },
   {
     id: 'test-j13b-control-oom-shrink-invalidation',

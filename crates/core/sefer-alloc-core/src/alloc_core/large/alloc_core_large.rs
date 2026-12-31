@@ -306,11 +306,6 @@ impl AllocCore {
         let cache_usable = align < SEGMENT && !gate_check;
         #[cfg(all(feature = "alloc-decommit", not(feature = "large-region")))]
         let cache_usable = align < SEGMENT;
-        // It is still a Large allocation that no cached span served.
-        #[cfg(feature = "large-region")]
-        if gate_check {
-            self.region_check_miss(usable);
-        }
         #[cfg(feature = "alloc-decommit")]
         if cache_usable {
             let hit_idx = self.large_cache_best_fit(usable);
@@ -415,7 +410,6 @@ impl AllocCore {
                         growth,
                     );
                 }
-                self.large_cache_note_hit(slot.usable_size);
                 // The cache retains the committed reservation. Before
                 // registration, update the owner-side atomic legacy magic,
                 // size, alignment, and bump fields; the payload offset is
@@ -553,12 +547,12 @@ impl AllocCore {
                         core::sync::atomic::Ordering::Relaxed,
                     );
                 }
+                self.large_cache_note_hit(slot.usable_size);
                 return (Node::deref(slot.base.as_ptr(), hdr_aligned), false);
             }
-            // J14: a cache miss — a mistake if a recently gone span would have served it.
-            self.large_cache_note_miss(usable);
         }
 
+        // It is still a Large allocation that no cached span served.
         self.alloc_large_slow(
             size,
             align,
@@ -972,6 +966,11 @@ impl AllocCore {
         // SAFETY: `base` is the owner's live, initialized Large header root.
         unsafe { SegmentMeta::new(base) }.set_node_id(my_node);
 
+        #[cfg(feature = "alloc-decommit")]
+        if align < SEGMENT {
+            // J14: a successful cache miss; use the actual rounded span.
+            self.large_cache_note_miss(usable);
+        }
         // R9-1: fresh means OS-zeroed only on real OS backends; miri's
         // std::alloc fallback does not zero, so the freshness signal must be
         // withheld there (the caller then zeroes explicitly, restoring the

@@ -122,13 +122,6 @@ impl AllocCore {
         self.region_alloc_run(size, align).ok_or(false)
     }
 
-    /// A due check skipped the Large cache.
-    #[cold]
-    #[inline(never)]
-    pub(in crate::alloc_core) fn region_check_miss(&mut self, usable: usize) {
-        self.large_cache_note_miss(usable);
-    }
-
     /// The gate opened: the spans a region now replaces leave the Large cache,
     /// one slice per call. `true` once none is left.
     #[cold]
