@@ -484,7 +484,7 @@ impl<T> LockFreeRegion<T> {
         // else: generation is u32::MAX — RETIRE. Leave Vacant{next_free:None}
         // (already set by the mem::replace above), do NOT thread onto the free
         // list. Old handles still go stale (generation stays at MAX, slot is
-        // Vacant), and no fresh handle is ever minted at MAX for a reused slot.
+        // Vacant). No new handle can be minted for this retired slot.
 
         next.pages.set(page_idx, Page(Arc::new(new_page)));
         next.len -= 1;

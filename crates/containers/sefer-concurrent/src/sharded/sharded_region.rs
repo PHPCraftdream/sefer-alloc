@@ -666,8 +666,8 @@ impl<T> ShardedRegion<T> {
             return false;
         };
         // Owner path iff THIS thread claimed this shard. Otherwise remote
-        // (lock-free, no owner mutex). A thread that never claimed (TLS empty)
-        // is remote for every handle.
+        // (no writer mutex of the owner; briefly the queue mutex). A thread that
+        // never claimed (TLS empty) is remote for every handle.
         let mine = self.my_shard() == Some(handle.shard);
         if mine {
             shard.remove(handle.inner)

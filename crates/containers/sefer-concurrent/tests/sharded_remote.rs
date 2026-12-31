@@ -6,22 +6,23 @@
 //!
 //! 1. **Cross-thread remove proptest (~64 cases)** — thread A inserts handles
 //!    (claiming a shard); thread B removes A's handles from a DIFFERENT thread
-//!    (the remote-evict path, lock-free, no owner mutex). I1–I4 hold; a stale
-//!    handle is a no-op; accounting tracks across the cross-thread removes.
+//!    (the remote-evict path, without the owner writer mutex; remote removal
+//!    briefly takes the queue mutex). I1–I4 hold; a stale handle is a no-op;
+//!    accounting tracks across the cross-thread removes.
 //! 2. **Thread-death + adoption** — a thread inserts, returns its handles, and
 //!    EXITS. Its LIVE slots stay resolvable from another thread (reads do not
 //!    depend on shard ownership); the handles are then removed cross-thread.
 //!    A new thread can claim the released shard (lifecycle reuse).
 //! 3. **Concurrent cross-thread churn** — several inserter threads mint
 //!    handles handed to several remover threads; no double-free, no lost value,
-//!    accounting holds at the join.
+//!    accounting holds after inserters finish and removers drain the queue.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Condvar, Mutex};
 use std::thread::scope;
 
 use proptest::prelude::*;
-use sefer_concurrent::{ShardedHandle, ShardedRegion};
+use sefer_concurrent::{EpochRegion, LockFreeRegion, ShardedHandle, ShardedRegion};
 
 // ---------------------------------------------------------------------------
 // A drop-counting payload (mirrors tests/sharded.rs / tests/epoch.rs).
@@ -292,14 +293,35 @@ impl Drop for Counted {
     }
 }
 
-/// A shared queue of `(handle, value-id)` handed from inserter threads to
-/// remover threads (factored out to keep clippy's `type_complexity` happy).
-type HandoffQueue = Arc<Mutex<Vec<(ShardedHandle<Counted>, u64)>>>;
+/// Handles are handed off with the inserter-completion count under the same
+/// mutex, so removers can sleep on the condition variable without a lost wakeup.
+struct HandoffState {
+    pending: Vec<(ShardedHandle<Counted>, u64)>,
+    finished_inserters: usize,
+}
+
+type SurvivorList = Arc<Mutex<Vec<(ShardedHandle<Counted>, u64)>>>;
+type HandoffQueue = Arc<(Mutex<HandoffState>, Condvar)>;
+
+/// Marks an inserter complete even when its body unwinds, allowing removers to
+/// finish draining instead of waiting forever for a completion notification.
+struct InserterCompletion(HandoffQueue);
+
+impl Drop for InserterCompletion {
+    fn drop(&mut self) {
+        let (state, available) = &*self.0;
+        let mut state = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.finished_inserters += 1;
+        available.notify_all();
+    }
+}
 
 /// Several inserter threads mint handles and push them into a shared queue;
 /// several remover threads drain the queue and remove them cross-thread. At
-/// the join: no double-free (each handle removed at most once), accounting
-/// holds (len == survivors), and every survivor resolves. This exercises the
+/// completion: every inserter has finished, the queue is empty, no double-free
+/// occurred, and accounting holds (len == survivors). This exercises the
 /// remote-evict path under real concurrency (not just two sequential threads).
 #[test]
 fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
@@ -313,9 +335,18 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     let region = Arc::new(ShardedRegion::<Counted>::with_shards(N_SHARDS, CAP));
     let drops = Arc::new(AtomicUsize::new(0));
 
-    // The shared queue of (handle, value-id) handed from inserters to removers.
-    let queue: HandoffQueue = Arc::new(Mutex::new(Vec::new()));
+    // The queue and completion count share a mutex, preventing a completion
+    // notification from being lost between the empty-queue check and wait.
+    let queue: HandoffQueue = Arc::new((
+        Mutex::new(HandoffState {
+            pending: Vec::new(),
+            finished_inserters: 0,
+        }),
+        Condvar::new(),
+    ));
     let total_inserted = Arc::new(AtomicUsize::new(0));
+    let total_removed = Arc::new(AtomicUsize::new(0));
+    let survivors: SurvivorList = Arc::new(Mutex::new(Vec::new()));
 
     scope(|s| {
         // Inserters.
@@ -325,6 +356,7 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
             let drops = Arc::clone(&drops);
             let total_inserted = Arc::clone(&total_inserted);
             s.spawn(move || {
+                let _completion = InserterCompletion(Arc::clone(&queue));
                 for seq in 0..VALS_PER_INSERTER as u64 {
                     let id = u64::try_from(inserter_tid).unwrap() * 1_000_000 + seq;
                     let v = Counted {
@@ -332,37 +364,81 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
                         drops: Arc::clone(&drops),
                     };
                     if let Ok(h) = region.insert(v) {
-                        queue.lock().unwrap().push((h, id));
+                        let (state, available) = &*queue;
+                        let mut state = state
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        state.pending.push((h, id));
                         total_inserted.fetch_add(1, Ordering::Relaxed);
+                        available.notify_one();
                     }
                 }
             });
         }
-        // Removers: drain the queue and remove handles cross-thread.
+        // The remover threads wait on the queue condition variable rather than
+        // polling or spinning; synchronization also makes the empty check safe.
+        // `state.pending` and completion are guarded by the same mutex.
         for _ in 0..N_REMOVERS {
             let region = Arc::clone(&region);
             let queue = Arc::clone(&queue);
+            let total_removed = Arc::clone(&total_removed);
+            let survivors = Arc::clone(&survivors);
             s.spawn(move || loop {
-                // pop under lock; process outside the lock.
-                let next = queue.lock().unwrap().pop();
-                let Some((h, _id)) = next else { break };
-                let removed = region.remove(h);
-                if removed {
+                let next = {
+                    let (state, available) = &*queue;
+                    let mut state = state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    loop {
+                        if let Some(next) = state.pending.pop() {
+                            break Some(next);
+                        }
+                        if state.finished_inserters == N_INSERTERS {
+                            break None;
+                        }
+                        state = available
+                            .wait(state)
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    }
+                };
+                let Some((h, id)) = next else { break };
+                if region.remove(h) {
+                    total_removed.fetch_add(1, Ordering::Relaxed);
                     // Second remove must be a no-op (no double-free).
                     assert!(
                         !region.remove(h),
                         "second cross-thread remove must be a no-op (no double-free)"
                     );
+                } else {
+                    survivors
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push((h, id));
                 }
             });
         }
     });
 
-    // After the join, anything still in the queue was not removed — it is a
-    // survivor. Drain and count.
-    let leftover: Vec<_> = queue.lock().unwrap().drain(..).collect();
-    let survivors = leftover.len();
-    for (h, id) in &leftover {
+    let (state, _) = &*queue;
+    let state = state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert_eq!(
+        state.finished_inserters, N_INSERTERS,
+        "all inserters finished"
+    );
+    assert!(
+        state.pending.is_empty(),
+        "removers drained the completed queue"
+    );
+    drop(state);
+
+    let survivors = Arc::try_unwrap(survivors)
+        .unwrap_or_else(|_| panic!("removers relinquished survivor list"))
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let survivor_count = survivors.len();
+    for (h, id) in &survivors {
         assert_eq!(
             region.get_with(*h, Counted::id),
             Some(*id),
@@ -371,9 +447,19 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     }
 
     let inserted = total_inserted.load(Ordering::Relaxed);
+    let removed = total_removed.load(Ordering::Relaxed);
+    assert!(
+        removed > 0,
+        "the concurrent removers must win at least once"
+    );
+    assert_eq!(
+        inserted,
+        removed + survivor_count,
+        "inserted == removed + survivors"
+    );
     assert_eq!(
         region.len(),
-        survivors,
+        survivor_count,
         "I4: len == survivors after concurrent cross-thread churn"
     );
 
@@ -381,11 +467,11 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
     // survivors). Removed values may drop deferred (epoch caveat) — so the
     // drop count is AT LEAST survivors and AT MOST inserted (no double-free).
     drop(region);
-    drop(leftover);
+    drop(survivors);
     let observed_drops = drops.load(Ordering::Relaxed);
     assert!(
-        observed_drops >= survivors,
-        "at least every survivor dropped once (survivors={survivors}, drops={observed_drops})"
+        observed_drops >= survivor_count,
+        "at least every survivor dropped once (survivors={survivor_count}, drops={observed_drops})"
     );
     assert!(
         observed_drops <= inserted,
@@ -394,7 +480,234 @@ fn concurrent_cross_thread_remove_never_double_frees_and_accounts() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Shard-token leak regression: a won-but-untracked `occupied` token must
+// 4. Concurrent single-handle removal races across all region tiers.
+// ---------------------------------------------------------------------------
+
+/// Starts two `FnOnce` contenders together and joins both before returning.
+fn race_two_removers<L, R, LO, RO>(left: L, right: R) -> (LO, RO)
+where
+    L: FnOnce(&Barrier) -> LO + Send,
+    R: FnOnce(&Barrier) -> RO + Send,
+    LO: Send,
+    RO: Send,
+{
+    let start = Barrier::new(2);
+    scope(|s| {
+        let left = s.spawn({
+            let start = &start;
+            move || left(start)
+        });
+        let right = s.spawn({
+            let start = &start;
+            move || right(start)
+        });
+        (
+            left.join().expect("left remover panicked"),
+            right.join().expect("right remover panicked"),
+        )
+    })
+}
+
+/// Two threads race to remove the same capacity-one sharded handle. One is
+/// explicitly bound to the handle's shard (owner route); the other is unbound
+/// (remote route). Repeat with a fresh generation each round, and verify
+/// capacity reuse, full rejection, and stale-handle behavior after reuse.
+#[test]
+fn concurrent_same_handle_remove_race_sharded_owner_and_remote() {
+    const ROUNDS: u64 = 16;
+    let region = ShardedRegion::<u64>::with_shards(1, 1);
+
+    for round in 0..ROUNDS {
+        let handle = region.insert(round).expect("capacity-one slot is empty");
+        assert_eq!(region.get_cloned(handle), Some(round));
+
+        let (bound_result, unbound_won) = race_two_removers(
+            |start| {
+                let did_bind = region.bind_current_thread_to_shard(0);
+                start.wait();
+                (did_bind, region.remove(handle))
+            },
+            |start| {
+                start.wait();
+                region.remove(handle)
+            },
+        );
+
+        assert!(bound_result.0, "bound remover must bind shard 0");
+        assert_eq!(
+            u8::from(bound_result.1) + u8::from(unbound_won),
+            1,
+            "exactly one of the owner and remote removers wins"
+        );
+        assert!(
+            !region.remove(handle),
+            "repeat remove after join must be false"
+        );
+        assert!(!region.remove(handle), "second repeat remove must be false");
+        assert_eq!(
+            region.len(),
+            0,
+            "winning removal decrements len exactly once"
+        );
+
+        let fresh = region
+            .insert(round + 100)
+            .expect("removed slot is reusable");
+        assert_ne!(fresh, handle, "reuse must mint a fresh handle");
+        assert_eq!(
+            region.insert(round + 200),
+            Err(round + 200),
+            "full capacity returns the original rejected value"
+        );
+        assert_eq!(region.get_cloned(fresh), Some(round + 100));
+        assert_eq!(
+            region.get_cloned(handle),
+            None,
+            "old handle stays stale after reuse"
+        );
+        assert!(region.remove(fresh), "cleanup of the reused slot succeeds");
+        assert_eq!(region.len(), 0);
+    }
+}
+
+/// Two threads race on the same `EpochRegion` handle for several generations.
+/// Every round checks the unique CAS winner, idempotent removal, reuse, stale
+/// reads, and the capacity-one full-insert return contract.
+#[test]
+fn concurrent_same_handle_remove_race_epoch() {
+    const ROUNDS: u64 = 16;
+    let region = EpochRegion::<u64>::with_capacity(1);
+
+    for round in 0..ROUNDS {
+        let handle = region.insert(round).expect("capacity-one slot is empty");
+        assert_eq!(region.get_cloned(handle), Some(round));
+
+        let (left_won, right_won) = race_two_removers(
+            |start| {
+                start.wait();
+                region.remove(handle)
+            },
+            |start| {
+                start.wait();
+                region.remove(handle)
+            },
+        );
+        assert_eq!(
+            u8::from(left_won) + u8::from(right_won),
+            1,
+            "exactly one epoch remover wins"
+        );
+        assert!(
+            !region.remove(handle),
+            "repeat remove after join must be false"
+        );
+        assert!(!region.remove(handle), "second repeat remove must be false");
+        assert_eq!(
+            region.len(),
+            0,
+            "winning removal decrements len exactly once"
+        );
+
+        let fresh = region
+            .insert(round + 100)
+            .expect("removed slot is reusable");
+        assert_ne!(fresh, handle, "reuse must mint a fresh handle");
+        assert_eq!(
+            region.insert(round + 200),
+            Err(round + 200),
+            "full capacity returns the original rejected value"
+        );
+        assert_eq!(region.get_cloned(fresh), Some(round + 100));
+        assert_eq!(
+            region.get_cloned(handle),
+            None,
+            "old handle stays stale after reuse"
+        );
+        assert!(region.remove(fresh), "cleanup of the reused slot succeeds");
+        assert_eq!(region.len(), 0);
+    }
+}
+
+/// Two threads race on a lock-free region handle. Exactly one removal returns
+/// the pre-held `Arc` allocation, both repeated removes return `None`, and a
+/// reused slot does not make the old handle resolve again.
+#[test]
+fn concurrent_same_handle_remove_race_lock_free() {
+    const ROUNDS: u64 = 16;
+    let region = LockFreeRegion::<u64>::new();
+
+    for round in 0..ROUNDS {
+        let handle = region.insert(round);
+        let held = region.get(handle).expect("fresh handle resolves");
+
+        let (left_removed, right_removed) = race_two_removers(
+            |start| {
+                start.wait();
+                region.remove(handle)
+            },
+            |start| {
+                start.wait();
+                region.remove(handle)
+            },
+        );
+
+        let left_won = left_removed.is_some();
+        let right_won = right_removed.is_some();
+        assert_ne!(
+            left_won, right_won,
+            "exactly one lock-free remover returns Some"
+        );
+        let removed = left_removed
+            .as_ref()
+            .or(right_removed.as_ref())
+            .expect("one remover returns the value");
+        assert!(
+            Arc::ptr_eq(removed, &held),
+            "winner returns the pre-held allocation"
+        );
+        assert!(
+            region.remove(handle).is_none(),
+            "repeat remove after join must be None"
+        );
+        assert!(
+            region.remove(handle).is_none(),
+            "second repeat remove must be None"
+        );
+        assert_eq!(
+            region.len(),
+            0,
+            "winning removal decrements len exactly once"
+        );
+        drop(left_removed);
+        drop(right_removed);
+        drop(held);
+
+        let fresh = region.insert(round + 100);
+        assert_ne!(fresh, handle, "reuse must mint a fresh handle");
+        // The region can grow, so only the slot number shows that it was reused.
+        #[cfg(feature = "bench-internals")]
+        assert_eq!(
+            fresh,
+            region._forge_handle_for_tests(0, 2 * u32::try_from(round).unwrap() + 1),
+            "the removed slot is taken again"
+        );
+        assert_eq!(region.get(fresh).as_deref(), Some(&(round + 100)));
+        assert_eq!(
+            region.get(handle),
+            None,
+            "old handle stays stale after reuse"
+        );
+
+        assert!(
+            region.remove(fresh).is_some(),
+            "reused slot cleanup succeeds"
+        );
+        assert_eq!(region.len(), 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Shard-token leak regression: a won-but-untracked `occupied` token must
 //    be tracked and released at thread exit, not leaked forever.
 // ---------------------------------------------------------------------------
 //
