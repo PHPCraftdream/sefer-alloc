@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..87556a2aae1c43f351dfafe110fc1d1ba8cdc227` (114 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 27, `docs` 27, `docs(changelog)` 2, `docs(config)` 3, `docs(evidence)` 3, `docs(perf)` 2, `docs(plans)` 2, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 24). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 36 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..5e0928c252b28c186d9b9bc39ede7d80bc473881` (121 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 27, `docs` 29, `docs(changelog)` 3, `docs(config)` 3, `docs(evidence)` 3, `docs(perf)` 2, `docs(plans)` 3, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 27). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 37 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -124,6 +124,13 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 112 | `a2818e7a2745` | 2026-12-31T06:57:09+01:00 | `docs(changelog)` | docs(changelog): third review before the release, tasks #748 to #752 |
 | 113 | `b0c66e54410a` | 2026-12-31T07:21:34+01:00 | `docs(evidence)` | docs(evidence): receipts of 10 rows re-checked on the third release review, task #753 |
 | 114 | `87556a2aae1c` | 2026-12-31T07:27:00+01:00 | `docs(evidence)` | docs(evidence): receipts of the other 15 rows re-checked on the third release review, task #753 |
+| 115 | `b0a5f607756e` | 2026-12-31T07:29:24+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #748 to #753 |
+| 116 | `2d8d10f10063` | 2026-12-31T07:39:21+01:00 | `docs` | docs: the generated long-jobs report and the last pinned count of the test inventory, task #753 |
+| 117 | `a40e5a0b7eef` | 2026-12-31T09:09:55+01:00 | `docs(plans)` | docs(plans): plan of the fourth release review |
+| 118 | `c966049b2044` | 2026-12-31T09:09:55+01:00 | `test` | test: the recount of live Large bytes must happen, a region block is never counted, task #755 |
+| 119 | `ee188f4134cf` | 2026-12-31T09:09:55+01:00 | `test` | test: one lock per binary for the lazy commit tests, exactly one commit per batch, task #756 |
+| 120 | `958ed06d01cc` | 2026-12-31T09:09:56+01:00 | `test` | test: every ShardedRegion handle is removed, no other NUMA node is tried, moved bytes and the exact violation are seen, task #757 |
+| 121 | `5e0928c252b2` | 2026-12-31T09:11:27+01:00 | `docs(changelog)` | docs(changelog): fourth review before the release, tasks #755 to #757 |
 
 ## Default-feature impact
 
