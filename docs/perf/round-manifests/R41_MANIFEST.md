@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..13f4ea0ea76480ff2e8bcaf4b379f39b0de73ea0` (135 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 34, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 31). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 38 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..54f0e52f70f5c853b738e2f83e731488366f4dba` (142 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 36, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 35, `test(api)` 1). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 41 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -145,6 +145,13 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 133 | `c8679391e200` | 2026-12-31T10:52:09+01:00 | `docs` | docs: test file count and the changed Windows step, tasks #759 and #761 |
 | 134 | `7c605f626d8f` | 2026-12-31T11:14:00+01:00 | `test` | test: the largest small size depends on the alignment on Windows, found by the new CI row, task #759 |
 | 135 | `13f4ea0ea764` | 2026-12-31T11:14:00+01:00 | `docs(plans)` | docs(plans): the third wrong check, task #759 |
+| 136 | `548a9c7ff63d` | 2026-12-31T11:14:42+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #759 to #762 |
+| 137 | `193846aeea27` | 2026-12-31T23:28:35+01:00 | `test(api)` | test(api): use only the pointer grow_zeroed returned, check the tail after a refusal, task #764 |
+| 138 | `e52cd60d4fc3` | 2026-12-31T23:28:35+01:00 | `test` | test: the last heap slot comes back without a thread key; one drop per value in the sharded region, task #765 |
+| 139 | `35aeea04363e` | 2026-12-31T23:28:35+01:00 | `test` | test: lazy commit tests require the growth and the refusal they describe, task #766 |
+| 140 | `ccb219bd35ee` | 2026-12-31T23:28:35+01:00 | `test` | test: the density gate of Large regions with medium-classes, task #767 |
+| 141 | `b0282d69c859` | 2026-12-31T23:28:35+01:00 | `test` | test: return when the child process exits instead of sleeping the whole limit, task #769 |
+| 142 | `54f0e52f70f5` | 2026-12-31T23:28:36+01:00 | `docs` | docs: plan and changelog of the sixth review before the release, tasks #764 to #769 |
 
 ## Default-feature impact
 
