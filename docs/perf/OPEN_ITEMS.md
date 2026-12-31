@@ -1200,6 +1200,20 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
     > - **Evidence:** `docs/perf/T721_RESULTS.md`, `docs/perf/p651/p651_tools.py` (`KEEP_MT`),
     >   `examples/p321_mt_judge/report.rs`.
 
+317. **[L] Two small costs of the magazine that nobody measured.** (Filed 2026-12-31, task #754.)
+
+    > **Current state**
+    > - **Status:** OPEN — seen in the code, no measurement, no claim of a gain.
+    > - **Current-number-or-verdict:** (1) `small-lane-batch`: when the last block of a
+    >   magazine is issued, `drop_top` reads slot 127 and prefetches it for writing, an old
+    >   block or null and not the next block. (2) Classes above 4096 bytes: each free over the
+    >   limit evicts one block through the general flush, which looks its segment up again.
+    >   P631 removed the whole issue prefetch: 1.045 in `grow64`, 0.952 in `wild` and 0.953 in
+    >   `phase` on Intel, 0.993 to 1.013 on AMD, so both processor families must be measured.
+    > - **Next trigger:** task #754, after the release and after the batches of 16 bytes (#747).
+    > - **Evidence:** `docs/plans/2026-12-31-release-review-3-plan.md`,
+    >   `docs/perf/P631_PRODUCTION_FAST_LEVERS_RESULTS.md`.
+
 316. **[L] A block aligned above 16 still costs more than one aligned to 16.** (Filed 2026-12-29, task #723.)
 
     > **Current state**
