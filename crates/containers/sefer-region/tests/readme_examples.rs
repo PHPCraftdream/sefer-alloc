@@ -54,11 +54,10 @@ fn lines(text: &str) -> Vec<String> {
     // rustfmt orders the names of an import, the README need not.
     for line in lines.iter_mut().filter(|line| line.starts_with("use ")) {
         if let Some((path, names)) = line.split_once('{') {
-            let mut names: Vec<_> = names
-                .trim_end_matches("};")
-                .split(',')
-                .map(str::trim)
-                .collect();
+            let Some(names) = names.strip_suffix("};") else {
+                continue;
+            };
+            let mut names: Vec<_> = names.split(',').map(str::trim).collect();
             names.sort_unstable();
             *line = format!("{path}{{{}}};", names.join(", "));
         }
@@ -121,6 +120,10 @@ fn a_changed_readme_example_is_refused() {
         (
             "use sefer_region::SyncRegion;",
             "use sefer_region::sync::SyncRegion;",
+        ),
+        (
+            "use sefer_region::{Region, Handle};",
+            "use sefer_region::{Region, Handle",
         ),
         ("use std::sync::Arc;\n", ""),
         (second, first),

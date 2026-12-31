@@ -43,6 +43,64 @@ fn alignment_zst_and_collection_lifetimes() {
 
 #[test]
 #[allow(unsafe_code)]
+fn zeroed_allocation_returns_aligned_empty_block() {
+    let a = allocator();
+    let layout = Layout::from_size_align(0, 4096).unwrap();
+    let zeroed = a.allocate_zeroed(layout).unwrap();
+    assert_eq!(zeroed.len(), 0);
+    assert_ne!(zeroed.cast::<u8>().as_ptr().addr(), 0);
+    assert_eq!(zeroed.cast::<u8>().as_ptr().addr() % layout.align(), 0);
+    // SAFETY: zero-sized deallocation is a no-op; this is the returned pointer/layout pair.
+    unsafe { a.deallocate(zeroed.cast::<u8>(), layout) };
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn grow_from_zero_handles_same_and_changed_alignment() {
+    let a = allocator();
+    for (old_align, new_align) in [(16, 16), (8, 16)] {
+        let old = Layout::from_size_align(0, old_align).unwrap();
+        let new = Layout::from_size_align(96, new_align).unwrap();
+        let source = a.allocate(old).unwrap();
+        // SAFETY: source is the live zero-sized allocation and new is larger.
+        let grown = unsafe { a.grow(source.cast::<u8>(), old, new) }.unwrap();
+        assert_eq!(grown.len(), new.size());
+        assert_eq!(grown.cast::<u8>().as_ptr().addr() % new.align(), 0);
+        // SAFETY: grown is the live allocation returned with new layout.
+        unsafe { a.deallocate(grown.cast::<u8>(), new) };
+    }
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn grow_zeroed_from_zero_clears_entire_reused_allocation() {
+    let a = allocator();
+    for (old_align, new_align) in [(16, 16), (8, 16)] {
+        let old = Layout::from_size_align(0, old_align).unwrap();
+        let new = Layout::from_size_align(96, new_align).unwrap();
+        let dirty = a.allocate(new).unwrap();
+        let dirty_addr = dirty.cast::<u8>().as_ptr().addr();
+        // SAFETY: dirty is a live allocation covering new.size() bytes.
+        unsafe { dirty.cast::<u8>().as_ptr().write_bytes(0xCC, new.size()) };
+        // SAFETY: dirty is freed with the exact layout used to allocate it.
+        unsafe { a.deallocate(dirty.cast::<u8>(), new) };
+
+        let source = a.allocate(old).unwrap();
+        // SAFETY: source is the live zero-sized allocation and new is larger.
+        let grown = unsafe { a.grow_zeroed(source.cast::<u8>(), old, new) }.unwrap();
+        assert_eq!(grown.len(), new.size());
+        assert_eq!(grown.cast::<u8>().as_ptr().addr() % new.align(), 0);
+        assert_eq!(grown.cast::<u8>().as_ptr().addr(), dirty_addr);
+        // SAFETY: grown covers all new.size() bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(grown.cast::<u8>().as_ptr(), new.size()) };
+        assert!(bytes.iter().all(|byte| *byte == 0));
+        // SAFETY: grown is the live allocation returned with new layout.
+        unsafe { a.deallocate(grown.cast::<u8>(), new) };
+    }
+}
+
+#[test]
+#[allow(unsafe_code)]
 fn grow_shrink_change_alignment_and_zero_tail() {
     let a = allocator();
     let old = Layout::from_size_align(96, 8).unwrap();
