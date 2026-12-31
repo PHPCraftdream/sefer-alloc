@@ -30,6 +30,19 @@ use sefer_alloc::SegmentLayout;
 const MIN_BLOCK: usize = SegmentLayout::MIN_BLOCK;
 const MIN_BLOCK_SHIFT: u32 = SegmentLayout::MIN_BLOCK_SHIFT;
 
+/// How many classes a request with `align <= MIN_BLOCK` may use. Written out here,
+/// not read from the crate: under `aligned-medium-classes` alone Windows has six
+/// more classes, for larger alignments only.
+const SMALL_ALIGN_CLASSES: usize = if cfg!(all(
+    target_os = "windows",
+    feature = "aligned-medium-classes",
+    not(feature = "medium-classes")
+)) {
+    49
+} else {
+    SegmentLayout::SIZE_CLASS_TABLE.len()
+};
+
 /// Independent, generic re-implementation of the crate's `class_for`
 /// algorithm over the public tables. `shift` is a runtime value on purpose.
 fn model_class_for(size: usize, align: usize) -> Option<usize> {
@@ -43,7 +56,7 @@ fn model_class_for(size: usize, align: usize) -> Option<usize> {
     }
     let seed = s2c[seed_idx] as usize;
     if align <= (1usize << shift) {
-        return Some(seed);
+        return (seed < SMALL_ALIGN_CLASSES).then_some(seed);
     }
     // Slow path: smallest class at/after `seed` whose block size is a
     // multiple of `align` (linear scan — provably the same answer as the

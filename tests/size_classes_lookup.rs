@@ -18,6 +18,19 @@
 
 use sefer_alloc::SegmentLayout;
 
+/// How many classes a request with `align <= MIN_BLOCK` may use. Written out here,
+/// not read from the crate: under `aligned-medium-classes` alone Windows has six
+/// more classes, for larger alignments only.
+const SMALL_ALIGN_CLASSES: usize = if cfg!(all(
+    target_os = "windows",
+    feature = "aligned-medium-classes",
+    not(feature = "medium-classes")
+)) {
+    49
+} else {
+    SegmentLayout::SIZE_CLASS_TABLE.len()
+};
+
 /// The reference classifier — a faithful re-implementation of the current
 /// contract, rebuilt here over the public `SIZE_CLASS_TABLE` so the test does
 /// not trust the crate's own `class_for`. Returns the smallest class index
@@ -28,8 +41,13 @@ use sefer_alloc::SegmentLayout;
 fn linear_scan_class_for(size: usize, align: usize) -> Option<usize> {
     let need = if size > align { size } else { align };
     let table = SegmentLayout::SIZE_CLASS_TABLE;
+    let classes = if align <= SegmentLayout::MIN_BLOCK {
+        SMALL_ALIGN_CLASSES
+    } else {
+        table.len()
+    };
     let mut i = 0;
-    while i < table.len() {
+    while i < classes {
         if table[i] >= need && table[i].is_multiple_of(align) {
             return Some(i);
         }
