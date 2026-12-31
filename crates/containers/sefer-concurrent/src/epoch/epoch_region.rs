@@ -401,7 +401,7 @@ impl<T> EpochRegion<T> {
     /// Serialised against other writers for free-list bookkeeping; readers are
     /// never blocked. First drains the remote-free queue (a remote remover may
     /// have freed slots since the owner's last op), then claims a vacant slot,
-    /// installs the value under a pinned epoch guard, and returns the handle
+    /// installs the value without pinning an epoch guard, and returns the handle
     /// carrying the slot's current generation.
     ///
     /// # Errors
