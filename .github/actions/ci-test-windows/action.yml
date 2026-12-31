@@ -36,14 +36,33 @@ runs:
       if: ${{ !cancelled() }}
       run: cargo test --locked --release --features "production internals bench-internals" --no-fail-fast --test global_alloc --test global_alloc_mt --test heap_core_depot --test g1_k7_depot_overflow --test nl7_safe_large_realloc_integrity --test nl3_safe_xthread_churn_integrity --test global_alloc_installed --test nl3_xthread_pingpong_reuse
       shell: bash
+    # Production release integrity tests (Windows) run first to keep the
+    # optimized allocator checks separate from test-only fault-injection.
+    - name: lazy-commit fault-injection release regressions (Windows)
+      if: ${{ !cancelled() }}
+      run: |
+        set -uo pipefail
+        failed=0 # every file runs, also after a red one
+        cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_b2_grow -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b2-grow-windows.log" || failed=1
+        grep -F "result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b2-grow-windows.log" || failed=1
+        cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_b3_recycle -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b3-recycle-windows.log" || failed=1
+        grep -F "result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b3-recycle-windows.log" || failed=1
+        cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_b4_matrix -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b4-matrix-windows.log" || failed=1
+        grep -F "result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b4-matrix-windows.log" || failed=1
+        cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_frontier -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-frontier-windows.log" || failed=1
+        grep -F "result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-frontier-windows.log" || failed=1
+        exit $failed
+      shell: bash
     # Windows-only bounds of the lazily committed frontier; no other step has these feature sets.
     - name: lazy commit frontier (Windows)
       if: ${{ !cancelled() }}
       run: |
         set -euo pipefail
-        cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test oxx_r2_02_realloc_lazy_commit_frontier --test r14_4_promotion_move_leg_reduction --test segment_state_reconciliation_dual_enumeration 2>&1 | tee "$RUNNER_TEMP/win-frontier.log"
-        grep -F "test realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed ... ok" "$RUNNER_TEMP/win-frontier.log"
+        cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test r14_4_promotion_move_leg_reduction --test segment_state_reconciliation_dual_enumeration 2>&1 | tee "$RUNNER_TEMP/win-frontier.log"
         grep -F "test promotion_rejects_old_layout_past_lazy_frontier_before_copy ... ok" "$RUNNER_TEMP/win-frontier.log"
+        cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test oxx_r2_02_realloc_lazy_commit_frontier 2>&1 | tee "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"
+        grep -F "test realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed ... ok" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"
+        grep -F "result: ok. 1 passed; 0 failed; 1 ignored;" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"
         cargo test --locked --features "alloc-global alloc-xthread alloc-decommit fastbin small-segment-lazy-commit internals bench-internals" --test lazy_commit_r12_9_split --test segment_state_reconciliation_dual_enumeration
         cargo test --locked --features "production numa-aware internals" --test oxx_r2_02_realloc_lazy_commit_frontier
       shell: bash

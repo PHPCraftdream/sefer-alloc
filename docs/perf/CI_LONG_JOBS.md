@@ -518,6 +518,8 @@ No Cargo cache action is reachable from the sampled long-job composites; `.githu
 
 Tier context: ordinary main push suppresses heavy seam/OS work; weekly-only jobs already run weekly, so moving cadence shifts PR latency rather than deleting CPU. Any per-job median is a measured wall-time bound, not a recommendation.
 
+Current Windows action coverage is newer than these historical measurements: immediately after production release integrity, four separate locked release invocations run `lazy_commit_b2_grow` (7), `lazy_commit_b3_recycle` (5), `lazy_commit_b4_matrix` (21), and `lazy_commit_frontier` (5) with `lazy-commit-fault-injection`; each checks its exact libtest pass summary. The `oxx_r2_02_realloc_lazy_commit_frontier` check is isolated in its own existing-feature invocation and verifies its named pass plus 1 passed/1 ignored. These additions are not represented in the sampled timing tables above.
+
 ## Static compile-duplication candidates
 
 Static exact command rows only; no multiline/YAML inference. Key retains cargo/cross, verb, package, features, explicit target scope, profile, toolchain, runner OS. This conservative inventory can miss continuations; a match is not proof of artifact/cache reuse.
