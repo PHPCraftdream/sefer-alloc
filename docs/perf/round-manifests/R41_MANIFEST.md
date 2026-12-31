@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..e0c0632f4b0805daa79d9b85a2c1e95915c59a3a` (131 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 32, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 4, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 30). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 38 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..13f4ea0ea76480ff2e8bcaf4b379f39b0de73ea0` (135 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 28, `docs` 34, `docs(changelog)` 4, `docs(config)` 3, `docs(evidence)` 4, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 31). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 38 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -141,6 +141,10 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 129 | `f96442aa6be3` | 2026-12-31T10:39:44+01:00 | `test` | test: growth in place and growth to a larger alignment over dirty bytes, task #760 |
 | 130 | `220941ca368b` | 2026-12-31T10:39:45+01:00 | `test` | test: without a free thread key the fallback serves the thread and the slot goes back, task #761 |
 | 131 | `e0c0632f4b08` | 2026-12-31T10:39:45+01:00 | `docs(changelog)` | docs(changelog): fifth review before the release, tasks #759 to #761 |
+| 132 | `ef0a5fff4c5d` | 2026-12-31T10:40:28+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #759 to #761 |
+| 133 | `c8679391e200` | 2026-12-31T10:52:09+01:00 | `docs` | docs: test file count and the changed Windows step, tasks #759 and #761 |
+| 134 | `7c605f626d8f` | 2026-12-31T11:14:00+01:00 | `test` | test: the largest small size depends on the alignment on Windows, found by the new CI row, task #759 |
+| 135 | `13f4ea0ea764` | 2026-12-31T11:14:00+01:00 | `docs(plans)` | docs(plans): the third wrong check, task #759 |
 
 ## Default-feature impact
 
