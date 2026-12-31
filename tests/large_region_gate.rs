@@ -233,6 +233,43 @@ mod heap {
         }
     }
 
+    /// Rejects: a region block counted as live by its allocation, by the count
+    /// made anew, or taken off by its free. The cache never holds such a block.
+    #[cfg(feature = "large-cache-adaptive")]
+    #[test]
+    fn a_region_block_is_not_counted_as_live() {
+        /// Too large to be judged.
+        const SPARE: usize = 9 * MIB;
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        // The ninth cached span creates the state that counts.
+        let spare: Vec<_> = (0..9).map(|_| alloc(&mut core, SPARE)).collect();
+        for p in spare {
+            free(&mut core, p, SPARE);
+        }
+        let live = |core: &AllocCore| core.dbg_large_cache_adaptive().expect("sidecar").1;
+        assert_eq!(live(&core), 0);
+        let old = open(&mut core);
+        let ordinary: usize = old.iter().map(|&p| core.dbg_span_usable_of(p)).sum();
+        assert_eq!(live(&core), ordinary);
+
+        let run = alloc(&mut core, SMALL);
+        assert_eq!(core.dbg_large_region().runs_carved, 1);
+        assert_eq!(live(&core), ordinary, "allocation");
+        core.dbg_set_large_cache_adaptive(false);
+        core.dbg_set_large_cache_adaptive(true);
+        assert_eq!(live(&core), ordinary, "counted anew");
+        free(&mut core, run, SMALL);
+        assert_eq!(live(&core), ordinary, "free");
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+        assert_eq!(live(&core), 0);
+    }
+
     /// Rejects: checks that wait behind cache hits or regions, a closed gate
     /// that keeps idle memory or new runs, and live runs lost by the close.
     #[test]

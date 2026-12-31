@@ -96,18 +96,23 @@ fn switching_the_policy_back_on_counts_the_live_blocks_anew() {
     assert!(!counted.is_null());
 
     ac.dbg_set_large_cache_adaptive(false);
-    let survivor = ac.alloc(cached);
-    assert!(!survivor.is_null());
+    // Two for one: the count from before the pause differs from the right one.
+    let survivors = [ac.alloc(cached), ac.alloc(cached)];
+    assert!(survivors.iter().all(|p| !p.is_null()));
     // SAFETY: live with its layout, freed once.
     unsafe { ac.dealloc(counted, cached) };
     ac.dbg_set_large_cache_adaptive(true);
+    let spans = survivors.map(|p| ac.dbg_span_usable_of(p));
     assert_eq!(
         ac.dbg_large_cache_adaptive().unwrap().1,
-        ac.dbg_span_usable_of(survivor)
+        spans[0] + spans[1]
     );
 
     // SAFETY: live with its layout, freed once.
-    unsafe { ac.dealloc(survivor, cached) };
+    unsafe { ac.dealloc(survivors[0], cached) };
+    assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, spans[1]);
+    // SAFETY: live with its layout, freed once.
+    unsafe { ac.dealloc(survivors[1], cached) };
     assert_eq!(ac.dbg_large_cache_adaptive().unwrap().1, 0);
 }
 
