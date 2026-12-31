@@ -182,7 +182,7 @@ class FakeRun:
         exe = os.path.basename(cmd[0])
         if "callgrind_annotate" in exe:
             target = cmd[-1]
-            text = (annotate_text() if "-01" not in target
+            text = (annotate_text() if "-01" not in os.path.basename(target)
                     else "      0 ( 0.00%)  PROGRAM TOTALS\n")
             return types.SimpleNamespace(returncode=0, stderr="", stdout=text)
         arm = None
@@ -243,7 +243,8 @@ def make_argv(tmp):
 
 class TestGoodRun(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="p693-contract-")
+        # "-01" also marks a second-thread profile: only file names may count.
+        self.tmp = tempfile.mkdtemp(prefix="p693-contract-01-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.fake = FakeRun(self.tmp)
         self.raised, self.stdout = run_main(self.fake, make_argv(self.tmp))
