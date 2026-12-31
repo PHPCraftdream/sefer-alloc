@@ -10,6 +10,8 @@
 
 #[cfg(not(windows))]
 use aligned_vmem::reserve_aligned;
+#[cfg(not(any(miri, aligned_vmem_mock)))]
+use aligned_vmem::Reservation;
 use aligned_vmem::{page_size, recommit};
 
 /// Round 2 pre-release review, task #949 (T-3); corrected in round 3 (task
@@ -164,20 +166,18 @@ fn decommit_recommit_roundtrip_on_over_reserved_span() {
             "recommit of decommitted range on an over-reserved span succeeds"
         );
 
-        // Verify zero-fill (same exclusions as decommit_recommit_roundtrip above).
-        #[cfg(not(any(
-            miri,
-            aligned_vmem_mock,
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "tvos",
-            target_os = "watchos"
-        )))]
-        assert_eq!(
-            base.add(offset).read(),
-            0,
-            "recommitted page on over-reserved span must be zeroed"
-        );
+        // Check zero-fill only when this backend promises it. The capability is
+        // true for the real Linux and Windows backends and false for advisory-only
+        // platforms, miri, and the recording backend.
+        #[cfg(not(any(miri, aligned_vmem_mock)))]
+        if Reservation::decommit_reclaims_and_zeroes() {
+            // SAFETY: base is a live reservation for `size`; `offset` is in bounds.
+            assert_eq!(
+                base.add(offset).read(),
+                0,
+                "recommitted page on over-reserved span must be zeroed"
+            );
+        }
 
         // Write and read again to confirm the offset arithmetic still works.
         base.add(offset).write(0x99);

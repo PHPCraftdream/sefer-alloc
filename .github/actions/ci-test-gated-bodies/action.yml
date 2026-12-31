@@ -55,14 +55,14 @@ runs:
       shell: bash
     # task #1288: `--all-features` above no longer activates numa-shim's mock
     # backend (the `mock` Cargo feature is gone — replaced by the build-time
-    # `--cfg numa_shim_mock`), so the six `numa-aware-mock` mock-gated root
-    # test files (numa_cache_invalidation, numa_periodic_refresh, the
-    # segment_directory_numa* family) SKIP cleanly under it. This row is
-    # their dedicated coverage: all features PLUS the cfg flag, which is
-    # exactly what the old `--all-features` row ran them under via feature
-    # unification. The six grep sentinels (task #1101 pattern; task #1299/T9
-    # added the five below beyond the original one) prove the mock files
-    # actually RAN — without the cfg this row would be green-and-dead.
+    # `--cfg numa_shim_mock`), so the seven `numa-aware-mock` mock-gated root
+    # test files (numa_cache_invalidation, numa_periodic_refresh,
+    # numa_reservation_fallback, and the four segment_directory_* NUMA tests)
+    # SKIP cleanly under it. Their dedicated row enables all features PLUS the
+    # cfg flag, which restores the mock coverage that feature unification used
+    # to provide. The seven grep sentinels (task #1101 pattern; task #1299/T9
+    # added five beyond the original one, and task #752 adds one) prove the
+    # mock files actually RAN — without the cfg this row would be green-and-dead.
     - run: |
         RUSTFLAGS="--cfg numa_shim_mock" cargo test --all-features --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/root-numa-mock.log"
         grep -F "test cached_node_invalidates_across_slot_recycle ... ok" "$RUNNER_TEMP/root-numa-mock.log"
@@ -71,4 +71,5 @@ runs:
         grep -F "test ninth_node_reuses_freed_bucket_after_earlier_node_goes_idle ... ok" "$RUNNER_TEMP/root-numa-mock.log"
         grep -F "test directory_returns_local_not_foreign_for_high_node_ids ... ok" "$RUNNER_TEMP/root-numa-mock.log"
         grep -F "test clear_bit_on_never_registered_node_does_not_claim_a_bucket ... ok" "$RUNNER_TEMP/root-numa-mock.log"
+        grep -F "test numa_policy_failure_falls_back_for_fresh_segment ... ok" "$RUNNER_TEMP/root-numa-mock.log"
       shell: bash
