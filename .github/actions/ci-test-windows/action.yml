@@ -47,7 +47,7 @@ runs:
         grep -F "result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b2-grow-windows.log" || failed=1
         cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_b3_recycle -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b3-recycle-windows.log" || failed=1
         grep -F "result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b3-recycle-windows.log" || failed=1
-        cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_b4_matrix -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b4-matrix-windows.log" || failed=1
+        cargo test --locked --release --features "production internals bench-internals lazy-commit-fault-injection" --test lazy_commit_b4_matrix -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-b4-matrix-windows.log" || failed=1
         grep -F "result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-b4-matrix-windows.log" || failed=1
         cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test lazy_commit_frontier -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/lazy-commit-frontier-windows.log" || failed=1
         grep -F "result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$RUNNER_TEMP/lazy-commit-frontier-windows.log" || failed=1

@@ -166,7 +166,10 @@ fn pool_reuse_with_fault_mid_reuse() {
 /// When a segment is partially committed and the pool is drained (eviction),
 /// releasing it does not fault. The release path handles partial commit
 /// correctly (single VirtualFree(MEM_RELEASE) releases the entire
-/// reservation regardless of which sub-ranges are committed).
+/// reservation regardless of which sub-ranges are committed). The commit-fault
+/// hook first forces this segment out of `small_cur`; freeing its 16-byte
+/// blocks then exercises the non-current empty-segment pool admission path.
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn pool_eviction_release_partial_commit() {
     let (mut a, second_ptr) = alloc_past_primordial();
@@ -180,44 +183,106 @@ fn pool_eviction_release_partial_commit() {
     #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
     {
         let base = seg_base(second_ptr);
+        let small_layout = Layout::from_size_align(16, 8).unwrap();
+        let before = a
+            .dbg_r11_issue_state_for_test(0)
+            .expect("class-0 issue state must be available");
+        assert!(before.3 < SEGMENT, "expected a partially committed segment");
+        assert!(before.0 <= before.3, "bump must not exceed frontier");
+        let remaining = before.3 - before.0;
+        assert_eq!(remaining % 16, 0, "class-0 frontier must be block-aligned");
+        assert!(
+            remaining > 0,
+            "second segment must have uncarved committed room"
+        );
 
-        // Partially fill the segment (not all chunks committed).
-        let block_size = 4096;
+        // Fill exactly to the committed frontier without requesting another
+        // commit. Retain every issued block so the non-current segment cannot
+        // empty before the commit-fault allocation moves `small_cur`.
         let mut ptrs = vec![second_ptr];
-        for _ in 0..100 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            assert!(!p.is_null());
-            if (p as usize) & !(SEGMENT - 1) == base {
-                ptrs.push(p);
-            } else {
-                unsafe {
-                    a.dealloc(p, Layout::from_size_align(block_size, 8).unwrap());
-                }
-                break;
-            }
-        }
+        let mut to_frontier = vec![core::ptr::null_mut(); remaining / 16];
+        assert_eq!(
+            a.dbg_carve_batch(0, &mut to_frontier),
+            to_frontier.len(),
+            "class-0 batch must fill exactly to the committed frontier"
+        );
+        ptrs.extend(to_frontier);
+        let at_frontier = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert_eq!(at_frontier.0, before.3, "batch must end at the frontier");
+        assert_eq!(at_frontier.3, before.3, "batch must not grow the frontier");
 
-        // Verify the segment is only partially committed.
-        let frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-        // (On the lazy path, it should be < SEGMENT unless we filled it.)
-        let _ = frontier; // observation only
+        // The 4096-byte carve starts at the frontier and requires another
+        // commit. Refuse that commit once: alloc_small must reserve a fresh
+        // segment and retry there, making the partially committed target
+        // non-current while all its 16-byte allocations remain live.
+        a.dbg_arm_commit_fail(1);
+        let large_layout = Layout::from_size_align(4096, 8).unwrap();
+        let next_ptr = a.alloc(large_layout);
+        assert!(
+            !next_ptr.is_null(),
+            "allocation must fall back after refusal"
+        );
+        assert_ne!(
+            seg_base(next_ptr),
+            base,
+            "commit refusal must move the current carve segment"
+        );
+        let fallback_frontier = a
+            .dbg_committed_payload_end_for(next_ptr)
+            .expect("4096-byte fallback must be a tracked Small segment");
+        assert!(
+            fallback_frontier < SEGMENT,
+            "fresh Small fallback must remain partially committed"
+        );
+        assert_eq!(
+            a.dbg_committed_payload_end_for(second_ptr),
+            Some(before.3),
+            "failed commit must leave the target frontier unchanged"
+        );
 
-        // Free all blocks so the segment empties and enters the pool.
+        // Now the segment is non-current. Free every class-0 allocation with
+        // its own layout; the final free must pool this still-partial segment.
+        assert_eq!(a.dbg_pooled_count(), 0, "pool must start empty");
         for &p in &ptrs {
-            unsafe {
-                a.dealloc(p, Layout::from_size_align(block_size, 8).unwrap());
-            }
+            // SAFETY: each pointer was returned/carved as a live 16-byte class-0 block above.
+            unsafe { a.dealloc(p, small_layout) };
         }
+        assert_eq!(a.dbg_pooled_count(), 1, "target segment must be pooled");
+        assert_eq!(
+            a.dbg_committed_payload_end_for(second_ptr),
+            Some(before.3),
+            "pooled target must remain partially committed"
+        );
+        assert!(
+            before.3 < SEGMENT,
+            "pooled target must not be fully committed"
+        );
+        assert!(
+            a.dbg_contains_base(second_ptr),
+            "pooled target must remain registered before drain"
+        );
 
-        // Drain the pool — this releases the segment to the OS.
-        // If the release path mishandles partial commit, this would fault.
+        // A real drain must release and recycle exactly that pooled segment.
+        // The table forgets it before the OS is asked, so the count of successful
+        // releases is what shows the release.
+        let released = AllocCore::dbg_segments_released_total();
         let drained = a.dbg_drain_small_pool();
-        // The segment should have been in the pool and drained.
-        // (Other segments might also be in the pool, so drained >= 0.)
-        let _ = drained;
+        assert_eq!(drained, 1, "drain must release the pooled target");
+        assert_eq!(
+            AllocCore::dbg_segments_released_total() - released,
+            1,
+            "the OS must have taken the segment back"
+        );
+        assert_eq!(a.dbg_pooled_count(), 0, "pool must be empty after drain");
+        assert!(
+            !a.dbg_contains_base(second_ptr),
+            "drained target must no longer be in the segment table"
+        );
 
-        // If we got here without faulting, the release of a partially-committed
-        // segment is correct.
+        // Keep cleanup's layout matched to the allocation that triggered the
+        // fallback; this block belongs to the new current segment.
+        // SAFETY: `next_ptr` is the live block returned above for `large_layout`.
+        unsafe { a.dealloc(next_ptr, large_layout) };
     }
 }
 

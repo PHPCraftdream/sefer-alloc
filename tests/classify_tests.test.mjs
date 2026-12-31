@@ -46,11 +46,19 @@ const HEX64 = 'a'.repeat(64);
 
 test('Windows lazy-commit regressions pin literal commands and grep logs', () => {
   const action = readFileSync(join(repoRoot, '.github/actions/ci-test-windows/action.yml'), 'utf8');
+  const baseFeatures = 'production internals lazy-commit-fault-injection';
   for (const [target, count, log] of [['lazy_commit_b2_grow', 7, 'b2-grow'], ['lazy_commit_b3_recycle', 5, 'b3-recycle'], ['lazy_commit_b4_matrix', 21, 'b4-matrix'], ['lazy_commit_frontier', 5, 'frontier']]) {
+    const features = target === 'lazy_commit_b4_matrix'
+      ? 'production internals bench-internals lazy-commit-fault-injection'
+      : baseFeatures;
     const path = `$RUNNER_TEMP/lazy-commit-${log}-windows.log`;
-    assert(action.includes(`cargo test --locked --release --features "production internals lazy-commit-fault-injection" --test ${target} -- --test-threads=1 2>&1 | tee "${path}"`));
-    assert(action.includes(`grep -F "result: ok. ${count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "${path}"`));
+    const command = `cargo test --locked --release --features "${features}" --test ${target} -- --test-threads=1 2>&1 | tee "${path}"`;
+    assert(action.includes(`${command} || failed=1`));
+    assert(action.includes(`grep -F "result: ok. ${count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "${path}" || failed=1`));
   }
+  assert(action.includes('exit $failed'));
+  const featureInvocations = action.split('\n').filter((line) => line.includes('cargo test --locked --release --features') && line.includes('lazy-commit-fault-injection'));
+  assert.deepEqual(featureInvocations.filter((line) => line.includes('bench-internals')).map((line) => line.match(/--test (\S+)/)?.[1]), ['lazy_commit_b4_matrix']);
   assert(action.includes('cargo test --locked --features "production misuse-checks medium-classes internals bench-internals" --test oxx_r2_02_realloc_lazy_commit_frontier 2>&1 | tee "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));
   assert(action.includes('grep -F "test realloc_with_bogus_layout_past_lazy_commit_frontier_rejected_not_crashed ... ok" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));
   assert(action.includes('grep -F "result: ok. 1 passed; 0 failed; 1 ignored;" "$RUNNER_TEMP/win-oxx-r2-02-frontier.log"'));

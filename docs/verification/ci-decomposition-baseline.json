@@ -40,7 +40,7 @@
     {
       "id": "sefer-policy-gates",
       "metadata": "fe6ae12b6c1ae1f2d64e78f18b9c2e32283f590cb9bae2e6760a8c2adb93b205",
-      "steps": "2518e06a7c7e715909b28b85e6b27450d3031d750bf18bb31a007630d95a8d05"
+      "steps": "891f901cf26fdb59fea0d43924685dcbd8da3afcda7a8442614c52c5afa1a2df"
     },
     {
       "id": "sefer-segment-gates",
@@ -195,7 +195,7 @@
     {
       "id": "test-windows",
       "metadata": "84448d4d595d97d33c7d1b6321b1c0d2ebefd1e1574559476b170cbdc6e479a7",
-      "steps": "3469945d9d925f5d265ce89a2d6087f8b04ec4cca5300fc21ba3b4d7e6380113"
+      "steps": "ef08fbed1e4b1c387983cd3e1a64f3e0ce19d57ea178003cdb119ff9e2c46769"
     },
     {
       "id": "test-macos",

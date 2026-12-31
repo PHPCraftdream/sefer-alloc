@@ -291,13 +291,7 @@ fn batch_crosses_one_boundary_one_commit() {
         let commits_before = a.dbg_grow_commit_count();
         let mut batch = [core::ptr::null_mut(); 16384];
         let n = a.dbg_carve_batch(0, &mut batch);
-
-        if n == 0 {
-            // The segment might already be full (release-mode optimization
-            // differences). Skip the test rather than fail — the core
-            // assertion is covered by batch_crosses_several_boundaries.
-            return;
-        }
+        assert_eq!(n, batch.len(), "one-boundary batch must carve fully");
 
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
         let commits_after = a.dbg_grow_commit_count();
@@ -310,17 +304,18 @@ fn batch_crosses_one_boundary_one_commit() {
             }
         }
 
-        if frontier_after > initial_frontier {
-            // At least one commit should have fired.
-            assert!(
-                commits_after > commits_before,
-                "at least one commit should have fired for the batch"
-            );
-            assert!(
-                frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
-                "frontier should be GROW_CHUNK-aligned"
-            );
-        }
+        assert!(
+            frontier_after > initial_frontier,
+            "one-boundary batch must grow the committed frontier"
+        );
+        assert!(
+            commits_after > commits_before,
+            "at least one commit should have fired for the batch"
+        );
+        assert!(
+            frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
+            "frontier should be GROW_CHUNK-aligned"
+        );
     }
 }
 
@@ -342,7 +337,7 @@ fn batch_crosses_several_boundaries() {
 
     #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
     {
-        let _grow_chunk = a.dbg_grow_chunk();
+        let grow_chunk = a.dbg_grow_chunk();
         let base = seg_base(second_ptr);
         let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
         assert!(initial_frontier < SEGMENT);
@@ -357,28 +352,55 @@ fn batch_crosses_several_boundaries() {
         let frontier_after = a.dbg_committed_payload_end_for(second_ptr).unwrap();
         let commits_after = a.dbg_grow_commit_count();
 
-        if n > 0 && frontier_after > initial_frontier {
-            // At least one commit should have fired.
-            assert!(
-                commits_after > commits_before,
-                "at least one commit should have fired for the multi-boundary batch"
-            );
-            // All carved blocks must be writable (if the commit only
-            // partially covered the batch, writing would fault).
-            for &p in &batch[..n] {
-                unsafe {
-                    p.write(0xBB);
-                    assert_eq!(p.read(), 0xBB);
-                }
+        assert_eq!(n, batch.len(), "multi-boundary batch must carve fully");
+        assert!(
+            frontier_after > initial_frontier,
+            "multi-boundary batch must grow the committed frontier"
+        );
+        assert!(
+            commits_after > commits_before,
+            "at least one commit should have fired for the multi-boundary batch"
+        );
+        assert!(
+            frontier_after.is_multiple_of(grow_chunk) || frontier_after == SEGMENT,
+            "frontier should be GROW_CHUNK-aligned"
+        );
+        // All carved blocks must be writable (if the commit only partially
+        // covered the batch, writing would fault).
+        for &p in &batch[..n] {
+            unsafe {
+                p.write(0xBB);
+                assert_eq!(p.read(), 0xBB);
             }
-            // Frontier should cover the batch end.
-            let last_end = (batch[n - 1] as usize - base) + 16;
-            assert!(
-                frontier_after >= last_end,
-                "frontier ({frontier_after}) should cover batch end ({last_end})"
-            );
         }
+        // Frontier should cover the batch end.
+        let last_end = (batch[n - 1] as usize - base) + 16;
+        assert!(
+            frontier_after >= last_end,
+            "frontier ({frontier_after}) should cover batch end ({last_end})"
+        );
     }
+}
+
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
+fn fill_to_commit_frontier(a: &mut AllocCore) -> (usize, u32, u32, usize) {
+    let before = a.dbg_r11_issue_state_for_test(0).unwrap();
+    let remaining = before
+        .3
+        .checked_sub(before.0)
+        .expect("bump must not exceed the committed frontier");
+    assert_eq!(remaining % 16, 0, "class-0 frontier must be block-aligned");
+    let count = remaining / 16;
+    let mut blocks = vec![core::ptr::null_mut(); count];
+    assert_eq!(
+        a.dbg_carve_batch(0, &mut blocks),
+        count,
+        "batch must fill exactly to the current commit frontier"
+    );
+    let after = a.dbg_r11_issue_state_for_test(0).unwrap();
+    assert_eq!(after.0, before.3, "batch must end exactly at the frontier");
+    assert_eq!(after.3, before.3, "filling the frontier must not commit");
+    after
 }
 
 // ============================================================================
@@ -512,7 +534,7 @@ fn carve_batch_commit_failure_returns_zero_blocks() {
 /// and fails exactly the k-th. After the k-th failure, subsequent commits
 /// succeed normally. Counterfactual: without the k-th-commit hook, we can
 /// only fail ALL commits (B2 hook), not a specific mid-sequence one.
-#[cfg(feature = "lazy-commit-fault-injection")]
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn kth_commit_fails_carve_block() {
     let (mut a, second_ptr) = alloc_past_primordial();
@@ -525,65 +547,54 @@ fn kth_commit_fails_carve_block() {
 
     #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
     {
-        let base = seg_base(second_ptr);
-        let grow_chunk = a.dbg_grow_chunk();
-        let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-        assert!(initial_frontier < SEGMENT);
+        let before_first = fill_to_commit_frontier(&mut a);
+        assert!(before_first.3 < SEGMENT, "expected a lazy frontier");
 
-        // Arm B4 hook: fail the 2nd commit (let the 1st succeed).
+        // The first direct scalar carve commits one more chunk; the second
+        // commit is refused, without changing any issue-state field.
         a.dbg_arm_commit_fail_at(2);
-
-        let commits_before = a.dbg_grow_commit_count();
-
-        // Allocate blocks to trigger multiple chunk boundary crossings.
-        let block_size = 4096;
-        let mut frontier_history = vec![initial_frontier];
-
-        for _ in 0..2000 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            if p.is_null() {
-                break;
-            }
-            if (p as usize) & !(SEGMENT - 1) != base {
-                // Moved to a new segment. The 2nd commit must have failed on
-                // the old segment, causing a fallback.
-                break;
-            }
-            let f = a.dbg_committed_payload_end_for(p).unwrap();
-            if *frontier_history.last().unwrap() != f {
-                frontier_history.push(f);
-            }
-        }
-
-        let commits_after = a.dbg_grow_commit_count();
-        // The 1st commit should have succeeded.
+        let first = a
+            .dbg_r11_scalar_carve_for_test(0)
+            .expect("first commit must succeed");
+        assert_eq!(seg_base(first), seg_base(second_ptr));
+        let after_first = a.dbg_r11_issue_state_for_test(0).unwrap();
         assert!(
-            commits_after > commits_before,
-            "the first commit should have succeeded"
+            after_first.3 > before_first.3,
+            "first scalar carve must advance the commit frontier"
+        );
+        assert_eq!(after_first.0, before_first.3 + 16);
+        assert_eq!(after_first.1, before_first.1 + 1);
+        assert_eq!(after_first.2, before_first.2);
+        assert_eq!(
+            after_first.3,
+            after_first.0.next_multiple_of(a.dbg_grow_chunk()),
+            "first scalar frontier must exactly cover its block"
         );
 
-        // The frontier should have advanced at least once (the first commit).
+        let before_second = fill_to_commit_frontier(&mut a);
+        assert_eq!(before_second.3, after_first.3);
         assert!(
-            frontier_history.len() >= 2,
-            "expected at least one successful frontier advance"
+            a.dbg_r11_scalar_carve_for_test(0).is_none(),
+            "second commit must be refused"
         );
-        let first_step = frontier_history[1] - frontier_history[0];
-        // The first step may be less than GROW_CHUNK (see first_block_of_each_chunk
-        // comment). The new frontier must be GROW_CHUNK-aligned.
-        assert!(
-            first_step <= grow_chunk || frontier_history[1] == SEGMENT,
-            "first advance ({first_step}) should be <= GROW_CHUNK ({grow_chunk})"
-        );
-        assert!(
-            frontier_history[1].is_multiple_of(grow_chunk) || frontier_history[1] == SEGMENT,
-            "first frontier ({}) should be GROW_CHUNK-aligned or SEGMENT",
-            frontier_history[1]
+        assert_eq!(
+            a.dbg_r11_issue_state_for_test(0),
+            Some(before_second),
+            "refused scalar carve must preserve bump/live/head/frontier"
         );
 
-        // The 2nd commit should have failed, causing either a null return
-        // or a segment switch. Either way, the segment's frontier should
-        // NOT have advanced a second time from B4's perspective.
-        // (If it DID advance twice, that means B4's fault hook didn't fire.)
+        let retry = a
+            .dbg_r11_scalar_carve_for_test(0)
+            .expect("one-shot failure must allow a successful retry");
+        assert_eq!(seg_base(retry), seg_base(second_ptr));
+        let after_retry = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert_eq!(after_retry.0, before_second.0 + 16);
+        assert_eq!(after_retry.1, before_second.1 + 1);
+        assert_eq!(
+            after_retry.3,
+            after_retry.0.next_multiple_of(a.dbg_grow_chunk()),
+            "scalar retry frontier must exactly cover its block"
+        );
     }
 }
 
@@ -594,7 +605,7 @@ fn kth_commit_fails_carve_block() {
 /// Same as scenario 7 but exercises carve_batch: arm B4 to fail the 2nd
 /// commit, issue batches that each trigger a commit, and verify the 2nd
 /// batch returns 0.
-#[cfg(feature = "lazy-commit-fault-injection")]
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn kth_commit_fails_carve_batch() {
     let (mut a, second_ptr) = alloc_past_primordial();
@@ -607,37 +618,69 @@ fn kth_commit_fails_carve_batch() {
 
     #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
     {
-        let _base = seg_base(second_ptr);
-        let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-        assert!(initial_frontier < SEGMENT);
+        let initial = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert!(initial.3 < SEGMENT, "expected a lazy frontier");
+        a.dbg_arm_commit_fail_at(2);
 
-        // Issue a first batch to advance past the initial frontier.
-        let mut batch1 = [core::ptr::null_mut(); 32768];
-        let n1 = a.dbg_carve_batch(0, &mut batch1);
-        assert!(n1 > 0, "first batch should succeed");
-        let frontier_after_first = a.dbg_committed_payload_end_for(second_ptr).unwrap();
+        let mut batch1 = vec![core::ptr::null_mut(); 32768];
         assert!(
-            frontier_after_first > initial_frontier,
-            "first batch should advance the frontier"
-        );
-
-        // Now arm B4: fail the NEXT (1st from now) commit.
-        a.dbg_arm_commit_fail_at(1);
-
-        // Issue a second batch that should cross the new frontier.
-        // It should fail (return 0) because the commit is blocked.
-        let mut batch2 = [core::ptr::null_mut(); 32768];
-        let n2 = a.dbg_carve_batch(0, &mut batch2);
-
-        let frontier_after_second = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-
-        assert_eq!(
-            frontier_after_second, frontier_after_first,
-            "second batch must leave the frontier unchanged when commit fails"
+            initial.0 + batch1.len() * 16 > initial.3,
+            "first batch must extend beyond the initial frontier"
         );
         assert_eq!(
-            n2, 0,
-            "second batch should return 0 when the k-th commit fails"
+            a.dbg_carve_batch(0, &mut batch1),
+            batch1.len(),
+            "first batch must succeed and consume the first commit"
+        );
+        let after_first = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert_eq!(
+            seg_base(batch1[0]),
+            seg_base(second_ptr),
+            "first batch must carve from the tested segment"
+        );
+        assert!(
+            after_first.3 > initial.3,
+            "first batch must advance the frontier"
+        );
+        assert_eq!(
+            after_first.3,
+            after_first.0.next_multiple_of(a.dbg_grow_chunk()),
+            "first batch frontier must exactly cover its final block"
+        );
+
+        let mut batch2 = vec![core::ptr::null_mut(); 32768];
+        let before_second = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert!(
+            before_second.0 + batch2.len() * 16 > before_second.3,
+            "second batch must extend beyond the advanced frontier"
+        );
+        assert_eq!(
+            a.dbg_carve_batch(0, &mut batch2),
+            0,
+            "second batch must be refused by the k-th commit hook"
+        );
+        assert_eq!(
+            a.dbg_r11_issue_state_for_test(0),
+            Some(before_second),
+            "refused batch must preserve bump/live/head/frontier"
+        );
+
+        assert_eq!(
+            a.dbg_carve_batch(0, &mut batch2),
+            batch2.len(),
+            "complete batch retry must succeed after the one-shot refusal"
+        );
+        assert_eq!(
+            seg_base(batch2[0]),
+            seg_base(second_ptr),
+            "retried batch must carve from the tested segment"
+        );
+        let after_retry = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert!(after_retry.3 > before_second.3);
+        assert_eq!(
+            after_retry.3,
+            after_retry.0.next_multiple_of(a.dbg_grow_chunk()),
+            "retry frontier must exactly cover the final batch block"
         );
     }
 }
@@ -646,9 +689,9 @@ fn kth_commit_fails_carve_batch() {
 // SCENARIO 9: Retry after failure succeeds
 // ============================================================================
 
-/// After a commit failure, disarming the fault hook and retrying the same
-/// allocation succeeds. The frontier advances normally.
-#[cfg(feature = "lazy-commit-fault-injection")]
+/// After a commit failure, the one-shot fault has been consumed and a direct
+/// scalar retry succeeds. The frontier advances normally.
+#[cfg(all(feature = "lazy-commit-fault-injection", feature = "bench-internals"))]
 #[test]
 fn retry_after_failure_succeeds() {
     let (mut a, second_ptr) = alloc_past_primordial();
@@ -661,48 +704,49 @@ fn retry_after_failure_succeeds() {
 
     #[cfg(all(not(feature = "numa-aware"), windows, not(miri)))]
     {
-        let base = seg_base(second_ptr);
-        let initial_frontier = a.dbg_committed_payload_end_for(second_ptr).unwrap();
-        assert!(initial_frontier < SEGMENT);
+        let before = fill_to_commit_frontier(&mut a);
+        assert!(before.3 < SEGMENT, "expected a lazy frontier");
 
-        // Push near the frontier.
-        let block_size = 16;
-        for _ in 0..100_000 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            assert!(!p.is_null());
-            if (p as usize) & !(SEGMENT - 1) != base {
-                panic!("moved to a new segment too early");
-            }
-            let off = (p as usize) - base;
-            if off + block_size * 4 > initial_frontier {
-                break;
-            }
-        }
+        a.dbg_arm_commit_fail_at(2);
+        let first = a
+            .dbg_r11_scalar_carve_for_test(0)
+            .expect("first commit must succeed before the armed refusal");
+        assert_eq!(seg_base(first), seg_base(second_ptr));
+        let after_first = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert_eq!(
+            after_first.3,
+            after_first.0.next_multiple_of(a.dbg_grow_chunk())
+        );
 
-        let _frontier_before = a.dbg_committed_payload_end_for(second_ptr).unwrap();
+        let before_refusal = fill_to_commit_frontier(&mut a);
+        assert_eq!(before_refusal.3, after_first.3);
+        assert!(
+            a.dbg_r11_scalar_carve_for_test(0).is_none(),
+            "second commit must be refused"
+        );
+        assert_eq!(
+            a.dbg_r11_issue_state_for_test(0),
+            Some(before_refusal),
+            "refused scalar carve must preserve bump/live/head/frontier"
+        );
 
-        // Arm: fail the next commit.
-        a.dbg_arm_commit_fail(1);
+        let retry = a
+            .dbg_r11_scalar_carve_for_test(0)
+            .expect("retry after the one-shot refusal must succeed");
+        assert_eq!(seg_base(retry), seg_base(second_ptr));
+        let after_retry = a.dbg_r11_issue_state_for_test(0).unwrap();
+        assert_eq!(after_retry.0, before_refusal.0 + 16);
+        assert_eq!(after_retry.1, before_refusal.1 + 1);
+        assert_eq!(after_retry.2, before_refusal.2);
+        assert_eq!(
+            after_retry.3,
+            after_retry.0.next_multiple_of(a.dbg_grow_chunk()),
+            "retry frontier must exactly cover its block"
+        );
 
-        // Attempt alloc — should fail or fallback to a new segment.
-        for _ in 0..100 {
-            let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-            if p.is_null() || (p as usize) & !(SEGMENT - 1) != base {
-                break;
-            }
-        }
-
-        // Disarm (already disarmed after 1 failure, but make sure).
-        a.dbg_arm_commit_fail(0);
-
-        // Now retry — should succeed.
-        let p = a.alloc(Layout::from_size_align(block_size, 8).unwrap());
-        assert!(!p.is_null(), "retry after fault should succeed");
-
-        // Write + read to verify the block is usable.
         unsafe {
-            p.write(0xAA);
-            assert_eq!(p.read(), 0xAA, "retried allocation should be writable");
+            retry.write(0xAA);
+            assert_eq!(retry.read(), 0xAA, "retried block must be writable");
         }
     }
 }
