@@ -172,13 +172,20 @@ fn boundary_size_just_above_a_class_uses_next_class() {
 
 #[test]
 fn boundary_size_small_max_is_small_not_large() {
-    // size == SMALL_MAX exactly is still the small path (the largest class).
+    // The largest size a small alignment may ask for is still the small path,
+    // one byte more is Large.
+    let last = SMALL_ALIGN_CLASSES - 1;
+    let top = SegmentLayout::SIZE_CLASS_TABLE[last];
+    for align in [1, SegmentLayout::SMALL_ALIGN_MAX] {
+        assert_eq!(o1_class_for(top, align), Some(last));
+        assert_eq!(o1_class_for(top + 1, align), None);
+    }
+    // SMALL_MAX, the top of the whole table, with a larger alignment.
     let smax = SegmentLayout::SMALL_MAX;
-    let last = SegmentLayout::SIZE_CLASS_TABLE.len() - 1;
-    assert_eq!(o1_class_for(smax, 1), Some(last));
+    let over = SegmentLayout::SMALL_ALIGN_MAX * 2;
     assert_eq!(
-        o1_class_for(smax, SegmentLayout::SMALL_ALIGN_MAX),
-        Some(last)
+        o1_class_for(smax, over),
+        Some(SegmentLayout::SIZE_CLASS_TABLE.len() - 1)
     );
 }
 
