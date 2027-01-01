@@ -73,6 +73,26 @@ fn xorshift64(state: &mut u64) -> u64 {
 
 // ── t_bulk_pattern_triggers_bypass ─────────────────────────────────────────
 
+/// A heap whose class 0 no earlier test of this process has used: `recycle`
+/// keeps the magazine and the streak of a slot, and these tests count both.
+fn claim_unused_class_0() -> *mut sefer_alloc::registry::HeapCore {
+    let mut used = Vec::new();
+    loop {
+        let heap = HeapRegistry::claim();
+        assert!(!heap.is_null(), "HeapRegistry::claim returned null");
+        // SAFETY: claimed above, owned by this thread.
+        let clean = unsafe { (*heap).dbg_alloc_streak(0) == 0 && (*heap).dbg_tcache_count(0) == 0 };
+        if clean {
+            for other in used {
+                // SAFETY: claimed in this loop and not used.
+                unsafe { HeapRegistry::recycle(other) };
+            }
+            return heap;
+        }
+        used.push(heap);
+    }
+}
+
 /// Alloc 64 blocks of class 16B without any intervening frees. After
 /// 2 consecutive magazine refills (= BULK_THRESHOLD), the streak should
 /// be >= THRESHOLD and the magazine should be empty (flushed on mode
@@ -87,8 +107,7 @@ fn t_bulk_pattern_triggers_bypass() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let heap = HeapRegistry::claim();
-    assert!(!heap.is_null(), "HeapRegistry::claim returned null");
+    let heap = claim_unused_class_0();
 
     const TOTAL: usize = 64;
     let layout = Layout::from_size_align(16, 8).unwrap();
@@ -164,8 +183,7 @@ fn t_churn_stays_in_magazine() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let heap = HeapRegistry::claim();
-    assert!(!heap.is_null(), "HeapRegistry::claim returned null");
+    let heap = claim_unused_class_0();
 
     // K < BULK_THRESHOLD so the initial fill does not trigger bulk mode.
     const K: usize = 24;
@@ -242,8 +260,7 @@ fn t_bulk_then_drain_then_churn() {
     let _serial = SerialGuard::acquire();
     let _ = bootstrap::ensure();
 
-    let heap = HeapRegistry::claim();
-    assert!(!heap.is_null(), "HeapRegistry::claim returned null");
+    let heap = claim_unused_class_0();
 
     let layout = Layout::from_size_align(16, 8).unwrap();
     let class_idx: usize = 0;
