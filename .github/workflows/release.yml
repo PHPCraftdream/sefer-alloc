@@ -142,7 +142,8 @@ on:
 # rejects double-publish of an existing version, so this is belt-and-braces:
 # it keeps the Actions UI cleaner when a tag is re-pushed.
 concurrency:
-  group: release-${{ github.ref_name }}
+  # A manual run is always on `main`: without the crate a third run would cancel the waiting one.
+  group: release-${{ github.ref_name }}-${{ inputs.crate }}
   cancel-in-progress: false
 
 # SEC-4 (task #201): least-privilege token scope. The publish step uploads to
@@ -574,6 +575,8 @@ jobs:
           NAME: ${{ steps.target.outputs.name }}
         run: |
           set -euo pipefail
+          # Offline fixtures of the root tests need crates that the default features do not download.
+          cargo fetch --locked
           # Default-feature suite for whichever crate is being released.
           cargo test -p "$NAME" --no-fail-fast
           # globalalloc-model: `default = []` cfg-gates both front-end test

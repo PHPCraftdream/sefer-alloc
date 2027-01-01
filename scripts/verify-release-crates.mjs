@@ -63,8 +63,11 @@ export function authProblems(release) {
   const start = /^  publish:\n/m.exec(text)?.index ?? text.length;
   const job = /^  publish:\n(?:(?: {4,}.*)?\n)*/.exec(text.slice(start))?.[0] ?? '';
   const out = [];
-  if (/\bsecrets\s*(\.|\[)/.test(text)) out.push('release.yml reads a stored secret');
+  if (/\$\{\{[^}]*\bsecrets\b/.test(text)) out.push('release.yml reads a stored secret');
+  if (/permissions:\s*write-all/.test(text)) out.push('release.yml: write-all');
   if (!/^    environment: crates-io$/m.test(job)) out.push('publish job: no environment crates-io');
+  if (!/^    needs: verify$/m.test(job)) out.push('publish job: does not need verify');
+  if (!/^    if: \$\{\{ needs\.verify\.outputs\.dry_run != 'true' \}\}$/m.test(job)) out.push('publish job: another condition');
   if (!/^      id-token: write$/m.test(job)) out.push('publish job: no id-token: write');
   if (/id-token:/.test(text.replace(job, ''))) out.push('release.yml: id-token outside the publish job');
   const id = /^      - uses: rust-lang\/crates-io-auth-action@[0-9a-f]{40}\b.*\n        id: (\w+)$/m.exec(job)?.[1];
@@ -77,6 +80,8 @@ function selftestAuth() {
   verify:
     runs-on: x
   publish:
+    needs: verify
+    if: \${{ needs.verify.outputs.dry_run != 'true' }}
     environment: crates-io
     permissions:
       id-token: write
@@ -96,6 +101,10 @@ function selftestAuth() {
     [good.replace('      id-token: write\n', ''), 1],
     [good.replace('    runs-on: x\n', '    permissions:\n      id-token: write\n'), 1],
     [good.replace('a'.repeat(40), 'v1'), 1],
+    [good.replace('runs-on: x', 'runs-on: x # ${{ toJSON(secrets) }}'), 1],
+    [good.replace('    runs-on: x\n', '    permissions: write-all\n'), 1],
+    [good.replace('    needs: verify\n', ''), 1],
+    [good.replace("needs.verify.outputs.dry_run != 'true'", 'always()'), 1],
     [good.replace('    environment', '    # secrets.OLD\n    environment'), 0],
   ];
   for (const [i, [text, n]] of cases.entries()) {
