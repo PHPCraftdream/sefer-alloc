@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Issue 1 and the release dates, tasks #771 and #772 (2027-01-01)
+
+- [tests] The load of issue 1 (a new buffer of another size for every frame, one or two alive) is a test of its own, for frames freed by the same and by another thread. Linux and Windows run it on `production`, `production-fast` and `production-max` as users build them: the segments in use and, on Windows, the committed memory stay bounded.
+- [process fix] `sefer-ghost`, `sefer-policy` and `sefer-concurrent` had a release date although 0.1.0 was never published. The release workflow refuses a date that is not of the last seven days.
+
 ### Sixth review before the release, tasks #764 to #769 (2026-12-31)
 
 - [tests] No shipped code changed. Tests of lazy commit on Windows now require the growth, the full batch and the refused commit they describe; one of them passed without any refusal. The full pool cycle is measured from a full segment to a refilled one.
