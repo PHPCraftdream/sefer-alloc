@@ -1062,6 +1062,27 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. On other non-Linux platforms APIs exist but fresh-advice behavior is a no-op; Android is code-supported (default `Off`) and its setter can publish `Always` and submit advice (unmeasured). Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
   mapping from the Large cache will not reapply the new policy. Tests: `tests/huge_page_policy_runtime.rs`, `tests/loom_thp_policy_bank.rs`.
 
+## [0.2.2] - 2027-01-01
+
+Fixes for freed large blocks only. The API is unchanged.
+Released from the tag `sefer-alloc-v0.2.2`, which starts at 0.2.1 and is not part of
+`main`; 0.3.0 has these fixes in another form.
+
+### Fixed
+
+- **A large block (above about 253 KiB) freed by another thread was never given
+  back** (issue 1). Each one kept its 4 MiB segment; after 1024 of them the next
+  large allocation failed and the process aborted. The block now goes to its
+  owner, which reuses or releases it at its next large allocation. Freeing such
+  a block twice stays without effect, and blocks freed by several threads at
+  once are all taken back.
+- A large block freed by its own thread that the large cache did not accept (a
+  small `budget_bytes`, or a build without `alloc-decommit`) kept its segment
+  until the process ended. It is released at once.
+- The feature `fastbin` alone was unsound: a block freed by another thread could
+  enter that thread's cache. `fastbin` now turns `alloc-xthread` on. `production`
+  always had both.
+
 ## [0.2.1] - 2026-06-30
 
 Moved verbatim to [docs/changelog/releases-0.1.0-0.2.1.md](docs/changelog/releases-0.1.0-0.2.1.md).
