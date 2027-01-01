@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Trusted publishing, task #774 (2027-01-01)
+
+- [process fix] The release workflow no longer reads a stored crates.io token. It asks crates.io for a short-lived one in the protected `crates-io` environment, and a check refuses a return to a stored secret.
+
 ### Issue 1 and the release dates, tasks #771 and #772 (2027-01-01)
 
 - [tests] The cause of issue 1 is confirmed: in 0.2.1 a Large block freed by another thread was never given back, so the 1024th frame was refused with 4 GiB committed. 0.3.0 has the fix (A1, 2026-07-02); the same frames now stay within 10 MiB on Windows. The load (a new buffer of another size for every frame, one or two alive) is a test of its own, for frames freed by the same and by another thread. Linux and Windows run it on `production`, `production-fast` and `production-max` as users build them: the segments in use and, on Windows, the committed memory stay bounded.
