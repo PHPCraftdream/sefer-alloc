@@ -386,7 +386,7 @@ impl Node {
     }
 
     /// Return a `&'static AtomicPtr<u8>` view over the pointee of `ptr`.
-    /// 0.3.0 (task A1): used by [`HeapCore::push_large_deferred_free`]
+    /// 0.2.2 (task A1): used by [`HeapCore::push_large_deferred_free`]
     /// (`registry::heap_core`) to deref a REMOTE `owner_thread_free_head()`
     /// pointer (a `*const AtomicPtr<u8>` obtained from another heap's segment
     /// header stamp) so the cross-thread Large-segment reclaim path can CAS

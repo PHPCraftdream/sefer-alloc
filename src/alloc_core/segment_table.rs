@@ -207,7 +207,7 @@ impl SegmentTable {
     /// - The caller MUST ensure the reservation is eventually released (via
     ///   `os::release_segment` in the cache or `Drop` walk).
     ///
-    /// Un-gated from `alloc-decommit` (0.3.0, task A1): the cross-thread
+    /// Un-gated from `alloc-decommit` (0.2.2, task A1): the cross-thread
     /// large-segment reclaim path (`AllocCore::reclaim_large_segment`) needs
     /// to free a table slot for reuse regardless of whether `alloc-decommit`
     /// is enabled — without it, a segment freed by a remote thread could

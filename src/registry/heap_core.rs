@@ -61,7 +61,7 @@ use crate::alloc_core::segment_header::SegmentMeta;
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentKind, SEGMENT_MAGIC};
 use crate::alloc_core::{node::Node, AllocCore};
 
-/// TEST-ONLY (0.3.0, task A1): process-wide count of Large/huge segments
+/// TEST-ONLY (0.2.2, task A1): process-wide count of Large/huge segments
 /// reclaimed via the cross-thread deferred-free path
 /// ([`HeapCore::drain_large_deferred_free`]). Bumped once per segment
 /// successfully drained and handed to
@@ -76,6 +76,12 @@ use crate::alloc_core::{node::Node, AllocCore};
 #[doc(hidden)]
 pub static DBG_LARGE_XTHREAD_RECLAIMED: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
+
+/// "No next" in the deferred-free stack of Large segments. Not
+/// `ABANDONED_TAIL`, which means "on no stack": a segment pushed onto an empty
+/// stack must not look as if it had never been pushed. Never a segment base.
+#[cfg(feature = "alloc-xthread")]
+const DEFERRED_LARGE_TAIL: u64 = u64::MAX - 1;
 
 /// The thin, slot-resident heap value.
 ///
@@ -111,7 +117,7 @@ pub struct HeapCore {
     /// it.
     ///
     /// Only present under `alloc-xthread` (the cross-thread feature).
-    /// 0.3.0 (task A1): ALSO doubles as the head of this heap's per-heap
+    /// 0.2.2 (task A1): ALSO doubles as the head of this heap's per-heap
     /// deferred-free Treiber stack for Large/huge segments freed by a
     /// REMOTE thread.
     ///
@@ -360,7 +366,7 @@ impl HeapCore {
         &self.thread_free as *const AtomicPtr<u8>
     }
 
-    /// 0.3.0 (task A1): push a Large/huge segment `base` onto the OWNING
+    /// 0.2.2 (task A1): push a Large/huge segment `base` onto the OWNING
     /// heap's deferred-free stack, given `head` — the owner's
     /// `thread_free_head()` (a `*const AtomicPtr<u8>`, obtained by a REMOTE
     /// freer from `owner_thread_free_at(segment_base)`). Called from
@@ -384,8 +390,21 @@ impl HeapCore {
     /// every call). `base` must be a currently-registered `Large`-kind
     /// segment base (guaranteed by the caller: only reached after
     /// `kind_at(base) == SegmentKind::Large`).
+    ///
+    /// A double-free of one Large block (UB by contract, a no-op elsewhere in
+    /// this allocator) must not link `base` twice: the drain would then read
+    /// and release a segment it has already released. The link word is claimed
+    /// once, before the loop, from `ABANDONED_TAIL` ("on no stack"); whoever
+    /// finds it claimed returns. Every reuse rewrites the header and so the word.
     #[cfg(feature = "alloc-xthread")]
     fn push_large_deferred_free(head: *const AtomicPtr<u8>, base: *mut u8) {
+        let encode = |next: *mut u8| {
+            if next.is_null() {
+                DEFERRED_LARGE_TAIL
+            } else {
+                next as u64
+            }
+        };
         let next_atomic = SegmentMeta::new(base).next_abandoned_atomic();
         // `heap_core.rs` is NOT an allowed `unsafe` seam (see `src/lib.rs`'s
         // seam whitelist), so the pointer-to-reference deref is delegated to
@@ -393,25 +412,27 @@ impl HeapCore {
         // discipline as `next_abandoned_atomic`/`owner_state_atomic`.
         let head_ref: &AtomicPtr<u8> = Node::atomic_ptr_ref(head);
         let mut cur = head_ref.load(Ordering::Acquire);
-        loop {
-            // Link `base` to the current head (or the "empty" sentinel,
-            // `core::ptr::null_mut()`, encoded as `ABANDONED_TAIL` in the
-            // link word so a later pop can distinguish "no next" from a real
-            // base — a real base is never null).
-            let next_link = if cur.is_null() {
-                crate::alloc_core::segment_header::ABANDONED_TAIL
-            } else {
-                cur as u64
-            };
-            next_atomic.store(next_link, Ordering::Release);
-            match head_ref.compare_exchange(cur, base, Ordering::Release, Ordering::Relaxed) {
-                Ok(_) => return,
-                Err(actual) => cur = actual,
-            }
+        if next_atomic
+            .compare_exchange(
+                crate::alloc_core::segment_header::ABANDONED_TAIL,
+                encode(cur),
+                Ordering::Release,
+                Ordering::Relaxed,
+            )
+            .is_err()
+        {
+            return;
+        }
+        // The link word is ours now, so a lost head race only retargets it.
+        while let Err(actual) =
+            head_ref.compare_exchange(cur, base, Ordering::Release, Ordering::Relaxed)
+        {
+            cur = actual;
+            next_atomic.store(encode(cur), Ordering::Release);
         }
     }
 
-    /// 0.3.0 (task A1): drain this heap's deferred-free stack, reclaiming
+    /// 0.2.2 (task A1): drain this heap's deferred-free stack, reclaiming
     /// every queued Large/huge segment base via
     /// [`AllocCore::reclaim_large_segment`]. Called by the OWNER on its own
     /// `alloc_large` slow path, before reserving a fresh segment, so a
@@ -433,7 +454,7 @@ impl HeapCore {
             }
             let meta = SegmentMeta::new(cur);
             let next_link = meta.next_abandoned_atomic().load(Ordering::Acquire);
-            let next = if next_link == crate::alloc_core::segment_header::ABANDONED_TAIL {
+            let next = if next_link == DEFERRED_LARGE_TAIL {
                 core::ptr::null_mut()
             } else {
                 next_link as *mut u8
@@ -474,7 +495,7 @@ impl HeapCore {
     #[must_use]
     #[inline(always)]
     pub fn alloc(&mut self, layout: Layout) -> *mut u8 {
-        // 0.3.0 (task A1): drain this heap's cross-thread Large-segment
+        // 0.2.2 (task A1): drain this heap's cross-thread Large-segment
         // deferred-free stack before a Large-classified request reaches
         // `AllocCore::alloc_large`'s slow path. Mirrors the RemoteFreeRing's
         // lazy-drain discipline (see the comment block below) but is scoped
@@ -836,7 +857,7 @@ impl HeapCore {
             return;
         }
         if SegmentHeader::kind_at(base) == SegmentKind::Large {
-            // 0.3.0 (task A1): used to be a bare `return` here — a PERMANENT
+            // 0.2.2 (task A1): used to be a bare `return` here — a PERMANENT
             // leak. The whole segment (4+ MiB, or more for an oversized
             // allocation) was never released and its `SegmentTable` slot was
             // never recycled, because no code path ever revisited a

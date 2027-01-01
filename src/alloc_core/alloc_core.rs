@@ -1801,7 +1801,7 @@ impl AllocCore {
         Node::deref(base, hdr_aligned)
     }
 
-    /// Reclaim a Large/huge segment that was freed by a REMOTE thread (0.3.0,
+    /// Reclaim a Large/huge segment that was freed by a REMOTE thread (0.2.2,
     /// task A1). `base` MUST be a currently-registered `Large`-kind segment
     /// base owned by this `AllocCore` — its header's `magic`/`kind` are still
     /// intact (a cross-thread free never zeroes them; only the OWNER's

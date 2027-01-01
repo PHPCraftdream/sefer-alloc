@@ -129,7 +129,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
-// 0.3.0 (task A2) — defence-in-depth: `fastbin` is unsound without
+// 0.2.2 (task A2) — defence-in-depth: `fastbin` is unsound without
 // `alloc-xthread`. `Cargo.toml`'s `fastbin = ["alloc-global", "alloc-xthread"]`
 // feature-unification is the primary fix (any normal `--features fastbin`
 // build pulls `alloc-xthread` in automatically); this `compile_error!` is a
