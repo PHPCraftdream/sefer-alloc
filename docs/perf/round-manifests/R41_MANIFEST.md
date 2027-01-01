@@ -2,7 +2,7 @@
 
 ## Commit derivation
 
-The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..7516d02b9367ead4ac0a8505c9d6bfa93aeb2e3c` (152 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 30, `ci(release)` 1, `docs` 39, `docs(changelog)` 5, `docs(config)` 3, `docs(evidence)` 5, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 37, `test(api)` 1). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 44 merge commits in the range are left out by `--no-merges`.
+The table is derived from exactly `git log --reverse --no-merges --format="%H|%cI|%s" 727c0532f22525135793a26b8c983711bdcc192e..abfbd9d91ba6c173ef5d1e4ed3c1072c3780f096` (154 commits: `bench` 9, `build` 5, `build(ghost-lint)` 1, `build(scripts)` 1, `ci(evidence)` 30, `ci(release)` 1, `docs` 41, `docs(changelog)` 5, `docs(config)` 3, `docs(evidence)` 5, `docs(perf)` 2, `docs(plans)` 5, `docs(research)` 1, `fix` 1, `fix(perf)` 2, `perf(runtime)` 2, `style` 2, `test` 37, `test(api)` 1). The category is the subject prefix; `ci(evidence)` is used for requests, recipes and receipts of the evidence registry and changes no shipped code. 44 merge commits in the range are left out by `--no-merges`.
 
 Eleven commits of 31 December appear twice with the same subject: their order was changed so that the change of the allocator core comes first, and the first copy stays in the history as the parent of the evidence requests. Both orders end in the same tree.
 
@@ -162,6 +162,8 @@ The range starts where the R40 manifest ends. It ends at the last commit before 
 | 150 | `5c3d028f7e0b` | 2027-01-01T10:33:26+01:00 | `test` | test: a new size for every short-lived Large block must not collect segments (issue 1), task #771 |
 | 151 | `55b0f477052f` | 2027-01-01T10:33:26+01:00 | `ci(release)` | ci(release): crates never published carry no date, and a stale date is refused, task #772 |
 | 152 | `7516d02b9367` | 2027-01-01T10:33:26+01:00 | `docs(changelog)` | docs(changelog): issue 1 and the release dates, tasks #771 and #772 |
+| 153 | `e71626286a08` | 2027-01-01T10:34:13+01:00 | `docs` | docs: round 41 manifest and test inventory, tasks #771 and #772 |
+| 154 | `abfbd9d91ba6` | 2027-01-01T10:41:52+01:00 | `docs` | docs: what 0.2.1 did with the frames of issue 1, task #771 |
 
 ## Default-feature impact
 
