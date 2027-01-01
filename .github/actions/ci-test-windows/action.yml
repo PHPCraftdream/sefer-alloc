@@ -73,15 +73,15 @@ runs:
       shell: bash
     - name: production as users build it (Windows, optimized, no test features)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --release --features production --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
+      run: cargo test --locked --release --features production --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed --test large_varying_sizes_bounded
       shell: bash
     - name: production-fast as users build it (Windows, optimized, no test features)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --release --features production-fast --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
+      run: cargo test --locked --release --features production-fast --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed --test large_varying_sizes_bounded
       shell: bash
     - name: production-max as users build it (Windows, optimized, no test features)
       if: ${{ !cancelled() }}
-      run: cargo test --locked --release --features production-max --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed
+      run: cargo test --locked --release --features production-max --no-fail-fast --test global_alloc --test global_alloc_mt --test global_alloc_installed --test large_varying_sizes_bounded
       shell: bash
     # Task #716: additional production-max coverage; existing Windows rows remain intact.
     - name: production-max focused allocator tests (Windows)
