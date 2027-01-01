@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.0 - 2026-11-15
+## 0.1.0 (unreleased)
 
 First release. Extracted from `sefer-alloc`'s `src/ghost` module verbatim
 (plan step P1.1 of docs/plans/2026-11-15-workspace-restructure-plan.md).

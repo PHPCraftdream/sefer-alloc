@@ -368,6 +368,14 @@ jobs:
             exit 1
           fi
 
+          # A date from before the release day passed once (task #772).
+          DATE=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' <<< "$CHANGELOG_SECTIONS" | head -n 1 || true)
+          AGE=$(( ($(date -u +%s) - $(date -u -d "${DATE:-1970-01-01}" +%s)) / 86400 ))
+          if (( AGE < -1 || AGE > 7 )); then
+            echo "::error::CHANGELOG section for version $VERSION is dated '${DATE:-nothing}', not the release day" >&2
+            exit 1
+          fi
+
           echo "✓ $CHANGELOG has proper dated section for version $VERSION"
 
       - name: Guard — main CI workflow must be green for this commit
