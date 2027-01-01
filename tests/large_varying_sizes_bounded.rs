@@ -1,6 +1,8 @@
 //! Issue 1 (0.2.1, Windows, `production`): one short-lived buffer per frame,
 //! each of another size between 278 and 435 KiB, kept a 4 MiB segment for every
 //! buffer ever made, and the process ran out of memory with one or two alive.
+//! Measured with the same frames on 0.2.1: freed by another thread, frame 1023 was
+//! refused with 4.0 GiB committed; freed by their own thread they were reused.
 //! Uses the public API only, so that the builds users get run it too.
 #![cfg(all(feature = "alloc-global", not(miri), not(loom), not(kani)))]
 

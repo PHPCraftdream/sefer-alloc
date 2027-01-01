@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### Issue 1 and the release dates, tasks #771 and #772 (2027-01-01)
 
-- [tests] The load of issue 1 (a new buffer of another size for every frame, one or two alive) is a test of its own, for frames freed by the same and by another thread. Linux and Windows run it on `production`, `production-fast` and `production-max` as users build them: the segments in use and, on Windows, the committed memory stay bounded.
+- [tests] The cause of issue 1 is confirmed: in 0.2.1 a Large block freed by another thread was never given back, so the 1024th frame was refused with 4 GiB committed. 0.3.0 has the fix (A1, 2026-07-02); the same frames now stay within 10 MiB on Windows. The load (a new buffer of another size for every frame, one or two alive) is a test of its own, for frames freed by the same and by another thread. Linux and Windows run it on `production`, `production-fast` and `production-max` as users build them: the segments in use and, on Windows, the committed memory stay bounded.
 - [process fix] `sefer-ghost`, `sefer-policy` and `sefer-concurrent` had a release date although 0.1.0 was never published. The release workflow refuses a date that is not of the last seven days.
 
 ### Sixth review before the release, tasks #764 to #769 (2026-12-31)
