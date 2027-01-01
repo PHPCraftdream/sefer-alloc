@@ -18,8 +18,10 @@ static A: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 static SERIAL: Mutex<()> = Mutex::new(());
 
 const FRAMES: usize = 2000;
-/// Live blocks, the full Large cache and the small segments; far below `FRAMES`.
-const MOST_SEGMENTS: u64 = 64;
+/// The 256 places of the Large cache, live blocks and small segments; far below
+/// `FRAMES`. With `exact-span-large` a cached span cannot serve a larger frame,
+/// so many small ones stay cached; `MOST_COMMITTED` limits their bytes.
+const MOST_SEGMENTS: u64 = 300;
 /// What a cache may keep by default, twice.
 const MOST_COMMITTED: u64 = 512 << 20;
 
