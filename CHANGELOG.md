@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
+Fixes for freed large blocks only. The API is unchanged.
+
+### Fixed
+
+- **A large block (above about 253 KiB) freed by another thread was never given
+  back** (issue 1). Each one kept its 4 MiB segment; after 1024 of them the next
+  large allocation failed and the process aborted. The block now goes to its
+  owner, which reuses or releases it at its next large allocation. Freeing such
+  a block twice stays without effect, and blocks freed by several threads at
+  once are all taken back.
+- A large block freed by its own thread that the large cache did not accept (a
+  small `budget_bytes`, or a build without `alloc-decommit`) kept its segment
+  until the process ended. It is released at once.
+- The feature `fastbin` alone was unsound: a block freed by another thread could
+  enter that thread's cache. `fastbin` now turns `alloc-xthread` on. `production`
+  always had both.
+
 ## [0.2.1] - 2026-06-30
 
 ### Fixed — `align > 16` allocations no longer burn a dedicated segment each
