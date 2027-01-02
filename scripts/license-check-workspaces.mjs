@@ -24,6 +24,7 @@ export const ACTIONS = {
   'actions/upload-artifact': 'MIT',
   'actions/download-artifact': 'MIT',
   'dtolnay/rust-toolchain': 'MIT',
+  'rust-lang/crates-io-auth-action': 'MIT',
   'taiki-e/install-action': 'Apache-2.0 OR MIT',
 };
 

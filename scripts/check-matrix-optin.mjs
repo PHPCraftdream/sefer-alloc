@@ -266,7 +266,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-max',
     target: { flag: '--test', name: 'global_alloc' },
-    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--test', 'large_varying_sizes_bounded', '--release'],
     note: 'Task #722: the bundle as users build it, optimized and without test features.',
   },
   {
@@ -274,7 +274,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production',
     target: { flag: '--test', name: 'global_alloc' },
-    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--test', 'large_varying_sizes_bounded', '--release'],
     note: 'Task #734: the same for `production`.',
   },
   {
@@ -282,7 +282,7 @@ export const OPTIN_ROWS = [
     kind: 'test',
     features: 'production-fast',
     target: { flag: '--test', name: 'global_alloc' },
-    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--release'],
+    extraArgs: ['--test', 'global_alloc_mt', '--test', 'global_alloc_installed', '--test', 'large_varying_sizes_bounded', '--release'],
     note: 'Task #734: the same for `production-fast`.',
   },
   {

@@ -20,10 +20,13 @@ name: Release
 #
 # ## Prerequisites
 #
-# - Configure the GitHub environment **`crates-io`** with required reviewers,
-#   and store a crates.io API token with `publish-update` (and `publish-new`
-#   for first-time releases) scope as its `CARGO_REGISTRY_TOKEN` environment
-#   secret. Do not use a repository-wide token.
+# - Configure the GitHub environment **`crates-io`** with required reviewers.
+#
+# - Trusted publishing: no stored token. Each crate has, in its settings on
+#   crates.io, a GitHub publisher with owner `PHPCraftdream`, repository
+#   `sefer-alloc`, workflow `release.yml` and environment `crates-io`. crates.io
+#   offers that setting only for a crate that exists, so a new name first needs
+#   an empty 0.0.0 package.
 #
 # - The version in `Cargo.toml` of the target crate matches the tag (the
 #   workflow does NOT auto-bump versions — it publishes whatever the crate's
@@ -79,12 +82,6 @@ name: Release
 #   `sefer-segment`, `sefer-alloc-core`, `sefer-registry`, `sefer-alloc`, and
 #   last `sefer-alloc-api`. `scripts/verify-release-crates.mjs` checks that every
 #   publishable crate is in both lists below and has a CHANGELOG.
-#
-# ## Future improvements
-#
-# - Move to crates.io **trusted publishing** (OIDC) — removes the
-#   long-lived `CARGO_REGISTRY_TOKEN` secret. Requires configuring the
-#   trust relationship on crates.io UI per crate. Tracked as a follow-up.
 
 on:
   push:
@@ -145,13 +142,14 @@ on:
 # rejects double-publish of an existing version, so this is belt-and-braces:
 # it keeps the Actions UI cleaner when a tag is re-pushed.
 concurrency:
-  group: release-${{ github.ref_name }}
+  # A manual run is always on `main`: without the crate a third run would cancel the waiting one.
+  group: release-${{ github.ref_name }}-${{ inputs.crate }}
   cancel-in-progress: false
 
 # SEC-4 (task #201): least-privilege token scope. The publish step uploads to
-# crates.io via the separate `CARGO_REGISTRY_TOKEN` secret, NOT via the
-# `GITHUB_TOKEN`; no step creates a GitHub Release, pushes a git ref, or
-# comments on a PR/issue. The `$GITHUB_STEP_SUMMARY` writes are to a file the
+# crates.io with a short-lived token that crates.io issues for this workflow
+# (`id-token: write`, in the publish job only), NOT via the `GITHUB_TOKEN`; no
+# step creates a GitHub Release, pushes a git ref, or comments on a PR/issue. The `$GITHUB_STEP_SUMMARY` writes are to a file the
 # runner hands the step via env, not a contents API call. So the whole
 # workflow is read-only with respect to repo contents.
 permissions:
@@ -368,6 +366,14 @@ jobs:
             exit 1
           fi
 
+          # A date from before the release day passed once (task #772).
+          DATE=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' <<< "$CHANGELOG_SECTIONS" | head -n 1 || true)
+          AGE=$(( ($(date -u +%s) - $(date -u -d "${DATE:-1970-01-01}" +%s)) / 86400 ))
+          if (( AGE < -1 || AGE > 7 )); then
+            echo "::error::CHANGELOG section for version $VERSION is dated '${DATE:-nothing}', not the release day" >&2
+            exit 1
+          fi
+
           echo "✓ $CHANGELOG has proper dated section for version $VERSION"
 
       - name: Guard — main CI workflow must be green for this commit
@@ -569,6 +575,8 @@ jobs:
           NAME: ${{ steps.target.outputs.name }}
         run: |
           set -euo pipefail
+          # Offline fixtures of the root tests need crates that the default features do not download.
+          cargo fetch --locked
           # Default-feature suite for whichever crate is being released.
           cargo test -p "$NAME" --no-fail-fast
           # globalalloc-model: `default = []` cfg-gates both front-end test
@@ -612,6 +620,9 @@ jobs:
     timeout-minutes: 15
     # Required reviewers are a repository environment setting; the owner must configure them for `crates-io`.
     environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
     steps:
       # SEC-6 (task #203): SHA-pinned checkout in the upload job protected by
       # the crates-io environment; it uses the same reviewed revision as verify.
@@ -621,9 +632,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
         with:
           toolchain: 1.100.0
+      # Short-lived crates.io token, revoked when the job ends.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
       - name: cargo publish
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           NAME: ${{ needs.verify.outputs.crate }}
         shell: bash
         run: |

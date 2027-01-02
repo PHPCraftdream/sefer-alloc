@@ -20,6 +20,15 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Trusted publishing, task #774 (2027-01-01)
+
+- [process fix] The release workflow no longer reads a stored crates.io token. It asks crates.io for a short-lived one in the protected `crates-io` environment, and a check refuses a return to a stored secret.
+
+### Issue 1 and the release dates, tasks #771 and #772 (2027-01-01)
+
+- [tests] The cause of issue 1 is confirmed: in 0.2.1 a Large block freed by another thread was never given back, so the 1024th frame was refused with 4 GiB committed. 0.3.0 has the fix (A1, 2026-07-02); the same frames now stay within 10 MiB on Windows. The load (a new buffer of another size for every frame, one or two alive) is a test of its own, for frames freed by the same and by another thread. Linux and Windows run it on `production`, `production-fast` and `production-max` as users build them: the segments in use and, on Windows, the committed memory stay bounded.
+- [process fix] `sefer-ghost`, `sefer-policy` and `sefer-concurrent` had a release date although 0.1.0 was never published. The release workflow refuses a date that is not of the last seven days.
+
 ### Sixth review before the release, tasks #764 to #769 (2026-12-31)
 
 - [tests] No shipped code changed. Tests of lazy commit on Windows now require the growth, the full batch and the refused commit they describe; one of them passed without any refusal. The full pool cycle is measured from a full segment to a refilled one.
@@ -1056,6 +1065,27 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   raw pre-Stage-B encoding) and token consumption is path-specific: the owner-free observation consumes and clears the token BEFORE its version check (a stale token is declined, the stale diagnostic increments, and the learner and budget ledger are not reset), while the owner's own moving realloc reads and accounts the captured token (invalidation-by-token) before clearing the header field.
   The public getter distinguishes no-setter (version 0) from any publication (>= 1) and never exposes SkipAdvice. On other non-Linux platforms APIs exist but fresh-advice behavior is a no-op; Android is code-supported (default `Off`) and its setter can publish `Always` and submit advice (unmeasured). Linux `Off` -> `Always` has a documented VMA-cache limitation: an `Off` snapshot may pin a fresh mapping with `MADV_NOHUGEPAGE`, and reusing that
   mapping from the Large cache will not reapply the new policy. Tests: `tests/huge_page_policy_runtime.rs`, `tests/loom_thp_policy_bank.rs`.
+
+## [0.2.2] - 2027-01-01
+
+Fixes for freed large blocks only. The API is unchanged.
+Released from the tag `sefer-alloc-v0.2.2`, which starts at 0.2.1 and is not part of
+`main`; 0.3.0 has these fixes in another form.
+
+### Fixed
+
+- **A large block (above about 253 KiB) freed by another thread was never given
+  back** (issue 1). Each one kept its 4 MiB segment; after 1024 of them the next
+  large allocation failed and the process aborted. The block now goes to its
+  owner, which reuses or releases it at its next large allocation. Freeing such
+  a block twice stays without effect, and blocks freed by several threads at
+  once are all taken back.
+- A large block freed by its own thread that the large cache did not accept (a
+  small `budget_bytes`, or a build without `alloc-decommit`) kept its segment
+  until the process ended. It is released at once.
+- The feature `fastbin` alone was unsound: a block freed by another thread could
+  enter that thread's cache. `fastbin` now turns `alloc-xthread` on. `production`
+  always had both.
 
 ## [0.2.1] - 2026-06-30
 
